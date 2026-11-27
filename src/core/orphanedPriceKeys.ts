@@ -90,7 +90,7 @@ function unwrapConfigDefault(raw: unknown): Record<string, unknown> {
 
 let _factoryDefaultPriceKeys: ReadonlySet<string> | null = null;
 
-function getFactoryDefaultPriceKeys(): ReadonlySet<string> {
+export function getFactoryDefaultPriceKeys(): ReadonlySet<string> {
   if (_factoryDefaultPriceKeys) return _factoryDefaultPriceKeys;
 
   const root = unwrapConfigDefault(factoryPricesRaw);

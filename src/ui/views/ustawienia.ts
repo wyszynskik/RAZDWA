@@ -9,6 +9,8 @@ import {
   findOrCreateCategory,
 } from "../../core/productCat";
 import { categoryAppliesSurcharges } from "../../core/surchargeCategories";
+import { computeUnrenderedDeletableKeys } from "../../core/unrenderedPriceKeys";
+import { getFactoryDefaultPriceKeys } from "../../core/orphanedPriceKeys";
 import { logVariantOperation } from "../../core/variantLogger";
 import { clearAdminSession } from "../../core/adminSession";
 import { createSingleFlightGuard } from "../../core/singleFlight";
@@ -1813,13 +1815,6 @@ function getSolwentPlakatySectionTitle(key: string): string {
   if (key.startsWith("plakaty-format-180g-pp-formatowe-")) return "180G PP FORMATOWE";
   if (key.startsWith("plakaty-format-180g-pp-nieformatowe-")) return "180G PP NIEFORMATOWE";
 
-  if (key.startsWith("plakaty-maly-canon-margin-170-"))
-    return "MAŁY CANON Z MARGINESEM 130 G/170 G";
-  if (key.startsWith("plakaty-maly-canon-no-margin-170-"))
-    return "MAŁY CANON BEZ MARGINESU 130 G/170 G";
-  if (key.startsWith("plakaty-maly-canon-margin-200-")) return "MAŁY CANON Z MARGINESEM 200 G";
-  if (key.startsWith("plakaty-maly-canon-no-margin-200-")) return "MAŁY CANON BEZ MARGINESU 200 G";
-
   if (key.startsWith("plakaty-duzy-canon-a4-170-kreda-130-170-")) return "DUŻY CANON A4 130G/170G";
   if (key.startsWith("plakaty-duzy-canon-a3-170-kreda-130-170-")) return "DUŻY CANON A3 130G/170G";
   if (key.startsWith("plakaty-duzy-canon-a4-200-kreda-200-")) return "DUŻY CANON A4 200G";
@@ -2483,7 +2478,17 @@ function getPlakatyDetailOrder(key: string): number {
   return getPlakatyRangeStart(key);
 }
 
-function filterPlakatyA4A3SettingsKeys(keys: string[]): string[] {
+/**
+ * Wycina ogólne klucze `plakaty-maly-canon-*` (bez jawnego formatu `-A4-/-A3-`)
+ * z renderu kategorii `plakaty-a4-a3`. Historycznie zapobiegało duplikatom
+ * względem starszych kluczy ogólnych. Klucze te są zmatchowane do kategorii
+ * (przez custom-subgroup wariantu), więc po odfiltrowaniu nie trafiają też do
+ * „Pozostałe" — renderują się NIGDZIE i bez sekcji „Pozycje bez zakładki"
+ * (unrenderedPriceKeys.ts) byłyby nieusuwalne.
+ *
+ * Exported for unit tests only.
+ */
+export function filterPlakatyA4A3SettingsKeys(keys: string[]): string[] {
   return keys.filter((key) => {
     if (!key.startsWith("plakaty-maly-canon-")) {
       return true;
@@ -3786,6 +3791,71 @@ export const UstawieniaView: View = {
             syncAddCategorySelection();
           });
         });
+
+      renderUnrenderedSection();
+    }
+
+    function renderUnrenderedSection(): void {
+      const section = container.querySelector<HTMLElement>("#unrendered-section");
+      const tbody = container.querySelector<HTMLElement>("#unrendered-tbody");
+      if (!section || !tbody) return;
+
+      const rendered = new Set<string>();
+      for (const cat of getRenderedCategories(prices)) {
+        for (const key of getCategoryKeys(prices, cat)) rendered.add(key);
+        if (categorySupportsCustomSubgroups(cat.id)) {
+          for (const sub of getEmptyCustomSubgroups(cat.id, prices)) rendered.add(sub.value);
+        }
+      }
+
+      const unrendered = computeUnrenderedDeletableKeys(
+        Object.keys(prices),
+        getVariantDefinitions().map((v) => v.key),
+        rendered,
+        getFactoryDefaultPriceKeys()
+      );
+
+      if (unrendered.length === 0) {
+        section.style.display = "none";
+        tbody.innerHTML = "";
+        return;
+      }
+
+      section.style.display = "";
+      tbody.innerHTML = unrendered
+        .map((key) => {
+          const label = getPriceLabel(key);
+          return `
+            <tr class="settings-price-row" data-key="${escapeHtml(key)}">
+              <td class="settings-td-product" colspan="2">
+                <span class="settings-product-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+                <span style="display:block; font-size:0.75em; color:#9aa7b4;">${escapeHtml(key)}</span>
+              </td>
+              <td class="settings-td-del">
+                <button type="button" data-action="delete-unrendered" data-key="${escapeHtml(key)}" data-label="${escapeHtml(label)}" class="settings-btn-del" title="Usuń pozycję bez zakładki">✕</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      tbody
+        .querySelectorAll<HTMLButtonElement>("[data-action='delete-unrendered']")
+        .forEach((button) => {
+          button.addEventListener("click", () => {
+            const key = button.dataset.key ?? "";
+            if (!key) return;
+            if (!confirmDelete(button.dataset.label || key)) return;
+            const variant = getVariantDefinitions().find((v) => v.key === key);
+            delete prices[key];
+            delete customPriceLabels[key];
+            deleteVariantDefinition(key);
+            if (variant) autoCleanupEmptySubgroupForKey(variant.categoryId, key, prices);
+            renderTabs();
+            renderTable();
+            syncAddCategorySelection();
+          });
+        });
     }
 
     async function renderIdbPanel(): Promise<void> {
@@ -4200,6 +4270,22 @@ export const UstawieniaView: View = {
                 </thead>
                 <tbody id="prices-tbody"></tbody>
               </table>
+            </div>
+
+            <div id="unrendered-section" class="settings-unrendered" style="display:none">
+              <div class="settings-unrendered-head">
+                <strong>Pozycje bez zakładki (do usunięcia)</strong>
+                <span class="hint" style="display:block; font-size:0.8em; color:#7a8a9a;">
+                  Klucze/warianty, które nie pasują do żadnej kategorii i nie renderują się
+                  nigdzie w cenniku (np. „Mały Canon"). Niewidoczne dla klienta. Usuń je tutaj —
+                  zmiana utrwala się po „Zapisz cennik".
+                </span>
+              </div>
+              <div class="settings-table-wrap">
+                <table class="settings-table">
+                  <tbody id="unrendered-tbody"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
