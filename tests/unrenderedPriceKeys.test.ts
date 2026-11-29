@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeUnrenderedDeletableKeys } from "../src/core/unrenderedPriceKeys";
 import { getFactoryDefaultPriceKeys } from "../src/core/orphanedPriceKeys";
-import { filterPlakatyA4A3SettingsKeys } from "../src/ui/views/ustawienia";
+import { filterPlakatyA4A3SettingsKeys, sortCadCategoryKeys } from "../src/ui/views/ustawienia";
 
 const MALY_CANON_GENERIC = "plakaty-maly-canon-margin-170-ekonomiczne-a4-130g-10-szt";
 const MALY_CANON_FORMAT = "plakaty-maly-canon-margin-170-A4-130g-10";
@@ -100,6 +100,20 @@ describe("computeUnrenderedDeletableKeys", () => {
     const out = computeUnrenderedDeletableKeys(keys, [], new Set(), new Set());
     expect(out).toEqual(["a-key", "b-key", "c-key"]);
     expect(computeUnrenderedDeletableKeys(keys, [], new Set(), new Set())).toEqual(out);
+  });
+});
+
+describe("guard data-loss: sort kategorii nie dropuje kluczy", () => {
+  it("sortCadCategoryKeys zachowuje WSZYSTKIE klucze (też dynamiczny format spoza listy)", () => {
+    const input = [
+      "druk-cad-kolor-fmt-a0",
+      "druk-cad-kolor-fmt-a1",
+      "druk-cad-dynfmt-xyz-mb", // dynamiczny, żywy klucz spoza CAD_SETTINGS_ORDER
+      "cad-skanowanie",
+    ];
+    const out = sortCadCategoryKeys(input);
+    expect(out).toHaveLength(input.length);
+    expect([...out].sort()).toEqual([...input].sort());
   });
 });
 

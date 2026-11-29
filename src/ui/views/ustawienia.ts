@@ -2116,7 +2116,16 @@ const CAD_SETTINGS_ORDER_INDEX = new Map<string, number>(
   CAD_SETTINGS_ORDER.map((key, idx) => [key, idx])
 );
 
-function sortCadCategoryKeys(keys: string[]): string[] {
+/**
+ * Sortowanie kluczy CAD wg stałej listy `CAD_SETTINGS_ORDER`. KLUCZOWY
+ * inwariant dla sekcji „Pozycje bez zakładki" (unrenderedPriceKeys.ts):
+ * ranguje wg indeksu, ale NIGDY nie dropuje kluczy spoza listy (fallback
+ * localeCompare) — inaczej żywy dynamiczny format CAD trafiłby do zbioru
+ * „nierenderowanych" i dostał przycisk usuń.
+ *
+ * Exported for unit tests only.
+ */
+export function sortCadCategoryKeys(keys: string[]): string[] {
   return [...keys].sort((a, b) => {
     const ai = CAD_SETTINGS_ORDER_INDEX.get(a);
     const bi = CAD_SETTINGS_ORDER_INDEX.get(b);
