@@ -3414,6 +3414,9 @@ export const UstawieniaView: View = {
             </td>
           </tr>
         `;
+        // Sekcja „Pozycje bez zakładki" jest niezależna od aktywnej kategorii —
+        // odśwież ją też na pustej zakładce, inaczej zostałaby nieaktualna.
+        renderUnrenderedSection();
         return;
       }
 
