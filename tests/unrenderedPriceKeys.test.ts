@@ -1,0 +1,126 @@
+import { describe, it, expect } from "vitest";
+import { computeUnrenderedDeletableKeys } from "../src/core/unrenderedPriceKeys";
+import { getFactoryDefaultPriceKeys } from "../src/core/orphanedPriceKeys";
+import { filterPlakatyA4A3SettingsKeys, sortCadCategoryKeys } from "../src/ui/views/ustawienia";
+
+const MALY_CANON_GENERIC = "plakaty-maly-canon-margin-170-ekonomiczne-a4-130g-10-szt";
+const MALY_CANON_FORMAT = "plakaty-maly-canon-margin-170-A4-130g-10";
+const DUZY_CANON = "plakaty-duzy-canon-a4-200-kreda-200-10";
+
+describe("filterPlakatyA4A3SettingsKeys — mechanizm render-nowhere", () => {
+  it("wycina ogólny klucz maly-canon (bez wielkiego -A4-/-A3-)", () => {
+    expect(filterPlakatyA4A3SettingsKeys([MALY_CANON_GENERIC])).toEqual([]);
+  });
+
+  it("zostawia maly-canon z jawnym formatem -A4-/-A3-", () => {
+    expect(filterPlakatyA4A3SettingsKeys([MALY_CANON_FORMAT])).toEqual([MALY_CANON_FORMAT]);
+    expect(filterPlakatyA4A3SettingsKeys(["plakaty-maly-canon-no-margin-200-A3-200g-20"])).toEqual([
+      "plakaty-maly-canon-no-margin-200-A3-200g-20",
+    ]);
+  });
+
+  it("nie dotyka kluczy spoza maly-canon", () => {
+    expect(filterPlakatyA4A3SettingsKeys([DUZY_CANON, "solwent-115g-1"])).toEqual([
+      DUZY_CANON,
+      "solwent-115g-1",
+    ]);
+  });
+});
+
+describe("computeUnrenderedDeletableKeys", () => {
+  const factory = new Set<string>(["plakaty-duzy-canon-a4-200-kreda-200-10", "solwent-115g-1"]);
+
+  it("flaguje klucz ceny renderowany w żadnej zakładce", () => {
+    const rendered = new Set<string>([DUZY_CANON]);
+    const out = computeUnrenderedDeletableKeys(
+      [DUZY_CANON, MALY_CANON_GENERIC],
+      [],
+      rendered,
+      factory
+    );
+    expect(out).toEqual([MALY_CANON_GENERIC]);
+  });
+
+  it("flaguje wariant bez ceny, jeśli nie renderuje się nigdzie", () => {
+    const variantOnly = "plakaty-maly-canon-margin-200-ekonomiczne-a4-130g-20-szt";
+    const out = computeUnrenderedDeletableKeys([], [variantOnly], new Set(), new Set());
+    expect(out).toEqual([variantOnly]);
+  });
+
+  it("NIE flaguje kluczy fabrycznych (prices.json nietknięty)", () => {
+    const out = computeUnrenderedDeletableKeys(
+      ["plakaty-duzy-canon-a4-200-kreda-200-10", "solwent-115g-1"],
+      [],
+      new Set(),
+      factory
+    );
+    expect(out).toEqual([]);
+  });
+
+  it("NIE flaguje kluczy renderowanych (kreda/satyna/sąsiedzi nietknięci)", () => {
+    const rendered = new Set<string>([
+      "plakaty-duzy-canon-a4-200-satyna-200-50",
+      "plakaty-duzy-canon-a3-170-kreda-130-170-100",
+    ]);
+    const out = computeUnrenderedDeletableKeys(
+      [
+        "plakaty-duzy-canon-a4-200-satyna-200-50",
+        "plakaty-duzy-canon-a3-170-kreda-130-170-100",
+        MALY_CANON_GENERIC,
+      ],
+      [],
+      rendered,
+      new Set()
+    );
+    expect(out).toEqual([MALY_CANON_GENERIC]);
+  });
+
+  it("usunięcie JEDNEGO klucza nie rusza innego nierenderowanego sąsiada", () => {
+    const a = "plakaty-maly-canon-margin-170-ekonomiczne-a4-130g-10-szt";
+    const b = "plakaty-maly-canon-no-margin-200-ekonomiczne-a4-130g-20-szt";
+    const before = computeUnrenderedDeletableKeys([a, b], [], new Set(), new Set());
+    expect(before).toEqual([a, b].sort((x, y) => x.localeCompare(y)));
+    // symulacja delete a: znika z kandydatów → b nietknięty
+    const after = computeUnrenderedDeletableKeys([b], [], new Set(), new Set());
+    expect(after).toEqual([b]);
+  });
+
+  it("deduplikuje klucz obecny i w cenach, i w wariantach", () => {
+    const out = computeUnrenderedDeletableKeys(
+      [MALY_CANON_GENERIC],
+      [MALY_CANON_GENERIC],
+      new Set(),
+      new Set()
+    );
+    expect(out).toEqual([MALY_CANON_GENERIC]);
+  });
+
+  it("idempotentny i posortowany", () => {
+    const keys = ["b-key", "a-key", "c-key"];
+    const out = computeUnrenderedDeletableKeys(keys, [], new Set(), new Set());
+    expect(out).toEqual(["a-key", "b-key", "c-key"]);
+    expect(computeUnrenderedDeletableKeys(keys, [], new Set(), new Set())).toEqual(out);
+  });
+});
+
+describe("guard data-loss: sort kategorii nie dropuje kluczy", () => {
+  it("sortCadCategoryKeys zachowuje WSZYSTKIE klucze (też dynamiczny format spoza listy)", () => {
+    const input = [
+      "druk-cad-kolor-fmt-a0",
+      "druk-cad-kolor-fmt-a1",
+      "druk-cad-dynfmt-xyz-mb", // dynamiczny, żywy klucz spoza CAD_SETTINGS_ORDER
+      "cad-skanowanie",
+    ];
+    const out = sortCadCategoryKeys(input);
+    expect(out).toHaveLength(input.length);
+    expect([...out].sort()).toEqual([...input].sort());
+  });
+});
+
+describe("getFactoryDefaultPriceKeys", () => {
+  it("nie zawiera maly-canon (martwy klucz, nie fabryczny)", () => {
+    const factoryKeys = getFactoryDefaultPriceKeys();
+    const hasMalyCanon = [...factoryKeys].some((k) => k.startsWith("plakaty-maly-canon-"));
+    expect(hasMalyCanon).toBe(false);
+  });
+});
