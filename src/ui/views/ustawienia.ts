@@ -190,6 +190,139 @@ export function findLikelySubgroupDuplicate(
 }
 
 /**
+ * Walidacja pola ceny w kreatorze (Etap 1b, plan-kreator-wariantow.md sekcja 3
+ * krok 6, decyzja właściciela P6). Czysta: normalizuje przecinek na kropkę i
+ * trimuje, po czym klasyfikuje wejście na trzy stany:
+ *  - "ok"              — liczba > 0, wariant gotowy do koszyka;
+ *  - "do-uzupelnienia" — puste (value=null) lub 0 (value=0): wariant da się
+ *    dodać, ale jest oznaczony „do uzupełnienia" i nie wolno go dodać do
+ *    koszyka (D-102: nigdy 0,00, pokazuj „—");
+ *  - "blad"            — liczba ujemna albo nieliczbowa: blokada z komunikatem,
+ *    bez cichej zamiany na null (R2).
+ *
+ * Sposób zapisu NIE zmienia się: 0 zostaje 0, puste zostaje null.
+ *
+ * Exported for unit tests only.
+ */
+export type PriceInputState = "ok" | "do-uzupelnienia" | "blad";
+
+export interface ParsedPriceInput {
+  value: number | null;
+  state: PriceInputState;
+}
+
+export function parsePriceInput(raw: string): ParsedPriceInput {
+  const normalized = String(raw ?? "")
+    .trim()
+    .replace(",", ".");
+  if (normalized === "") return { value: null, state: "do-uzupelnienia" };
+  // Odrzuć wszystko, co nie jest czystą liczbą dziesiętną (np. "abc", "12zł",
+  // "1.2.3") — parseFloat samo w sobie przyjęłoby "12abc" jako 12.
+  if (!/^-?\d*\.?\d+$/.test(normalized)) return { value: null, state: "blad" };
+  const parsed = Number.parseFloat(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) return { value: null, state: "blad" };
+  if (parsed === 0) return { value: 0, state: "do-uzupelnienia" };
+  return { value: parsed, state: "ok" };
+}
+
+/**
+ * Dokładny duplikat nazwy podgrupy w tej samej kategorii (Etap 1b, R6, D-106).
+ * Normalizacja wielkości liter, spacji i znaków diakrytycznych przez
+ * slugifyKeySegment (to samo źródło, z którego powstaje techniczny prefiks),
+ * więc „Folia Błyszcząca" == „folia blyszczaca". `existingOptions` to opcje
+ * dropdownu „Podgrupa" bieżącej kategorii — zakres kategorii jest wbudowany w
+ * samą listę. Twardy blok; podobne (nie dokładne) nazwy zostają miękkim
+ * ostrzeżeniem findLikelySubgroupDuplicate.
+ *
+ * Exported for unit tests only.
+ */
+export function isExactSubgroupDuplicate(
+  subgroupName: string,
+  existingOptions: Array<{ value: string; label: string }>
+): boolean {
+  const target = slugifyKeySegment(subgroupName);
+  if (!target) return false;
+  return existingOptions.some(
+    (option) =>
+      option.value !== CUSTOM_PREFIX_VALUE &&
+      option.value &&
+      slugifyKeySegment(option.label) === target
+  );
+}
+
+/**
+ * Lista brakujących pól dla stałego podglądu klucza (Etap 1b, R7). Czysta:
+ * decyduje tylko, czy klucz da się zbudować (missing puste) czy trzeba pokazać
+ * „Uzupełnij: …" zamiast chować podgląd. Cena NIE należy do braków — pusta/0
+ * cena to „do uzupełnienia", nie blokada budowy klucza.
+ *
+ * Exported for unit tests only.
+ */
+export interface KeyPreviewFields {
+  mode: "qty" | "name";
+  isCustomSubgroup: boolean;
+  subgroupNameRaw: string;
+  qtyRaw: string;
+  labelRaw: string;
+}
+
+export function buildKeyPreviewState(fields: KeyPreviewFields): { missing: string[] } {
+  const missing: string[] = [];
+  if (fields.isCustomSubgroup && !fields.subgroupNameRaw.trim()) {
+    missing.push("Nazwa podgrupy");
+  }
+  if (fields.mode === "qty") {
+    if (!fields.qtyRaw.trim()) missing.push("Ilość");
+  } else if (!fields.labelRaw.trim()) {
+    missing.push("Nazwa wariantu");
+  }
+  return { missing };
+}
+
+/**
+ * Jedno miejsce łączące WSZYSTKIE przyczyny nieaktywności „Dodaj" (Etap 1b,
+ * R3, D-106). Kolejność priorytetów:
+ *  1. strażnik z Etapu 1a (guardReason) — ma pierwszeństwo i własny komunikat,
+ *     niezależnie od wypełnienia pól;
+ *  2. nazwa nowej podgrupy / dokładny duplikat podgrupy;
+ *  3. wymagane pole trybu (ilość dla qty, nazwa wariantu dla name);
+ *  4. błąd ceny (ujemna/nieliczbowa — „do uzupełnienia" NIE blokuje).
+ * Zwraca gotowy tekst tooltipa albo null, gdy można dodać.
+ *
+ * Exported for unit tests only.
+ */
+export interface AddDisabledInput {
+  guardReason: string | null;
+  mode: "qty" | "name";
+  isCustomSubgroup: boolean;
+  subgroupNameRaw: string;
+  duplicateSubgroup: boolean;
+  qtyRaw: string;
+  labelRaw: string;
+  priceState: PriceInputState;
+}
+
+export function computeAddDisabledReason(input: AddDisabledInput): string | null {
+  if (input.guardReason) return input.guardReason;
+  if (input.isCustomSubgroup && !input.subgroupNameRaw.trim()) {
+    return "Uzupełnij: Nazwa nowej podgrupy.";
+  }
+  if (input.isCustomSubgroup && input.duplicateSubgroup) {
+    return "Podgrupa o tej nazwie już istnieje w tej kategorii — wybierz ją z listy.";
+  }
+  if (input.mode === "qty") {
+    if (!input.qtyRaw.trim()) return "Uzupełnij: Ilość.";
+    if (!/^\d+$/.test(input.qtyRaw.trim())) return "Ilość musi być liczbą całkowitą (np. 100).";
+  } else if (!input.labelRaw.trim()) {
+    return "Uzupełnij: Nazwa wariantu / produktu.";
+  }
+  if (input.priceState === "blad") {
+    return "Cena musi być liczbą ≥ 0 (zostaw puste, aby oznaczyć „do uzupełnienia”).";
+  }
+  return null;
+}
+
+/**
  * Kategorie dostępne w formularzu "Nowy materiał (kilka kategorii naraz)".
  * Typowane przeciw DynamicMaterialCategoryId, więc dopisanie tu wartości
  * nieznanej temu typowi (np. literówki) jest błędem kompilacji — ale samo
@@ -3429,13 +3562,14 @@ export const UstawieniaView: View = {
       if (legendInputEl) legendInputEl.placeholder = placeholders.legend;
 
       // Strażnik 2C (R1): kategorie powierzchniowe bez podgrup w kreatorze
-      // dostają komunikat i zablokowany przycisk „Dodaj" — handler i tak robi
-      // wczesny return, to tylko spójne UI.
+      // dostają komunikat — handler i tak robi wczesny return, to tylko spójne
+      // UI. Sam disabled przycisku „Dodaj" ustawia updateAddButtonState (Etap
+      // 1b), które łączy strażnika z walidacją pól/ceny/duplikatu w jednym
+      // miejscu — tu nie nadpisujemy go osobno (guard ma tam pierwszeństwo).
       const guardMsg = container.querySelector<HTMLElement>("#wizard-guard-msg");
-      const addRowBtn = container.querySelector<HTMLButtonElement>("#btn-add-row");
       const isGuarded = isCategoryWithoutWizardSubgroups(selectedCategory);
       if (guardMsg) guardMsg.style.display = isGuarded ? "" : "none";
-      if (addRowBtn) addRowBtn.disabled = isGuarded;
+      updateAddButtonState();
     }
 
     // H17: podgrupy odrzucone przez klasyfikację (needsReview/skipped) znikały
@@ -3819,6 +3953,13 @@ export const UstawieniaView: View = {
           ? formatMaterialSizeOption(materialSizeOption)
           : "";
 
+        // Oznaczenie „do uzupełnienia" (Etap 1b, D-102): pusta lub 0 cena
+        // (poza wierszami z ceną pochodną, które mają własny status). Tylko
+        // prezentacja — nie zmienia wartości w input (flushInputs zachowuje
+        // 0/null), więc sposób zapisu zostaje nietknięty.
+        const isPriceToComplete =
+          !priceFormula && (value === null || value === 0 || !Number.isFinite(value as number));
+
         // Reguła "tylko natywne klucze mają pole edycji etykiety" miała
         // odróżniać prawdziwe custom-subgroup (etykieta w variant.label jest
         // tam autorytatywna) od zwykłego progu pod ISTNIEJĄCYM, natywnym
@@ -3840,6 +3981,7 @@ export const UstawieniaView: View = {
                 : `<input type="text" data-field="label" value="${escapeHtml(label)}" title="Etykieta generowana automatycznie — edytuj, aby nadpisać. Wyczyść pole, żeby wrócić do automatycznej." class="settings-input settings-input--label settings-product-label${useAltLabel ? " settings-product-label--alt" : ""}">`
             }
             ${materialSizeText ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;">${escapeHtml(materialSizeText)}</span>` : ""}
+            ${isPriceToComplete ? `<span class="settings-product-todo" title="Cena nie jest wpisana — pozycja nie trafi do koszyka, dopóki nie podasz ceny">⚠️ do uzupełnienia</span>` : ""}
             ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value}%` : `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
@@ -4516,6 +4658,7 @@ export const UstawieniaView: View = {
                 <label class="settings-field">
                   <span class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
                   <input id="new-price-value" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 45.00">
+                  <div id="new-price-error" class="hint" style="display:none; color:#dc2626; margin-top:4px;"></div>
                 </label>
 
                 <label class="settings-field">
@@ -5014,49 +5157,148 @@ export const UstawieniaView: View = {
         }
       }
 
-      let chosenPrefix = selectedPrefix;
-      if (selectedPrefix === CUSTOM_PREFIX_VALUE) {
-        if (!subgroupName) {
-          if (previewWrap) previewWrap.style.display = "none";
-          return;
-        }
-        chosenPrefix = buildUniqueSubgroupPrefix(
-          resolveNewSubgroupBasePrefix(chosenCategory.id),
-          subgroupName,
-          prices,
-          customPriceSubgroups[chosenCategory.id] ?? {}
-        );
-      }
-
       const previewScheme = resolveFormCalcScheme(
         chosenCategoryId,
         selectedPrefix,
         addSchemeSelect?.value ?? "",
         getVariantDefinitions()
       );
-      let preview: string;
-      if (
-        resolveUseQtyMode(
-          chosenCategoryId,
-          isCustomSubgroupSelection(chosenCategoryId, selectedPrefix),
-          previewScheme
-        )
-      ) {
-        if (!qty) {
-          if (previewWrap) previewWrap.style.display = "none";
-          return;
-        }
-        preview = buildUniqueQuantityKey(chosenCategoryId, chosenPrefix, qty, prices);
-      } else {
-        if (!productLabel) {
-          if (previewWrap) previewWrap.style.display = "none";
-          return;
-        }
-        preview = buildUniquePriceKey(chosenPrefix, productLabel, prices);
+      const isCustom = selectedPrefix === CUSTOM_PREFIX_VALUE;
+      const previewMode = resolveUseQtyMode(
+        chosenCategoryId,
+        isCustomSubgroupSelection(chosenCategoryId, selectedPrefix),
+        previewScheme
+      )
+        ? "qty"
+        : "name";
+
+      // Podgląd klucza jest ZAWSZE widoczny (R7). Gdy brakuje wymaganego pola,
+      // pokazuje „Uzupełnij: …" zamiast cicho znikać (display:none).
+      const { missing } = buildKeyPreviewState({
+        mode: previewMode,
+        isCustomSubgroup: isCustom,
+        subgroupNameRaw: subgroupName,
+        qtyRaw: qty,
+        labelRaw: productLabel,
+      });
+      if (previewWrap) previewWrap.style.display = "";
+      if (!previewValue) return;
+
+      if (missing.length > 0) {
+        previewValue.textContent = `Uzupełnij: ${missing.join(", ")}`;
+        previewValue.dataset.state = "incomplete";
+        return;
       }
 
-      if (previewWrap) previewWrap.style.display = "";
-      if (previewValue) previewValue.textContent = preview;
+      const chosenPrefix = isCustom
+        ? buildUniqueSubgroupPrefix(
+            resolveNewSubgroupBasePrefix(chosenCategory.id),
+            subgroupName,
+            prices,
+            customPriceSubgroups[chosenCategory.id] ?? {}
+          )
+        : selectedPrefix;
+      const preview =
+        previewMode === "qty"
+          ? buildUniqueQuantityKey(chosenCategoryId, chosenPrefix, qty, prices)
+          : buildUniquePriceKey(chosenPrefix, productLabel, prices);
+
+      // Pusta/0 cena = „do uzupełnienia" (D-102): klucz powstaje, ale podgląd
+      // oznacza, że wariant nie trafi do koszyka zanim cena zostanie wpisana.
+      const priceState = parsePriceInput(addPriceInput?.value ?? "").state;
+      previewValue.textContent =
+        priceState === "do-uzupelnienia" ? `${preview}  ⚠️ cena do uzupełnienia` : preview;
+      previewValue.dataset.state = priceState === "do-uzupelnienia" ? "to-complete" : "ready";
+    }
+
+    // Jedno miejsce łączące wszystkie przyczyny nieaktywności „Dodaj"
+    // (strażnik 1a ma pierwszeństwo) — wołane z każdego miejsca, które zmienia
+    // pola kreatora. Nie nadpisuje stanu strażnika osobno; guardReason wchodzi
+    // do computeAddDisabledReason jako przyczyna o najwyższym priorytecie.
+    function updateAddButtonState(): void {
+      // Zapytania lokalne (jak syncAddCategorySelection), NIE outer-const
+      // addCategorySelect itd. — ta funkcja jest wołana z syncAddCategorySelection
+      // już przy montażu, zanim te consty się zainicjalizują (TDZ).
+      const addRowBtn = container.querySelector<HTMLButtonElement>("#btn-add-row");
+      if (!addRowBtn) return;
+      const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
+      const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
+      const subgroupInput = container.querySelector<HTMLInputElement>("#new-price-subgroup");
+      const schemeSelect = container.querySelector<HTMLSelectElement>("#new-subgroup-scheme");
+      const qtyInput = container.querySelector<HTMLInputElement>("#new-price-qty");
+      const labelInput = container.querySelector<HTMLInputElement>("#new-price-label");
+      const priceInputEl = container.querySelector<HTMLInputElement>("#new-price-value");
+
+      const chosenCategoryId = categorySelect?.value || activeCategory;
+      const chosenCategory = findOrCreateCategory(
+        renderedCategories,
+        chosenCategoryId,
+        getActiveCategory()
+      );
+      const guardReason = isCategoryWithoutWizardSubgroups(chosenCategory)
+        ? "Ta kategoria dodaje materiały przez «Nowy materiał» — kreator wariantów jej nie prowadzi."
+        : null;
+      const selectedPrefix =
+        prefixSelect?.value || chosenCategory.newKeyPrefix || chosenCategory.prefixes[0] || "nowa-";
+      const isCustom = selectedPrefix === CUSTOM_PREFIX_VALUE;
+      const subgroupNameRaw = subgroupInput?.value ?? "";
+      const existingOptions =
+        isCustom && prefixSelect
+          ? Array.from(prefixSelect.options).map((o) => ({
+              value: o.value,
+              label: o.textContent ?? "",
+            }))
+          : [];
+      const scheme = resolveFormCalcScheme(
+        chosenCategoryId,
+        selectedPrefix,
+        schemeSelect?.value ?? "",
+        getVariantDefinitions()
+      );
+      const mode = resolveUseQtyMode(
+        chosenCategoryId,
+        isCustomSubgroupSelection(chosenCategoryId, selectedPrefix),
+        scheme
+      )
+        ? "qty"
+        : "name";
+      const reason = computeAddDisabledReason({
+        guardReason,
+        mode,
+        isCustomSubgroup: isCustom,
+        subgroupNameRaw,
+        duplicateSubgroup: isExactSubgroupDuplicate(subgroupNameRaw, existingOptions),
+        qtyRaw: qtyInput?.value ?? "",
+        labelRaw: labelInput?.value ?? "",
+        priceState: parsePriceInput(priceInputEl?.value ?? "").state,
+      });
+      addRowBtn.disabled = reason !== null;
+      addRowBtn.title = reason ?? "";
+    }
+
+    // Wspólny refresh: podgląd klucza + stan przycisku zawsze liczone razem z
+    // tych samych pól, żeby nie rozjechały się przy żadnej ścieżce zmiany.
+    // Walidacja pola ceny na poziomie pola (DoD p.1): błąd (ujemna/nieliczbowa)
+    // = czerwona ramka + komunikat pod polem. „do uzupełnienia"/„ok" czyszczą
+    // oba. Osobno od disabled/tooltipu przycisku — tu feedback przy samym polu.
+    function updatePriceFieldValidity(): void {
+      const priceInputEl = container.querySelector<HTMLInputElement>("#new-price-value");
+      const priceErrorEl = container.querySelector<HTMLElement>("#new-price-error");
+      if (!priceInputEl) return;
+      const isError = parsePriceInput(priceInputEl.value).state === "blad";
+      priceInputEl.classList.toggle("settings-input--error", isError);
+      if (priceErrorEl) {
+        priceErrorEl.textContent = isError
+          ? "Cena musi być liczbą ≥ 0. Zostaw puste pole, aby oznaczyć „do uzupełnienia”."
+          : "";
+        priceErrorEl.style.display = isError ? "" : "none";
+      }
+    }
+
+    function refreshWizardState(): void {
+      updateKeyPreview();
+      updateAddButtonState();
+      updatePriceFieldValidity();
     }
 
     addCategorySelect?.addEventListener("change", () => {
@@ -5064,7 +5306,7 @@ export const UstawieniaView: View = {
       renderTabs();
       renderTable();
       syncAddCategorySelection();
-      updateKeyPreview();
+      refreshWizardState();
     });
 
     addPrefixSelect?.addEventListener("change", () => {
@@ -5079,19 +5321,25 @@ export const UstawieniaView: View = {
       // options rebuild (it's still in the freshly generated list), and
       // programmatic .value assignment doesn't re-fire "change".
       syncAddCategorySelection();
-      updateKeyPreview();
+      refreshWizardState();
     });
 
     addSchemeSelect?.addEventListener("change", () => {
       // Scheme drives qty-mode vs name-mode — re-sync so the "Ilość" /
       // "Nazwa" field toggles live when the admin changes the scheme.
       syncAddCategorySelection();
-      updateKeyPreview();
+      refreshWizardState();
     });
 
-    addSubgroupInput?.addEventListener("input", updateKeyPreview);
-    addQtyInput?.addEventListener("input", updateKeyPreview);
-    addLabelInput?.addEventListener("input", updateKeyPreview);
+    addSubgroupInput?.addEventListener("input", refreshWizardState);
+    addQtyInput?.addEventListener("input", refreshWizardState);
+    addLabelInput?.addEventListener("input", refreshWizardState);
+    addPriceInput?.addEventListener("input", refreshWizardState);
+
+    // Początkowy render: podgląd klucza jest widoczny od razu („Uzupełnij: …")
+    // i przycisk ma poprawny stan. Tu, nie przy montażowym syncAddCategorySelection,
+    // bo updateKeyPreview korzysta z outer-constów zadeklarowanych wyżej (TDZ).
+    refreshWizardState();
 
     // Cena relatywna do papieru bazowego — jednorazowe wyliczenie (patrz komentarz
     // przy syncAddCategorySelection). Wypełnia #new-price-value tak jak admin
@@ -5143,7 +5391,8 @@ export const UstawieniaView: View = {
       const computed =
         op === "percent" ? basePrice * (1 + coefficient / 100) : basePrice + coefficient;
       if (addPriceInput) addPriceInput.value = String(parseFloat(computed.toFixed(2)));
-      updateKeyPreview();
+      // Programmatic .value nie odpala zdarzenia "input" — odśwież ręcznie.
+      refreshWizardState();
     }
 
     const priceModeSelectEl = container.querySelector<HTMLSelectElement>("#new-price-mode");
@@ -5217,6 +5466,20 @@ export const UstawieniaView: View = {
       const legendText = addLegendInput?.value.trim() || "";
 
       const qtyValue = addQtyInput?.value.trim() || "";
+
+      // Cena ujemna/nieliczbowa (R2): twarda blokada z komunikatem, PRZED
+      // jakąkolwiek mutacją (rejestr podgrup niżej), żeby odrzucona cena nie
+      // zostawiła osieroconej podgrupy. Pusta/0 cena przechodzi dalej jako
+      // „do uzupełnienia" (D-102, P6) — nie jest to „blad".
+      const priceInput = parsePriceInput(priceValueRaw);
+      if (priceInput.state === "blad") {
+        showStatus(
+          "⚠️ Cena musi być liczbą ≥ 0. Zostaw puste pole, aby oznaczyć „do uzupełnienia”.",
+          "error"
+        );
+        addPriceInput?.focus();
+        return;
+      }
 
       const isCustomSubgroupForCategory = isCustomSubgroupSelection(
         chosenCategoryId,
@@ -5327,6 +5590,33 @@ export const UstawieniaView: View = {
           addSubgroupInput?.focus();
           return;
         }
+        // Dokładny duplikat nazwy podgrupy (R6, D-106): twardy blok, żeby nie
+        // powstała równoległa podkategoria lądująca w „Pozostałe". Normalizacja
+        // wielkości liter/spacji/diakrytyków w isExactSubgroupDuplicate.
+        const existingSubgroupOptions = addPrefixSelect
+          ? Array.from(addPrefixSelect.options).map((o) => ({
+              value: o.value,
+              label: o.textContent ?? "",
+            }))
+          : [];
+        if (isExactSubgroupDuplicate(subgroupName, existingSubgroupOptions)) {
+          logVariantOperation({
+            action: "skip",
+            key: "",
+            categoryId: chosenCategoryId,
+            prefix: selectedPrefix,
+            label: productLabel,
+            qty: qtyValue,
+            price: null,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(
+            "⚠️ Podgrupa o tej nazwie już istnieje w tej kategorii — wybierz ją z listy „Podgrupa” zamiast tworzyć duplikat.",
+            "error"
+          );
+          addSubgroupInput?.focus();
+          return;
+        }
         chosenPrefix = buildUniqueSubgroupPrefix(
           resolveNewSubgroupBasePrefix(chosenCategory.id),
           subgroupName,
@@ -5341,8 +5631,9 @@ export const UstawieniaView: View = {
         );
       }
 
-      const parsedPrice = priceValueRaw !== "" ? Number.parseFloat(priceValueRaw) : NaN;
-      const newVariantPrice = Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : null;
+      // Sposób zapisu bez zmian: 0 zostaje 0, puste zostaje null (P6). Stan
+      // „blad" został już odrzucony wyżej, więc tu zostaje tylko ok/do-uzupełnienia.
+      const newVariantPrice = priceInput.value;
 
       // Idempotent upsert: jeśli wariant o tej samej sygnaturze już istnieje, rób update zamiast tworzyć nowy klucz.
       // Kategorie natywnie ilościowe (vouchery/wizytówki mają własny format klucza) idą przez
@@ -5513,15 +5804,29 @@ export const UstawieniaView: View = {
         "#new-price-relative-value"
       );
       if (relativeValueAfterAdd) relativeValueAfterAdd.value = "";
-      updateKeyPreview();
+      refreshWizardState();
 
-      const priceInputs = container.querySelectorAll<HTMLInputElement>(
-        "tbody tr input[data-field='unitPrice']"
-      );
-      const lastPriceInput = priceInputs[priceInputs.length - 1];
-      if (lastPriceInput) {
-        lastPriceInput.focus();
-        lastPriceInput.select();
+      // Podświetlenie + przewinięcie nowo dodanego wiersza (R8). Odczyt
+      // _lastAddedKey (ustawianego wyżej) zamienia dawną martwą zmienną w żywe
+      // źródło celu. Klucze są slug-bezpieczne (a-z0-9-), więc bezpośredni
+      // selektor atrybutowy jest bezpieczny. Gdy wariant trafił do innej
+      // kategorii niż aktywna zakładka, wiersza nie ma — highlight pomijany.
+      const addedRow = _lastAddedKey
+        ? container.querySelector<HTMLTableRowElement>(`tbody tr[data-key="${_lastAddedKey}"]`)
+        : null;
+      if (addedRow) {
+        addedRow.scrollIntoView({ behavior: "smooth", block: "center" });
+        addedRow.classList.add("settings-row--just-added");
+        window.setTimeout(() => addedRow.classList.remove("settings-row--just-added"), 2000);
+        const addedPriceInput = addedRow.querySelector<HTMLInputElement>(
+          "input[data-field='unitPrice']"
+        );
+        if (addedPriceInput) {
+          addedPriceInput.focus();
+          addedPriceInput.select();
+        } else {
+          addLabelInput?.focus();
+        }
       } else {
         addLabelInput?.focus();
       }
