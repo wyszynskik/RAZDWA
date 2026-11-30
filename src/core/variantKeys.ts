@@ -60,6 +60,7 @@ export const QUANTITY_BASED_CATEGORIES: ReadonlySet<string> = new Set([
   // dodaje przez "Nowa podkategoria", więc to bezpiecznie odblokowuje
   // resolveFormPriceFormula/showModeToggle bez wpływu na istniejące dane.
   "plakaty-a4-a3",
+  "plakaty-wf",
   "solwent",
 ]);
 

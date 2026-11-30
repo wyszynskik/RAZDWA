@@ -55,11 +55,23 @@ export const BASE_PRICE_CATEGORIES: PriceCategory[] = [
     newKeyPrefix: "laminowanie-a4-",
   },
   {
+    id: "plakaty-wf",
+    label: "Plakaty A3-A0",
+    icon: "assets/icons/image.svg",
+    // Rozdzielone z kategorii "solwent": trasa #/plakaty (widok plakaty-wf) —
+    // klucze plakaty-format-* (formatowe/nieformatowe) oraz forward-looking
+    // plakaty-blockout200g-* (dziś 0 kluczy; blockout realnie żyje pod
+    // solwent-blockout-200g-* w zakładce "Solwent - Plakaty").
+    prefixes: ["plakaty-format-", "plakaty-blockout200g-"],
+    description: "Cenniki plakatów A3-A0+ (wielki format).",
+    newKeyPrefix: "plakaty-format-120g-formatowe-",
+  },
+  {
     id: "solwent",
-    label: "Solwent / plakaty",
+    label: "Solwent - Plakaty",
     icon: "assets/icons/palette.svg",
-    prefixes: ["solwent-", "plakaty-format-", "plakaty-blockout200g-"],
-    description: "Cenniki solwentu oraz plakatów A3-A0+.",
+    prefixes: ["solwent-"],
+    description: "Cenniki solwentu (115/150/200g, blockout) rozliczane za m².",
     newKeyPrefix: "solwent-150g-",
   },
   {

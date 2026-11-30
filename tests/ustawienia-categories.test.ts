@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { getRenderedCategories, isLaminowanieEmphasizedRow } from "../src/ui/views/ustawienia";
 
 describe("Ustawienia category mapping", () => {
-  it("assigns plakaty blockout keys to the Solwent / plakaty category", () => {
+  it("assigns plakaty blockout keys to the Plakaty A3-A0 category", () => {
     const prices = {
       "plakaty-blockout200g-1-3": 80,
     };
@@ -11,8 +11,9 @@ describe("Ustawienia category mapping", () => {
     const hasFallback = categories.some((category) => category.id === "inne");
     expect(hasFallback).toBe(false);
 
-    const solwentCategory = categories.find((category) => category.id === "solwent");
-    expect(solwentCategory).toBeDefined();
+    const plakatyWfCategory = categories.find((category) => category.id === "plakaty-wf");
+    expect(plakatyWfCategory).toBeDefined();
+    expect(plakatyWfCategory?.label).toBe("Plakaty A3-A0");
   });
 
   it("assigns CAD fold keys to the CAD wielkoformatowy category", () => {

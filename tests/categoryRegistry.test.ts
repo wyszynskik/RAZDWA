@@ -85,7 +85,7 @@ describe("CATEGORY_REGISTRY — kompletność względem 4 rejestrów", () => {
       "roll-up": "rollup",
       "solwent-plakaty": "solwent",
       "wlepki-naklejki": "wlepki",
-      plakaty: "solwent",
+      plakaty: "plakaty-wf",
       "artykuly-biurowe": "artykuly",
     };
     expect(buildRouteToBaseIdMap()).toEqual(EXPECTED_ROUTE_TO_BASE_ID);
