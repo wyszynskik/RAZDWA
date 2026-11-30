@@ -30,6 +30,7 @@ import {
   AUTO_APPLY_AFTER_MS,
   readBehindSince,
   type AutoApplyResult,
+  type CatalogStatus,
 } from "../src/services/catalogSync";
 import { readAppliedRevision, CATALOG_REVISION_STORAGE_KEY } from "../src/services/catalogRevision";
 import { CONFIG_DIRTY_AT_KEY } from "../src/services/configSyncState";
@@ -72,14 +73,12 @@ function remoteState(revision: number, variants: Array<{ key: string }> = []) {
   };
 }
 
-type Handlers = {
-  onBehind: ReturnType<typeof vi.fn>;
-  onCurrent: ReturnType<typeof vi.fn>;
-  onAutoApplied: ReturnType<typeof vi.fn>;
-};
-
-function makeHandlers(): Handlers {
-  return { onBehind: vi.fn(), onCurrent: vi.fn(), onAutoApplied: vi.fn() };
+function makeHandlers() {
+  return {
+    onBehind: vi.fn<(s: CatalogStatus) => void>(),
+    onCurrent: vi.fn<(s: CatalogStatus) => void>(),
+    onAutoApplied: vi.fn<(s: CatalogStatus, r: AutoApplyResult) => void>(),
+  };
 }
 
 describe("auto-zastosowanie katalogu — watcher", () => {
@@ -227,6 +226,39 @@ describe("auto-zastosowanie katalogu — watcher", () => {
     expect(fetchStateFromAppsScript).toHaveBeenCalledTimes(1);
 
     // arkusz przeskoczył na 6 — throttle (zapisany dla rewizji 5) nie obowiązuje
+    fetchCatalogRevision.mockResolvedValue(6);
+    fetchStateFromAppsScript.mockResolvedValue({
+      ok: true,
+      state: remoteState(6, [{ key: "arkuszowy" }]),
+    });
+    await vi.advanceTimersByTimeAsync(CATALOG_POLL_INTERVAL_MS);
+    expect(fetchStateFromAppsScript).toHaveBeenCalledTimes(2);
+  });
+
+  it("firstRun + variantsRemoved > 0 => throttle: kolejne sprawdzenia w ciągu godziny nie pobierają getState", async () => {
+    // brak razdwa_catalog_revision => firstRun; lokalny wariant nieznany arkuszowi
+    storage[VARIANTS_STORAGE_KEY] = JSON.stringify([{ key: "lokalny-nieznany" }]);
+    fetchCatalogRevision.mockResolvedValue(5);
+    fetchStateFromAppsScript.mockResolvedValue({
+      ok: true,
+      state: remoteState(5, [{ key: "arkuszowy" }]),
+    });
+
+    const h = makeHandlers();
+    stop = startCatalogWatcher(h);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(h.onAutoApplied).not.toHaveBeenCalled();
+    expect(fetchStateFromAppsScript).toHaveBeenCalledTimes(1); // pierwsza próba przechodzi
+    expect(storage[CATALOG_AUTOAPPLY_ATTEMPT_STORAGE_KEY]).toBeDefined();
+
+    // kolejne polle w ciągu godziny: ta sama rewizja => brak kolejnego getState
+    fetchCatalogRevision.mockResolvedValue(5);
+    await vi.advanceTimersByTimeAsync(CATALOG_POLL_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(CATALOG_POLL_INTERVAL_MS);
+    expect(fetchStateFromAppsScript).toHaveBeenCalledTimes(1);
+
+    // nowsza rewizja arkusza odblokowuje próbę firstRun
     fetchCatalogRevision.mockResolvedValue(6);
     fetchStateFromAppsScript.mockResolvedValue({
       ok: true,

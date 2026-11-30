@@ -558,8 +558,8 @@ async function runAutoApply(status: CatalogStatus, now: number): Promise<AutoApp
   const behindSince = readBehindSince();
 
   // Tania bramka PRZED siecią: dirty wyklucza zawsze; poza firstRun czekamy na
-  // upływ 72 h, pomijamy edycję w Ustawieniach i limitujemy ponawianie — żeby
-  // nie ściągać całego katalogu co 90 s, gdy i tak nie wolno go zastosować.
+  // upływ 72 h i pomijamy edycję w Ustawieniach — żeby nie ściągać całego
+  // katalogu co 90 s, gdy i tak nie wolno go zastosować.
   if (status.dirty) return { applied: false, revision: status.remoteRevision, firstRun };
   if (!firstRun) {
     if (behindSince === null || now - behindSince < AUTO_APPLY_AFTER_MS) {
@@ -568,9 +568,13 @@ async function runAutoApply(status: CatalogStatus, now: number): Promise<AutoApp
     if (isSettingsRouteActive()) {
       return { applied: false, revision: status.remoteRevision, firstRun: false };
     }
-    if (isAutoApplyAttemptThrottled(status.remoteRevision, now)) {
-      return { applied: false, revision: status.remoteRevision, firstRun: false };
-    }
+  }
+  // Limit ponawiania dotyczy OBU ścieżek (72 h i firstRun): pierwsza próba zawsze
+  // przechodzi (brak zapisu), nowsza rewizja odblokowuje, ponowienie dopiero po
+  // AUTO_APPLY_RETRY_GAP_MS. Bez tego firstRun zablokowany przez variantsRemoved
+  // pobierałby getState przy każdym pollingu.
+  if (isAutoApplyAttemptThrottled(status.remoteRevision, now)) {
+    return { applied: false, revision: status.remoteRevision, firstRun };
   }
 
   const fetched = await fetchStateFromAppsScript();
@@ -586,8 +590,9 @@ async function runAutoApply(status: CatalogStatus, now: number): Promise<AutoApp
       firstRun,
     })
   ) {
-    // Zapamiętaj nieudaną próbę 72 h, żeby nie pobierać getState co poll.
-    if (!firstRun) writeAutoApplyAttempt(fetched.state.catalogRevision, now);
+    // Zapamiętaj nieudaną próbę (OBIE ścieżki), żeby nie pobierać getState co
+    // poll — ponowienie dopiero po AUTO_APPLY_RETRY_GAP_MS / nowszej rewizji.
+    writeAutoApplyAttempt(fetched.state.catalogRevision, now);
     return { applied: false, revision: fetched.state.catalogRevision, firstRun };
   }
 
