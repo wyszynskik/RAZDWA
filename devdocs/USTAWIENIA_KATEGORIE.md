@@ -28,11 +28,23 @@ Dodano system zakładek/kategorii w panelu ustawień cen, który pozwala na łat
 - Laminowanie A3, A4, A5, A6
 - Wszystkie przedziały ilościowe
 
+### 🖼️ Plakaty A3-A0
+
+- Klucze `plakaty-format-*` (formatowe / nieformatowe: 120g, 260g satyna, 180g PP)
+- Zakładka odpowiada trasie kalkulatora `#/plakaty` (widok `plakaty-wf`)
+- `baseId` kategorii: `plakaty-wf`
+
 ### 🖼️ Solwent - Plakaty
 
-- Papier 150g półmat
-- Papier 200g połysk
-- Wszystkie przedziały m²
+- Papier 115g matowy, 150g półmat, 200g połysk, blockout 200g
+- Klucze `solwent-*`, wszystkie przedziały m²
+- Zakładka odpowiada trasie kalkulatora `#/solwent-plakaty`
+- `baseId` kategorii: `solwent`
+
+> Rozdzielone z jednej kategorii „Solwent / plakaty" (listopad 2026).
+> Klasyfikacja po prefiksie klucza przy odczycie — bez migracji danych
+> w arkuszu. Stare warianty z `categoryId: "solwent"` i kluczem `plakaty-*`
+> renderują się w zakładce „Plakaty A3-A0".
 
 ### 🎌 Banner
 

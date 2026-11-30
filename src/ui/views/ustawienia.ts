@@ -798,6 +798,7 @@ function getCategorySectionTitle(category: PriceCategory, key: string): string {
     case "druk-a4-a3":
       return getDrukA4A3SkanSectionTitle(key);
     case "solwent":
+    case "plakaty-wf":
     case "plakaty-a4-a3":
       return getSolwentPlakatySectionTitle(key);
     case "laminowanie":
@@ -856,10 +857,12 @@ const CUSTOM_SUBGROUP_CATEGORIES: ReadonlySet<string> = new Set([
   "ulotki",
   "zaproszenia",
   "broszury-katalogi",
-  // Plakaty A3-A0 (wielki format) — dotąd bez żadnej ścieżki dodawania
-  // wariantów przez admina; router już poprawnie rozwiązuje "solwent" dla
-  // obu tras #/plakaty i #/solwent-plakaty (patrz ROUTE_TO_PRICE_CATEGORY_ID
-  // w router.ts), więc to tylko odblokowanie strony admina.
+  // Plakaty A3-A0 (wielki format, trasa #/plakaty) oraz Solwent - Plakaty
+  // (trasa #/solwent-plakaty) — obie zakładki odblokowane dla kreatora
+  // "Dodaj cenę/wariant". Rozdzielone z jednej kategorii "solwent" w
+  // listopadzie 2026; router rozwiązuje #/plakaty → "plakaty-wf" i
+  // #/solwent-plakaty → "solwent" (patrz ROUTE_TO_PRICE_CATEGORY_ID).
+  "plakaty-wf",
   "solwent",
 ]);
 
@@ -908,7 +911,11 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
         { value: "solwent-115g-", label: "Solwent 115g matowy" },
         { value: "solwent-150g-", label: "Solwent 150g półmat" },
         { value: "solwent-200g-", label: "Solwent 200g połysk" },
-        { value: "solwent-blockout-200g-", label: "Solwent blockout 200g satyna" },
+        { value: "solwent-blockout-200g-", label: "Solwent blockout 200g satyna" }
+      );
+      break;
+    case "plakaty-wf":
+      options.push(
         { value: "plakaty-format-120g-formatowe-", label: "Plakaty 120g formatowe" },
         { value: "plakaty-format-120g-nieformatowe-", label: "Plakaty 120g nieformatowe" },
         {
@@ -2972,7 +2979,7 @@ function sortBroszuryKatalogiCategoryKeys(keys: string[]): string[] {
   });
 }
 
-function getCategoryKeys(prices: PriceMap, category: PriceCategory): string[] {
+export function getCategoryKeys(prices: PriceMap, category: PriceCategory): string[] {
   if (category.id === "inne") {
     return Object.keys(prices)
       .filter((key) => category.prefixes.includes(key))
@@ -3004,7 +3011,7 @@ function getCategoryKeys(prices: PriceMap, category: PriceCategory): string[] {
     return sortLaminowanieCategoryKeys(keys);
   }
 
-  if (category.id === "solwent") {
+  if (category.id === "solwent" || category.id === "plakaty-wf") {
     return sortPlakatyCategoryKeys(keys);
   }
 
@@ -3729,7 +3736,11 @@ export const UstawieniaView: View = {
           }
         }
 
-        if (active.id === "solwent" || active.id === "plakaty-a4-a3") {
+        if (
+          active.id === "solwent" ||
+          active.id === "plakaty-wf" ||
+          active.id === "plakaty-a4-a3"
+        ) {
           const sectionTitle = getCategorySectionTitle(active, key);
           if (sectionTitle !== previousSolwentPlakatySection) {
             rows.push(`
@@ -3908,6 +3919,7 @@ export const UstawieniaView: View = {
           active.id !== "druk-cad" &&
           active.id !== "druk-a4-a3" &&
           active.id !== "solwent" &&
+          active.id !== "plakaty-wf" &&
           active.id !== "wlepki" &&
           active.id !== "banner" &&
           active.id !== "folia" &&

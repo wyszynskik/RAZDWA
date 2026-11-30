@@ -38,9 +38,10 @@ export interface CategoryRegistryEntry {
   routeIds: string[];
   /**
    * prices.json top-level key(s) this product reads via getPrice(). A key can
-   * appear on more than one row — "plakaty" is read by both the "solwent"
-   * product (plakaty-wf.ts) and the structurally distinct "plakaty-a4-a3"
-   * product; that's a confirmed, deliberate many-to-one, not a mistake to
+   * appear on more than one row — "plakaty" is read by three structurally
+   * distinct products: "plakaty-wf" (wielki format, plakaty-wf.ts, formatowe),
+   * "solwent" (materiały m², plakaty.ts calculatePlakatyM2) and "plakaty-a4-a3"
+   * (duży Canon); that's a confirmed, deliberate many-to-one, not a mistake to
    * fix here.
    */
   pricesJsonKeys: string[];
@@ -86,12 +87,24 @@ export const CATEGORY_REGISTRY: CategoryRegistryEntry[] = [
     materialCategoryIds: ["laminowanieFormat", "laminowanieIntro"],
   },
   {
-    baseId: "solwent",
-    // "plakaty" (wielki format, plakaty-wf.ts) i "solwent-plakaty" dzielą tę
-    // samą kategorię cenową — router.ts:24-28 to już dokumentuje.
-    routeIds: ["solwent-plakaty", "plakaty"],
-    pricesJsonKeys: ["solwentPlakaty", "plakaty"],
+    baseId: "plakaty-wf",
+    // Trasa #/plakaty (widok plakaty-wf.ts, wielki format). Czyta węzeł JSON
+    // "plakaty" (formatowe) — ten sam węzeł co "solwent" (materiały m²) i
+    // "plakaty-a4-a3" (duży Canon): świadome many-to-one, patrz komentarz
+    // przy pricesJsonKeys wyżej.
+    routeIds: ["plakaty"],
+    pricesJsonKeys: ["plakaty"],
     categoriesJsonId: "plakaty",
+  },
+  {
+    baseId: "solwent",
+    // Zakładka "Solwent - Plakaty", trasa #/solwent-plakaty. Klucze solwent-*
+    // (materiały m²). Rozdzielone od plakatów wielkoformatowych (plakaty-wf)
+    // w listopadzie 2026 — klasyfikacja po prefiksie klucza, bez migracji
+    // danych w arkuszu (stare warianty z categoryId "solwent" i prefiksem
+    // plakaty-* renderują się w zakładce plakaty-wf przez prefiks klucza).
+    routeIds: ["solwent-plakaty"],
+    pricesJsonKeys: ["solwentPlakaty", "plakaty"],
     materialCategoryIds: ["solwentPlakaty"],
   },
   {
