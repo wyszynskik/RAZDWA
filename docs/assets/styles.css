@@ -3775,6 +3775,40 @@ details[open] > .settings-wizard-header--collapsible::after {
   line-height: 1.5;
 }
 
+.settings-key-preview-code[data-state="incomplete"] {
+  color: #b45309;
+  font-style: italic;
+}
+
+.settings-key-preview-code[data-state="to-complete"] {
+  color: #b45309;
+}
+
+.settings-product-todo {
+  display: block;
+  font-size: 0.8em;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.settings-input--error {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+
+.settings-row--just-added {
+  animation: settings-row-just-added 2s ease-out;
+}
+
+@keyframes settings-row-just-added {
+  0% {
+    background: rgba(250, 204, 21, 0.55);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
 .settings-divider {
   border: none;
   border-top: 1px solid rgba(15, 32, 53, 0.12);

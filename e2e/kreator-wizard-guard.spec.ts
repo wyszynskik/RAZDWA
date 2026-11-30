@@ -97,11 +97,14 @@ test.describe("Kreator — strażnik Etap 1a", () => {
     await selectCategory(page, "ulotki");
 
     await expect(page.locator("#wizard-guard-msg")).toBeHidden();
-    await expect(page.locator("#btn-add-row")).toBeEnabled();
+    // Etap 1b: „Dodaj" jest nieaktywny, dopóki brakuje wymaganej ilości —
+    // aktualizacja po wprowadzeniu 1b (DoD p.3). Aktywny dopiero po uzupełnieniu.
+    await expect(page.locator("#btn-add-row")).toBeDisabled();
 
     await page.selectOption("#new-price-prefix", "ulotki-jed-a5-");
     await page.fill("#new-price-qty", "777");
     await page.fill("#new-price-value", "1.5");
+    await expect(page.locator("#btn-add-row")).toBeEnabled();
     await page.click("#btn-add-row");
 
     await page.click("#btn-save");
