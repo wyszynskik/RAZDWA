@@ -76,6 +76,8 @@ import {
   snoozeCatalogReminder,
   diffAgainstLocal,
   describeCatalogDiff,
+  checkCatalogRevision,
+  maybeAutoApplyCatalog,
   type CatalogStatus,
 } from "../services/catalogSync";
 import {
@@ -2620,6 +2622,16 @@ document.addEventListener("DOMContentLoaded", () => {
   startCatalogWatcher({
     onBehind: showCatalogBanner,
     onCurrent: hideCatalogBanner,
+    onAutoApplied: (_status, result) => {
+      // Katalog zastosowany w tle. Widok sam się odświeża przez eventBus
+      // "price-changed" w setPrice(); tu tylko chowamy baner. Toast WYŁĄCZNIE na
+      // ścieżce 72 h — firstRun (świeży profil) ma być zupełnie cichy, bez
+      // banera i bez komunikatu.
+      hideCatalogBanner();
+      if (!result.firstRun) {
+        showToast("Cennik zaktualizowany automatycznie z arkusza", "success");
+      }
+    },
   });
 
   renderCatalogSyncNote();
@@ -2629,6 +2641,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const STARTUP_SYNC_TTL_MS = 4 * 60 * 60 * 1000;
     const lastSyncTs = Number(localStorage.getItem("razdwa_prices_ts") ?? "0");
     if (Date.now() - lastSyncTs < STARTUP_SYNC_TTL_MS) return;
+
+    // firstRun (np. incognito): urządzenie nigdy nie znało rewizji, więc
+    // compareRevision zwróciłby "behind" dla pustego klienta i watcher mignąłby
+    // fałszywym banerem. Stosujemy katalog od razu i po cichu tą samą ścieżką co
+    // watcher (maybeAutoApplyCatalog dzieli z nim jedną obietnicę → getState leci
+    // raz), po czym chowamy baner. Nie-firstRun 4 h cache-refresh niżej bez zmian.
+    if (readAppliedRevision() === null) {
+      try {
+        const status = await checkCatalogRevision();
+        if (status.state === "behind") {
+          const auto = await maybeAutoApplyCatalog(status);
+          if (auto.applied) {
+            hideCatalogBanner();
+            localStorage.setItem("razdwa_prices_ts", String(Date.now()));
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("[startupSync] firstRun auto-apply failed:", err);
+      }
+    }
 
     try {
       const fetched = await fetchStateFromAppsScript();

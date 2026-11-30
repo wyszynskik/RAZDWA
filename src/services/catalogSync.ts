@@ -42,6 +42,8 @@ import { isConfigDirty, withConfigDirtySuppressed } from "./configSyncState";
 
 export const CATALOG_CHANNEL_NAME = "razdwa-catalog";
 export const CATALOG_SNOOZE_STORAGE_KEY = "razdwa_catalog_snooze";
+/** Moment pierwszego wykrycia stanu "behind" na TYM urządzeniu (epoch ms). */
+export const CATALOG_BEHIND_SINCE_STORAGE_KEY = "razdwa_catalog_behind_since";
 
 /** Odpytywanie przy widocznej karcie. */
 export const CATALOG_POLL_INTERVAL_MS = 90_000;
@@ -49,6 +51,20 @@ export const CATALOG_POLL_INTERVAL_MS = 90_000;
 export const CATALOG_MIN_POLL_GAP_MS = 20_000;
 /** "Za chwilę" — po tym czasie przypomnienie wraca. */
 export const CATALOG_SNOOZE_MS = 5 * 60_000;
+/**
+ * Po tylu godzinach stanu "behind" bez reakcji użytkownika urządzenie samo
+ * pobiera i stosuje katalog (o ile jest to bezpieczne — patrz shouldAutoApply).
+ * Eksportowane, aby testy mogły podmienić próg czasu.
+ */
+export const AUTO_APPLY_AFTER_MS = 72 * 60 * 60 * 1000;
+/**
+ * Ścieżka 72 h: gdy próba auto-zastosowania nie przeszła (np. variantsRemoved > 0),
+ * nie ponawiamy pobierania getState częściej niż raz na godzinę dla TEJ SAMEJ
+ * rewizji arkusza. Nowsza rewizja kasuje blokadę. firstRun limitu nie podlega.
+ */
+export const AUTO_APPLY_RETRY_GAP_MS = 60 * 60 * 1000;
+/** Ostatnia nieudana próba auto-zastosowania (ścieżka 72 h): rewizja + czas. */
+export const CATALOG_AUTOAPPLY_ATTEMPT_STORAGE_KEY = "razdwa_catalog_autoapply_attempt";
 
 export interface CatalogStatus {
   state: CatalogRevisionState;
@@ -174,6 +190,103 @@ export function clearCatalogSnooze(): void {
   }
 }
 
+/** Epoch ms pierwszego wykrycia "behind" albo null, gdy znacznika nie ma. */
+export function readBehindSince(): number | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(CATALOG_BEHIND_SINCE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Zapisuje znacznik TYLKO gdy go jeszcze nie ma — nowsza rewizja nie resetuje
+ * zegara, bo liczymy czas od MOMENTU, od którego urządzenie wie, że jest w tyle,
+ * a nie od ostatniej zmiany w arkuszu.
+ */
+export function writeBehindSinceIfAbsent(now: number = Date.now()): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (localStorage.getItem(CATALOG_BEHIND_SINCE_STORAGE_KEY)) return;
+    localStorage.setItem(CATALOG_BEHIND_SINCE_STORAGE_KEY, String(now));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearBehindSince(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(CATALOG_BEHIND_SINCE_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+type AutoApplyAttempt = { revision: number | null; at: number };
+
+function readAutoApplyAttempt(): AutoApplyAttempt | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(CATALOG_AUTOAPPLY_ATTEMPT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AutoApplyAttempt;
+    if (!parsed || typeof parsed.at !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeAutoApplyAttempt(revision: number | null, at: number): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(CATALOG_AUTOAPPLY_ATTEMPT_STORAGE_KEY, JSON.stringify({ revision, at }));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearAutoApplyAttempt(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(CATALOG_AUTOAPPLY_ATTEMPT_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Blokuje ponowne pobranie getState dla tej samej rewizji częściej niż raz na
+ * AUTO_APPLY_RETRY_GAP_MS. Inna (nowsza) rewizja arkusza zawsze odblokowuje.
+ */
+function isAutoApplyAttemptThrottled(remoteRevision: number | null, now: number): boolean {
+  const rec = readAutoApplyAttempt();
+  if (!rec) return false;
+  if (rec.revision !== remoteRevision) return false;
+  return now - rec.at < AUTO_APPLY_RETRY_GAP_MS;
+}
+
+/**
+ * Czy aktywna trasa to panel Ustawień (#/ustawienia). Auto-zastosowanie 72 h
+ * pomija ten przypadek, żeby nie podmieniać katalogu pod ręką edytującej osoby.
+ * firstRun tego warunku nie ma (świeży profil nie ma czego edytować).
+ */
+function isSettingsRouteActive(): boolean {
+  try {
+    if (typeof window === "undefined" || !window.location) return false;
+    const hash = window.location.hash || "";
+    const path = (hash.startsWith("#/") ? hash.slice(2) : "").replace(/^\/+/, "").split(/[?#]/)[0];
+    return path === "ustawienia";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Czy pokazać przypomnienie. "Za chwilę" wycisza WYŁĄCZNIE tę rewizję i tylko
  * na CATALOG_SNOOZE_MS — nowsza rewizja albo upływ czasu przywraca banner, żeby
@@ -241,6 +354,8 @@ export async function applyCatalogState(remote: RemoteCatalogState): Promise<App
   }
   writeAppliedUpdatedAt(remote.catalogUpdatedAt);
   clearCatalogSnooze();
+  clearBehindSince();
+  clearAutoApplyAttempt();
 
   return { ok: true, revision: remote.catalogRevision ?? undefined };
 }
@@ -365,6 +480,124 @@ export async function applyRemoteCatalog(force = false): Promise<ApplyResult> {
   return result;
 }
 
+export interface AutoApplyInput {
+  /** Epoch ms pierwszego "behind"; null gdy znacznika brak. */
+  behindSince: number | null;
+  now: number;
+  /** Lokalne niezapisane zmiany — nigdy nie nadpisuj ich w tle. */
+  dirty: boolean;
+  /** Ile ZAPISANYCH wariantów zniknęłoby po zastosowaniu (diffAgainstLocal). */
+  variantsRemoved: number;
+  /** Urządzenie nigdy nie znało rewizji (appliedRevision === null). */
+  firstRun?: boolean;
+}
+
+/**
+ * Czysta decyzja: czy wolno zastosować katalog w tle, bez kliknięcia.
+ *
+ *  - dirty albo variantsRemoved > 0 → NIGDY (ryzyko utraty cudzej pracy),
+ *  - firstRun (urządzenie nigdy nie znało rewizji, np. incognito) → od razu,
+ *    bez czekania 72 h: to nie rozjazd z arkuszem, tylko brak znanego stanu,
+ *  - w pozostałych przypadkach dopiero po AUTO_APPLY_AFTER_MS od behindSince.
+ */
+export function shouldAutoApply({
+  behindSince,
+  now,
+  dirty,
+  variantsRemoved,
+  firstRun = false,
+}: AutoApplyInput): boolean {
+  if (dirty) return false;
+  if (variantsRemoved > 0) return false;
+  if (firstRun) return true;
+  if (behindSince === null) return false;
+  return now - behindSince >= AUTO_APPLY_AFTER_MS;
+}
+
+export interface AutoApplyResult {
+  applied: boolean;
+  revision: number | null;
+  /** true = zastosowano (lub próbowano) w trybie firstRun — sterowanie UI
+   *  (firstRun: brak toastu i banera; 72 h: dyskretny toast). */
+  firstRun: boolean;
+}
+
+// Jedna współdzielona obietnica: watcher, bootstrap startowy i reakcja na
+// komunikat z innej karty mogą trafić tu niemal równocześnie. Trzymamy ją aż do
+// rozwiązania (NIE czyścimy przed resolve), żeby pobrać getState dokładnie raz.
+let autoApplyInFlight: Promise<AutoApplyResult> | null = null;
+
+/**
+ * Jeśli warunki pozwalają, pobiera i stosuje katalog w tle (ta sama ścieżka co
+ * ręczne "Odśwież ceny": applyCatalogState + broadcast catalog-applied).
+ * Idempotentna i odporna na wyścig — równoległe wywołania dzielą jedną obietnicę.
+ */
+export function maybeAutoApplyCatalog(
+  status: CatalogStatus,
+  now: number = Date.now()
+): Promise<AutoApplyResult> {
+  if (autoApplyInFlight) return autoApplyInFlight;
+  autoApplyInFlight = runAutoApply(status, now).finally(() => {
+    autoApplyInFlight = null;
+  });
+  return autoApplyInFlight;
+}
+
+async function runAutoApply(status: CatalogStatus, now: number): Promise<AutoApplyResult> {
+  if (status.state !== "behind") return { applied: false, revision: null, firstRun: false };
+
+  // Czytamy rewizję na świeżo: między zbudowaniem `status` a tym wywołaniem inny
+  // wyzwalacz (bootstrap, inna karta) mógł już zastosować katalog. Jeśli rewizja
+  // jest znana i równa arkuszowej, nie ma czego stosować — chroni przed podwójnym
+  // pobraniem przy nieaktualnym, "firstRun" wyglądającym statusie.
+  const currentApplied = readAppliedRevision();
+  const firstRun = currentApplied === null;
+  if (!firstRun && status.remoteRevision !== null && currentApplied === status.remoteRevision) {
+    return { applied: false, revision: currentApplied, firstRun: false };
+  }
+  const behindSince = readBehindSince();
+
+  // Tania bramka PRZED siecią: dirty wyklucza zawsze; poza firstRun czekamy na
+  // upływ 72 h, pomijamy edycję w Ustawieniach i limitujemy ponawianie — żeby
+  // nie ściągać całego katalogu co 90 s, gdy i tak nie wolno go zastosować.
+  if (status.dirty) return { applied: false, revision: status.remoteRevision, firstRun };
+  if (!firstRun) {
+    if (behindSince === null || now - behindSince < AUTO_APPLY_AFTER_MS) {
+      return { applied: false, revision: status.remoteRevision, firstRun: false };
+    }
+    if (isSettingsRouteActive()) {
+      return { applied: false, revision: status.remoteRevision, firstRun: false };
+    }
+    if (isAutoApplyAttemptThrottled(status.remoteRevision, now)) {
+      return { applied: false, revision: status.remoteRevision, firstRun: false };
+    }
+  }
+
+  const fetched = await fetchStateFromAppsScript();
+  if (!fetched.ok) return { applied: false, revision: status.remoteRevision, firstRun };
+
+  const diff = diffAgainstLocal(fetched.state);
+  if (
+    !shouldAutoApply({
+      behindSince,
+      now,
+      dirty: status.dirty,
+      variantsRemoved: diff.variantsRemoved,
+      firstRun,
+    })
+  ) {
+    // Zapamiętaj nieudaną próbę 72 h, żeby nie pobierać getState co poll.
+    if (!firstRun) writeAutoApplyAttempt(fetched.state.catalogRevision, now);
+    return { applied: false, revision: fetched.state.catalogRevision, firstRun };
+  }
+
+  const result = await applyCatalogState(fetched.state);
+  if (!result.ok) return { applied: false, revision: fetched.state.catalogRevision, firstRun };
+
+  broadcastCatalog({ type: "catalog-applied", revision: result.revision ?? null });
+  return { applied: true, revision: result.revision ?? null, firstRun };
+}
+
 // ── BroadcastChannel: tylko karty TEGO SAMEGO originu ───────────────────────
 // To oszczędność zapytań w obrębie jednej przeglądarki, NIE synchronizacja
 // między urządzeniami — tę zapewnia wyłącznie odpytywanie GAS.
@@ -400,6 +633,9 @@ export interface WatcherHandlers {
   onBehind: (status: CatalogStatus) => void;
   /** Katalog zgodny albo właśnie zastosowany — schowaj przypomnienie. */
   onCurrent?: (status: CatalogStatus) => void;
+  /** Katalog zastosowany automatycznie w tle — schowaj baner; danych klienta nie
+   *  ruszamy. result.firstRun steruje komunikatem (firstRun: cicho; 72 h: toast). */
+  onAutoApplied?: (status: CatalogStatus, result: AutoApplyResult) => void;
 }
 
 /**
@@ -425,11 +661,31 @@ export function startCatalogWatcher(handlers: WatcherHandlers): () => void {
       if (stopped) return;
 
       if (status.state === "behind") {
+        writeBehindSinceIfAbsent(now);
         broadcastCatalog({ type: "catalog-behind", revision: status.remoteRevision });
+
+        const auto = await maybeAutoApplyCatalog(status, now);
+        if (stopped) return;
+        if (auto.applied) {
+          handlers.onAutoApplied?.(
+            {
+              state: "current",
+              appliedRevision: readAppliedRevision(),
+              remoteRevision: auto.revision,
+              dirty: false,
+            },
+            auto
+          );
+          return;
+        }
+
         if (shouldShowReminder(status)) handlers.onBehind(status);
         return;
       }
-      if (status.state === "current") handlers.onCurrent?.(status);
+      if (status.state === "current") {
+        clearBehindSince();
+        handlers.onCurrent?.(status);
+      }
     } catch (err) {
       console.warn(`[catalogSync] sprawdzenie rewizji (${reason}) nie powiodło się:`, err);
     }
@@ -444,6 +700,7 @@ export function startCatalogWatcher(handlers: WatcherHandlers): () => void {
     const data = event?.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "catalog-applied") {
+      clearBehindSince();
       handlers.onCurrent?.({
         state: "current",
         appliedRevision: readAppliedRevision(),
@@ -460,6 +717,7 @@ export function startCatalogWatcher(handlers: WatcherHandlers): () => void {
         dirty: isConfigDirty(),
       };
       if (compareRevision(status.appliedRevision, data.revision) === "behind") {
+        writeBehindSinceIfAbsent();
         if (shouldShowReminder(status)) handlers.onBehind(status);
       }
     }
