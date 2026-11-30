@@ -15,6 +15,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import {
@@ -23,6 +24,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 function renderHintContent(target: HTMLElement, lines: string[]): void {
@@ -371,6 +373,11 @@ export const PlakatyWFView: View = {
         isValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       blockedHints = isValid ? [] : [materialHint];
+      updateSurchargeSummary(
+        resultBox,
+        resultBox,
+        isValid ? formatCheckedSurchargeSummary("solwent", checkedSurchargeIds) : []
+      );
       ctx.updateLastCalculated(currentResult.totalPrice, "Plakaty wielkoformatowe");
     };
 

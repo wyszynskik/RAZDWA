@@ -13,6 +13,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
@@ -21,6 +22,7 @@ import {
   isButtonGuardDisabled,
   renderPriceResult,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 import { resolveStoredPrice } from "../../core/compat";
 
@@ -291,6 +293,13 @@ export const UlotkiCyfroweView: View = {
         renderBreakdown(currentResult, currentOptions);
         resultDisplay.style.display = "block";
         blockedHints = priceValid ? [] : [formatHint];
+        updateSurchargeSummary(
+          resultDisplay,
+          resultDisplay,
+          priceValid
+            ? formatCheckedSurchargeSummary("ulotki", currentOptions.checkedSurchargeIds)
+            : []
+        );
 
         ctx.updateLastCalculated(totalPrice, "Ulotki");
       } catch (err) {

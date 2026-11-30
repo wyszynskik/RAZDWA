@@ -14,6 +14,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { getPrice, getVariantDefinitions } from "../../services/priceService";
 import {
@@ -22,6 +23,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -879,6 +881,14 @@ export const LaminowanieView: View = {
         lamIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       lamBlockedHints = lamIsValid ? [] : [lamFormatHint];
+      if (resultDisplay)
+        updateSurchargeSummary(
+          resultDisplay,
+          resultDisplay,
+          lamIsValid
+            ? formatCheckedSurchargeSummary("laminowanie", currentOptions.checkedSurchargeIds ?? [])
+            : []
+        );
 
       ctx.updateLastCalculated(result.totalPrice, "Introligatornia - laminowanie");
     };
@@ -1796,6 +1806,12 @@ export const LaminowanieView: View = {
         introIsValid ? null : "Brak ceny dla tej usługi — skontaktuj się z nami."
       );
       introBlockedHints = introIsValid ? [] : [introQtyHint];
+      if (introResult)
+        updateSurchargeSummary(
+          introResult,
+          introResult,
+          introIsValid ? formatCheckedSurchargeSummary("laminowanie", introCheckedSurchargeIds) : []
+        );
 
       const unitPrice = parseFloat((result.totalPrice / result.qty).toFixed(2));
       if (introBreakdown && introBreakdownLines) {

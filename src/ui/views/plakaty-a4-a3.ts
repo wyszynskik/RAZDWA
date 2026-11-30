@@ -14,6 +14,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
@@ -21,6 +22,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 const data: any = getPrice("plakaty");
@@ -469,6 +471,13 @@ export const PlakatyA4A3View: View = {
       setButtonGuarded(addBtn, true);
       setFieldHint(duzyQtyHint, null);
       blockedHints = [];
+      updateSurchargeSummary(
+        resultBox,
+        resultBox,
+        currentResult.totalPrice > 0
+          ? formatCheckedSurchargeSummary("plakaty-a4-a3", checkedSurchargeIds)
+          : []
+      );
       ctx.updateLastCalculated(currentResult.totalPrice, "Plakaty A4-A3 (Duży Canon)");
     };
 

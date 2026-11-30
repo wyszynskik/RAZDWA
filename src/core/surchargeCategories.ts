@@ -37,6 +37,11 @@
  *                      nigdy się nie montują, brak jakiejkolwiek powierzchni dopłat.
  *   koperty          — brak trasy i widoku (bucket cenowy tylko w Ustawieniach),
  *                      więc generyczne karty też się nie montują → inert.
+ *   plakaty-wf       — zakładka „Plakaty A3-A0" dzieli grupę dopłat z „solwent"
+ *                      (patrz surchargeCategoryIdFor): karty podgrup na #/plakaty
+ *                      wołają applySurcharges pod id "solwent", więc "plakaty-wf"
+ *                      NIE należy do tego zbioru. "solwent" obsługuje dopłaty obu
+ *                      zakładek (Solwent - Plakaty i Plakaty A3-A0).
  *
  * UWAGA przy dodawaniu nowego wołania applySurcharges (literalnego lub nowej
  * kategorii z trasą): dopisz jej id tutaj, inaczej picker dopłat jej nie pokaże.
@@ -65,4 +70,25 @@ export const SURCHARGE_APPLYING_CATEGORY_IDS: ReadonlySet<string> = new Set([
 /** Czy dopłata globalna przypisana do tej kategorii realnie wpłynie na cenę. */
 export function categoryAppliesSurcharges(categoryId: string): boolean {
   return SURCHARGE_APPLYING_CATEGORY_IDS.has(categoryId);
+}
+
+/**
+ * Kategorie, które nie mają własnej grupy dopłat, lecz dzielą ją z inną.
+ * "plakaty-wf" (zakładka „Plakaty A3-A0", trasa #/plakaty) współdzieli dopłaty
+ * z "solwent" (zakładka „Solwent - Plakaty") — rozdzielone w listopadzie 2026,
+ * ale jedna wspólna lista dopłat. Dzięki temu karty podgrup na #/plakaty
+ * (dynamicSubgroups) renderują i naliczają te same dopłaty co Solwent, mimo że
+ * router podaje im categoryId "plakaty-wf".
+ */
+const SURCHARGE_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
+  "plakaty-wf": "solwent",
+};
+
+/**
+ * Mapuje categoryId z routera na id grupy dopłat, której należy użyć w
+ * renderSurchargeCheckboxesHtml / applySurcharges / formatCheckedSurcharge*.
+ * Dla większości kategorii zwraca to samo id; wyjątki w SURCHARGE_CATEGORY_ALIASES.
+ */
+export function surchargeCategoryIdFor(categoryId: string): string {
+  return SURCHARGE_CATEGORY_ALIASES[categoryId] ?? categoryId;
 }

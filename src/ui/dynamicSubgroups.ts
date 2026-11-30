@@ -17,8 +17,11 @@ import {
   getVariantDefinitions,
   getPriceSubgroups,
   type MaterialSizeOption,
+  type SubgroupInfo,
   type VariantDefinition,
 } from "../services/priceService";
+import { classifyPlakatySolwentKey } from "../core/productCat";
+import { surchargeCategoryIdFor } from "../core/surchargeCategories";
 import { getDefaultPricesMap, getInterpolatedPrice } from "../core/compat";
 import { getExpressRate } from "../core/modifiers";
 import {
@@ -172,6 +175,45 @@ function isWizytowkiNativeProduct(product: Product): boolean {
  * exclusively from sortProductsByOrder() — never from label/productId text
  * or array position (see its doc).
  */
+/**
+ * Zakładka kalkulatora, do której należy produkt. Dla pary plakaty-wf/solwent
+ * decyduje prefiks klucza (classifyPlakatySolwentKey po subcategoryPrefix), nie
+ * zapisany categoryId — stare warianty zapisane pod „solwent" z kluczem
+ * plakaty-* renderują się w zakładce „Plakaty A3-A0". Dla pozostałych kategorii
+ * oraz kluczy spoza pary (null) zwraca zapisany categoryId bez zmian. NIE mutuje
+ * product.categoryId — reklasyfikacja jest wyłącznie na poziomie filtra, żeby
+ * resolveProductSortOrder/variantsByIdentity nadal trafiały po zapisanym id.
+ */
+function productCalculatorCategory(product: Product): string {
+  if (product.categoryId !== "plakaty-wf" && product.categoryId !== "solwent") {
+    return product.categoryId;
+  }
+  return classifyPlakatySolwentKey(product.subcategoryPrefix) ?? product.categoryId;
+}
+
+/**
+ * freshSubgroups (prefiks → SubgroupInfo) dla danej zakładki. Dla pary
+ * plakaty-wf/solwent scala węzły obu kategorii i filtruje po prefiksie przez
+ * classifyPlakatySolwentKey — podgrupy zapisane pod „solwent" z prefiksem
+ * plakaty-* (sprzed rozdziału) muszą zasilać etykietę/sortowanie zakładki
+ * „Plakaty A3-A0". Dla pozostałych kategorii zwraca zwykły węzeł.
+ */
+function getEffectiveFreshSubgroups(categoryId: string): Record<string, SubgroupInfo> {
+  const all = getPriceSubgroups();
+  if (categoryId !== "plakaty-wf" && categoryId !== "solwent") {
+    return all[categoryId] ?? {};
+  }
+  const merged: Record<string, SubgroupInfo> = Object.create(null);
+  for (const nodeId of ["plakaty-wf", "solwent"]) {
+    const node = all[nodeId];
+    if (!node) continue;
+    for (const [prefix, info] of Object.entries(node)) {
+      if (classifyPlakatySolwentKey(prefix) === categoryId) merged[prefix] = info;
+    }
+  }
+  return merged;
+}
+
 export function getRenderableProducts(categoryId: string): RenderableProduct[] {
   const prices = getDefaultPricesMap();
   const variants = getVariantDefinitions();
@@ -179,10 +221,10 @@ export function getRenderableProducts(categoryId: string): RenderableProduct[] {
     variants.map((v) => [variantIdentity(v.categoryId, v.subcategoryPrefix, v.key), v])
   );
   const report = classifyVariantsIntoProducts(variants, prices);
-  const freshSubgroups = getPriceSubgroups()[categoryId] ?? {};
+  const freshSubgroups = getEffectiveFreshSubgroups(categoryId);
 
   const eligible = report.migrated
-    .filter((p) => p.categoryId === categoryId)
+    .filter((p) => productCalculatorCategory(p) === categoryId)
     .filter((p) => p.status === "published")
     .filter((p) => p.visibleInCalculator)
     // Tabele papieru Dyplomów są scalone z głównym formularzem (wybór
@@ -479,7 +521,7 @@ export function resolveProductCardTitle(
 function renderProductCard(
   product: RenderableProduct,
   cardTitle: string | null,
-  categoryId: string
+  surchargeCategoryId: string
 ): HTMLElement {
   const card = document.createElement("div");
   card.className = "card";
@@ -521,7 +563,7 @@ function renderProductCard(
     <div class="dyn-no-price-message" style="display:none; margin-top:10px; color:#b45309; font-size:13px;">
       Brak zdefiniowanej ceny dla tej ilości. Dodaj kolejny próg w Ustawieniach lub zastosuj wycenę indywidualną.
     </div>
-    <div class="dyn-surcharges">${renderSurchargeCheckboxesHtml(categoryId, `dyn-${product.productId}-`)}</div>
+    <div class="dyn-surcharges">${renderSurchargeCheckboxesHtml(surchargeCategoryId, `dyn-${product.productId}-`)}</div>
     <div class="form-actions" style="margin-top:10px;">
       <button type="button" class="btn-success dyn-add" ${isFlatRate ? "" : "disabled"}>DODAJ DO KOSZYKA</button>
     </div>
@@ -551,6 +593,11 @@ export function mountDynamicSubgroupContainers(
   const products = getRenderableProducts(categoryId);
   if (!products.length) return;
 
+  // Grupa dopłat może być współdzielona (plakaty-wf dzieli ją z solwent) —
+  // klasyfikacja produktów idzie po categoryId z routera, ale dopłaty czyta
+  // się pod id aliasu.
+  const surchargeCategoryId = surchargeCategoryIdFor(categoryId);
+
   const bySubgroup = new Map<string, RenderableProduct[]>();
   for (const product of products) {
     const list = bySubgroup.get(product.subgroupId) ?? [];
@@ -568,7 +615,7 @@ export function mountDynamicSubgroupContainers(
 
     for (const product of subgroupProducts) {
       const cardTitle = resolveProductCardTitle(product.label, subgroupLabel);
-      const card = renderProductCard(product, cardTitle, categoryId);
+      const card = renderProductCard(product, cardTitle, surchargeCategoryId);
       host!.appendChild(card);
 
       const qtyInput = card.querySelector<HTMLInputElement>(".dyn-qty");
@@ -621,7 +668,7 @@ export function mountDynamicSubgroupContainers(
         const checkedSurchargeIds = collectCheckedSurchargeIds(surchargesBox);
         if (checkedSurchargeIds.length > 0) {
           const surchargedTotal = applySurcharges(
-            categoryId,
+            surchargeCategoryId,
             currentComputation.totalPrice,
             checkedSurchargeIds
           );
@@ -646,7 +693,7 @@ export function mountDynamicSubgroupContainers(
         updateSurchargeSummary(
           resultBox,
           resultBox,
-          formatCheckedSurchargeSummary(categoryId, checkedSurchargeIds)
+          formatCheckedSurchargeSummary(surchargeCategoryId, checkedSurchargeIds)
         );
         resultBox.style.display = "block";
         addBtn.disabled = !valid;
@@ -676,12 +723,15 @@ export function mountDynamicSubgroupContainers(
         const checkedSurchargeIds = collectCheckedSurchargeIds(surchargesBox);
         if (checkedSurchargeIds.length > 0) {
           cartItem.totalPrice = applySurcharges(
-            categoryId,
+            surchargeCategoryId,
             cartItem.totalPrice,
             checkedSurchargeIds
           );
           cartItem.unitPrice = parseFloat((cartItem.totalPrice / cartItem.quantity).toFixed(2));
-          const surchargeNames = formatCheckedSurchargeNames(categoryId, checkedSurchargeIds);
+          const surchargeNames = formatCheckedSurchargeNames(
+            surchargeCategoryId,
+            checkedSurchargeIds
+          );
           if (surchargeNames) {
             cartItem.optionsHint = cartItem.optionsHint
               ? `${cartItem.optionsHint}, ${surchargeNames}`

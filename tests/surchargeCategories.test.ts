@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   SURCHARGE_APPLYING_CATEGORY_IDS,
   categoryAppliesSurcharges,
+  surchargeCategoryIdFor,
 } from "../src/core/surchargeCategories";
 import { BASE_PRICE_CATEGORIES } from "../src/core/productCat";
 
@@ -38,5 +39,26 @@ describe("surchargeCategories — autorytatywny zbiór kategorii naliczających 
 
   it("zbiór liczy 18 kategorii (16 literalnych + ulotki/wizytowki przez satynaPricing)", () => {
     expect(SURCHARGE_APPLYING_CATEGORY_IDS.size).toBe(18);
+  });
+
+  it("plakaty-wf NIE jest w zbiorze — dopłaty czyta pod aliasem solwent", () => {
+    expect(SURCHARGE_APPLYING_CATEGORY_IDS.has("plakaty-wf")).toBe(false);
+    expect(categoryAppliesSurcharges("plakaty-wf")).toBe(false);
+  });
+});
+
+describe("surchargeCategoryIdFor — wspólna grupa dopłat plakaty-wf/solwent", () => {
+  it("mapuje plakaty-wf na solwent", () => {
+    expect(surchargeCategoryIdFor("plakaty-wf")).toBe("solwent");
+  });
+
+  it("solwent zostaje solwentem", () => {
+    expect(surchargeCategoryIdFor("solwent")).toBe("solwent");
+  });
+
+  it("pozostałe kategorie bez zmian", () => {
+    expect(surchargeCategoryIdFor("banner")).toBe("banner");
+    expect(surchargeCategoryIdFor("plakaty-a4-a3")).toBe("plakaty-a4-a3");
+    expect(surchargeCategoryIdFor("dyplomy")).toBe("dyplomy");
   });
 });

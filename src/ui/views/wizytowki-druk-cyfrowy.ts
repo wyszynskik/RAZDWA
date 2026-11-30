@@ -6,6 +6,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { autoCalc } from "../autoCalc";
 import { getPrice } from "../../services/priceService";
@@ -18,6 +19,7 @@ import {
   isButtonGuardDisabled,
   renderPriceResult,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -472,6 +474,14 @@ export const WizytowkiView: View = {
         renderBreakdown(currentResult, currentOptions, isSatin);
         if (resultDisplay) resultDisplay.style.display = "block";
         blockedHints = priceValid ? [] : [qtyHint];
+        if (resultDisplay)
+          updateSurchargeSummary(
+            resultDisplay,
+            resultDisplay,
+            priceValid
+              ? formatCheckedSurchargeSummary("wizytowki", currentOptions.checkedSurchargeIds)
+              : []
+          );
 
         ctx.updateLastCalculated(totalPrice, "Wizytówki");
       } catch (err) {

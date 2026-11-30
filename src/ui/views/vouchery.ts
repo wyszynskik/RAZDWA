@@ -11,12 +11,14 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
   flashFieldHints,
   setButtonGuarded,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -327,6 +329,13 @@ export const VoucheryView: View = {
         resultDisplay.style.display = "block";
         setFieldHint(fallbackHint, null);
         setButtonGuarded(addToCartBtn, true);
+        updateSurchargeSummary(
+          resultDisplay,
+          resultDisplay,
+          totalPrice > 0
+            ? formatCheckedSurchargeSummary("vouchery", currentOptions.checkedSurchargeIds)
+            : []
+        );
 
         ctx.updateLastCalculated(totalPrice, "Vouchery");
         return true;

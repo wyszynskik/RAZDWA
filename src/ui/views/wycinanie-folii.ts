@@ -13,6 +13,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import {
@@ -21,6 +22,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 export const WycinanieFoliiView: View = {
@@ -214,6 +216,14 @@ export const WycinanieFoliiView: View = {
         isValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       blockedHints = isValid ? [] : [colorHintEl];
+      if (resultEl)
+        updateSurchargeSummary(
+          resultEl,
+          resultEl,
+          isValid
+            ? formatCheckedSurchargeSummary("wycinanie-folii", options.checkedSurchargeIds ?? [])
+            : []
+        );
 
       currentOptions = {
         ...options,

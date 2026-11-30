@@ -8,6 +8,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
@@ -15,6 +16,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -385,6 +387,13 @@ export const DrukA4A3SkanView: View = {
       setFieldHint(printQtyHint, null);
       setButtonGuarded(addToCartBtn, true);
       blockedHints = [];
+      updateSurchargeSummary(
+        resultDisplay,
+        resultDisplay,
+        result.totalPrice > 0
+          ? formatCheckedSurchargeSummary("druk-a4-a3", currentOptions.checkedSurchargeIds)
+          : []
+      );
 
       ctx.updateLastCalculated(result.totalPrice, "Druk A4/A3 + skan");
     };

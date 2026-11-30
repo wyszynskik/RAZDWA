@@ -13,6 +13,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { parseNumericInput } from "../../core/numericInput";
 import { escapeHtml } from "../../core/validation";
@@ -23,6 +24,7 @@ import {
   isButtonGuardDisabled,
   renderPriceResult,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -271,6 +273,13 @@ export const RollUpView: View = {
           hintEl: qtyHint,
         });
         blockedHints = priceValid ? [] : [qtyHint];
+        updateSurchargeSummary(
+          resultArea,
+          resultArea,
+          priceValid
+            ? formatCheckedSurchargeSummary("rollup", options.checkedSurchargeIds ?? [])
+            : []
+        );
         ctx.updateLastCalculated(result.totalPrice, "Roll-up");
       };
 

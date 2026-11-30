@@ -11,6 +11,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import {
@@ -19,6 +20,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 function populateMaterialSelect(container: HTMLElement): void {
@@ -173,6 +175,11 @@ export const SolwentPlakatyView: View = {
         isValid ? null : "Brak ceny dla tego materiału — skontaktuj się z nami."
       );
       blockedHints = isValid ? [] : [materialHint];
+      updateSurchargeSummary(
+        resultDisplay,
+        resultDisplay,
+        isValid ? formatCheckedSurchargeSummary("solwent", checkedSurchargeIds) : []
+      );
 
       ctx.updateLastCalculated(result.totalPrice, "Solwent - Plakaty");
     };
