@@ -9,6 +9,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   getCombinedCadBase,
@@ -21,6 +22,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 export const DrukCADView: View = {
@@ -654,6 +656,13 @@ export const DrukCADView: View = {
         cadIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       blockedHints = cadIsValid ? [] : [cadLengthHint];
+      updateSurchargeSummary(
+        resultDisplay,
+        resultDisplay,
+        cadIsValid
+          ? formatCheckedSurchargeSummary("druk-cad", currentOptions.checkedSurchargeIds ?? [])
+          : []
+      );
 
       updateOptionsSummary();
       updateGrandTotal();

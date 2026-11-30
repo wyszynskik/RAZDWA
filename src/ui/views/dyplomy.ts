@@ -16,6 +16,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import { mountDynamicSubgroupContainers } from "../dynamicSubgroups";
@@ -25,6 +26,7 @@ import {
   setButtonGuarded,
   renderPriceResult,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 export const DyplomyView: View = {
@@ -232,7 +234,7 @@ export const DyplomyView: View = {
         breakdownBox.style.display = "grid";
 
         resultArea.style.display = "block";
-        renderPriceResult({
+        const stdValid = renderPriceResult({
           totalPrice,
           totalEl: container.querySelector<HTMLElement>("#resTotalPrice"),
           unitPrice: totalPrice / options.qty,
@@ -240,6 +242,13 @@ export const DyplomyView: View = {
           button: addToCartBtn,
           hintEl: qtyHint,
         });
+        updateSurchargeSummary(
+          resultArea,
+          resultArea,
+          stdValid
+            ? formatCheckedSurchargeSummary("dyplomy", options.checkedSurchargeIds ?? [])
+            : []
+        );
         const tierHintEl = container.querySelector("#resTierHint") as HTMLElement;
         if (tierHintEl) {
           tierHintEl.textContent = `Dla ${options.qty} szt użyto ceny tabeli ${formatPLN(tierPrice)} (papier: ${paperVal.replace("_", " ")})`;
@@ -364,7 +373,7 @@ export const DyplomyView: View = {
         ekoBreakdownBox.style.display = "grid";
 
         ekoResultArea.style.display = "block";
-        renderPriceResult({
+        const ekoValid = renderPriceResult({
           totalPrice: result.totalPrice,
           totalEl: container.querySelector<HTMLElement>("#ekoTotalPrice"),
           unitPrice: result.totalPrice / qty,
@@ -372,6 +381,11 @@ export const DyplomyView: View = {
           button: ekoAddToCartBtn,
           hintEl: ekoQtyHint,
         });
+        updateSurchargeSummary(
+          ekoResultArea,
+          ekoResultArea,
+          ekoValid ? formatCheckedSurchargeSummary("dyplomy-eko", checkedSurchargeIds) : []
+        );
         const ekoTierHintEl = container.querySelector("#ekoTierHint") as HTMLElement;
         if (ekoTierHintEl) {
           ekoTierHintEl.textContent = `${qty} szt ${format}, papier: ${paperLabel}`;

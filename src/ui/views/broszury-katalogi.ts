@@ -7,6 +7,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
   applySurcharges,
 } from "../../core/dynamicSurcharges";
 import {
@@ -16,6 +17,7 @@ import {
   isButtonGuardDisabled,
   renderPriceResult,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -249,6 +251,11 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       placeholder: "—",
     });
     blockedHints = isValid ? [] : [formatHint];
+    updateSurchargeSummary(
+      resultDisplay,
+      resultDisplay,
+      isValid ? formatCheckedSurchargeSummary("broszury-katalogi", checkedSurchargeIds) : []
+    );
 
     ctx.updateLastCalculated(totalPrice, "Broszury i katalogi");
   };

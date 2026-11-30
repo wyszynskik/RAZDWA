@@ -9,6 +9,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import {
@@ -17,6 +18,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -280,6 +282,11 @@ export const BannerView: View = {
           : "Brak ceny dla tej kombinacji materiału i wymiarów — skontaktuj się z nami."
       );
       blockedHints = isValid ? [] : [materialHint];
+      updateSurchargeSummary(
+        resultDisplay,
+        resultDisplay,
+        isValid ? formatCheckedSurchargeSummary("banner", currentOptions.checkedSurchargeIds) : []
+      );
 
       ctx.updateLastCalculated(result.totalPrice, "Banner");
     };

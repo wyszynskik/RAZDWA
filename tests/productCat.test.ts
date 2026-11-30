@@ -1,9 +1,32 @@
 import { describe, it, expect } from "vitest";
 import {
   BASE_PRICE_CATEGORIES,
+  classifyPlakatySolwentKey,
   findOrCreateCategory,
   type PriceCategory,
 } from "../src/core/productCat";
+
+describe("classifyPlakatySolwentKey — podział zakładek plakaty-wf / solwent po prefiksie klucza", () => {
+  it("klucze solwent-* → solwent", () => {
+    expect(classifyPlakatySolwentKey("solwent-150g-1-3")).toBe("solwent");
+    expect(classifyPlakatySolwentKey("solwent-blockout-200g-4-9")).toBe("solwent");
+  });
+
+  it("klucze plakaty-format-* / plakaty-blockout200g-* → plakaty-wf", () => {
+    expect(classifyPlakatySolwentKey("plakaty-format-120g-formatowe-a3")).toBe("plakaty-wf");
+    expect(classifyPlakatySolwentKey("plakaty-blockout200g-a2")).toBe("plakaty-wf");
+  });
+
+  it("klucze kategorii plakaty-a4-a3 NIE trafiają do pary (zwraca null)", () => {
+    expect(classifyPlakatySolwentKey("plakaty-duzy-canon-10")).toBeNull();
+    expect(classifyPlakatySolwentKey("plakaty-a4-a3-plakaty-ekonomiczne-a4-10")).toBeNull();
+  });
+
+  it("klucze spoza pary → null (zostaje przy zapisanym categoryId)", () => {
+    expect(classifyPlakatySolwentKey("wlepki-100")).toBeNull();
+    expect(classifyPlakatySolwentKey("banner-1")).toBeNull();
+  });
+});
 
 describe("BASE_PRICE_CATEGORIES", () => {
   it("contains expected category IDs", () => {

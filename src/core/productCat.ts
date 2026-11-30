@@ -237,6 +237,30 @@ export const BASE_PRICE_CATEGORIES: PriceCategory[] = [
   },
 ];
 
+const PLAKATY_WF_PREFIXES: readonly string[] =
+  BASE_PRICE_CATEGORIES.find((c) => c.id === "plakaty-wf")?.prefixes ?? [];
+const SOLWENT_PREFIXES: readonly string[] =
+  BASE_PRICE_CATEGORIES.find((c) => c.id === "solwent")?.prefixes ?? [];
+
+/**
+ * Zakładki „Plakaty A3-A0" (plakaty-wf) i „Solwent - Plakaty" (solwent) zostały
+ * rozdzielone z jednej kategorii „solwent" w listopadzie 2026 bez migracji danych
+ * w arkuszu/GAS. O przynależności wariantu do zakładki decyduje więc prefiks jego
+ * klucza, nie zapisany categoryId: klucze solwent-* → "solwent", plakaty-format-*
+ * / plakaty-blockout200g-* → "plakaty-wf". Używa DOKŁADNYCH prefiksów z
+ * BASE_PRICE_CATEGORIES, nie ogólnego „plakaty-": ten objąłby też klucze
+ * kategorii plakaty-a4-a3 (plakaty-duzy-canon-*, plakaty-a4-a3-*) i błędnie
+ * ściągnął je do zakładki plakatów wielkoformatowych. Zwraca null dla kluczy
+ * spoza tej pary (np. własne podgrupy lub plakaty-a4-a3), żeby wołający został
+ * przy zapisanym categoryId; dodatkowo produkty plakaty-a4-a3 i tak nie są tu
+ * reklasyfikowane (patrz wołający — ogranicza się do categoryId plakaty-wf/solwent).
+ */
+export function classifyPlakatySolwentKey(key: string): "plakaty-wf" | "solwent" | null {
+  if (SOLWENT_PREFIXES.some((p) => key.startsWith(p))) return "solwent";
+  if (PLAKATY_WF_PREFIXES.some((p) => key.startsWith(p))) return "plakaty-wf";
+  return null;
+}
+
 /**
  * Finds a category by ID in the given list.
  * Returns `fallback` if provided, otherwise synthesizes a minimal category from the ID.

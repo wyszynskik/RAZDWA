@@ -10,6 +10,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { getPrice } from "../../services/priceService";
 import {
@@ -17,6 +18,7 @@ import {
   flashFieldHints,
   setButtonGuarded,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 export const ZaproszeniaKredaView: View = {
@@ -298,6 +300,13 @@ export const ZaproszeniaKredaView: View = {
           : "none";
         (container.querySelector("#resModiglianiHint") as HTMLElement).style.display =
           options.isModigliani ? "block" : "none";
+        updateSurchargeSummary(
+          resultArea,
+          resultArea,
+          totalPrice > 0
+            ? formatCheckedSurchargeSummary("zaproszenia", options.checkedSurchargeIds ?? [])
+            : []
+        );
 
         ctx.updateLastCalculated(totalPrice, "Zaproszenia");
         return {

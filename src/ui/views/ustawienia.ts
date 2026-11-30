@@ -4857,12 +4857,19 @@ export const UstawieniaView: View = {
                     <summary id="new-surcharge-category-summary" class="settings-input">Wybierz kategorie (0 zaznaczonych)</summary>
                     <div class="settings-multiselect-options">
                       ${getSurchargeAddableCategories()
-                        .map(
-                          (cat) => `
+                        .map((cat) => {
+                          // „solwent" nalicza dopłaty dla obu rozdzielonych
+                          // zakładek (patrz surchargeCategoryIdFor) — picker to
+                          // sygnalizuje, żeby owner wiedział, że dopłata obejmie
+                          // też „Plakaty A3-A0". Tylko warstwa wyświetlania —
+                          // label kategorii w zakładce zostaje „Solwent - Plakaty".
+                          const pickerLabel =
+                            cat.id === "solwent" ? "Solwent - Plakaty i Plakaty A3-A0" : cat.label;
+                          return `
                       <label style="display:flex; align-items:center; gap:8px; margin:4px 0;">
-                        <input type="checkbox" class="new-surcharge-category" value="${escapeHtml(cat.id)}"> ${escapeHtml(cat.label)}
-                      </label>`
-                        )
+                        <input type="checkbox" class="new-surcharge-category" value="${escapeHtml(cat.id)}"> ${escapeHtml(pickerLabel)}
+                      </label>`;
+                        })
                         .join("")}
                     </div>
                   </details>

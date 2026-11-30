@@ -15,6 +15,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
@@ -22,6 +23,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 export const CanvasView: View = {
@@ -262,6 +264,12 @@ export const CanvasView: View = {
 
       setButtonGuarded(addBtn, true);
       blockedHints = [];
+      if (resultEl)
+        updateSurchargeSummary(
+          resultEl,
+          resultEl,
+          formatCheckedSurchargeSummary("canvas", options.checkedSurchargeIds ?? [])
+        );
       ctx.updateLastCalculated(result.totalPrice, "Canvas / P\u0142\u00F3tno");
 
       currentOptions = options;

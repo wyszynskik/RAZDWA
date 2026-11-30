@@ -8,6 +8,7 @@ import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
+  formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import {
   setFieldHint,
@@ -15,6 +16,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  updateSurchargeSummary,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -249,6 +251,13 @@ export const FoliaSzronionaView: View = {
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
       if (breakdownDisplay) breakdownDisplay.style.display = result.isCustom ? "none" : "grid";
+      updateSurchargeSummary(
+        normalResult,
+        normalResult,
+        !result.isCustom && result.tierPrice > 0
+          ? formatCheckedSurchargeSummary("folia", currentOptions.checkedSurchargeIds)
+          : []
+      );
     };
 
     autoCalc({ root: container, calc: performCalculation, cancelOn: [addToCartBtn] });
