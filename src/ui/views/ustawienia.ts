@@ -1046,6 +1046,100 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
   return options;
 }
 
+/**
+ * Strażnik anty-osieroconego-klucza (plan-kreator-wariantow.md, sekcja 2 R1,
+ * opcja 2C). Kategoria jest "bez podgrup w kreatorze" wyłącznie gdy policzony
+ * z DANYCH wynik mówi, że kreator nie ma żadnej podgrupy do zaoferowania:
+ * nie obsługuje custom podgrup ORAZ getAddablePrefixOptions zwraca pustą listę.
+ * Dla takich kategorii submit kreatora robił fallback na newKeyPrefix/
+ * prefixes[0]/"nowa-" i zapisywał klucz, którego kalkulator (liczący z
+ * getCombinedMaterials) nigdy nie czyta — martwy klucz, wzorzec „Mały Canon".
+ *
+ * Kolejność warunków celowa: krótkie spięcie najpierw na
+ * categorySupportsCustomSubgroups, więc dla kategorii custom nigdy nie wołamy
+ * getAddablePrefixOptions (czyta module-level customPriceSubgroups) — funkcja
+ * pozostaje deterministyczna i niezależna od stanu montażu.
+ *
+ * Exported for unit tests only.
+ */
+export function isCategoryWithoutWizardSubgroups(category: PriceCategory): boolean {
+  return (
+    !categorySupportsCustomSubgroups(category.id) && getAddablePrefixOptions(category).length === 0
+  );
+}
+
+/**
+ * Lista id kategorii pod strażnikiem — policzona z realnych danych
+ * (getAddableCategories + isCategoryWithoutWizardSubgroups), nie z twardej
+ * listy. Źródło prawdy dla opisu PR i dla testów.
+ *
+ * Exported for unit tests only.
+ */
+export function getWizardGuardedCategoryIds(): string[] {
+  return getAddableCategories()
+    .filter(isCategoryWithoutWizardSubgroups)
+    .map((category) => category.id);
+}
+
+/**
+ * Model wyceny kategorii na potrzeby placeholderów kreatora (R5): ilościowy
+ * (progi sztuk), powierzchniowy (cena za m²/mb przez materiały dynamiczne),
+ * nazwowy (produkt/usługa z nazwą). Steruje wyłącznie tekstem podpowiedzi w
+ * polach, nigdy liczeniem ceny.
+ */
+const SURFACE_MODEL_CATEGORIES: ReadonlySet<string> = new Set([
+  "banner",
+  "canvas",
+  "folia",
+  "wlepki",
+  "wycinanie-folii",
+  "rollup",
+]);
+
+export type WizardPlaceholderModel = "quantity" | "surface" | "name";
+
+export function wizardPlaceholderModelForCategory(categoryId: string): WizardPlaceholderModel {
+  if (isQuantityBasedCategory(categoryId)) return "quantity";
+  if (SURFACE_MODEL_CATEGORIES.has(categoryId)) return "surface";
+  return "name";
+}
+
+export interface WizardPlaceholders {
+  name: string;
+  subgroup: string;
+  legend: string;
+}
+
+/**
+ * Placeholdery pól kreatora (nazwa wariantu, nazwa nowej podgrupy, opis
+ * legendy) zależne od modelu kategorii — zastępują statyczne teksty z Ulotek
+ * (R5). Neutralne, bez nazw produktów klientki.
+ *
+ * Exported for unit tests only.
+ */
+export function wizardPlaceholdersForCategory(categoryId: string): WizardPlaceholders {
+  switch (wizardPlaceholderModelForCategory(categoryId)) {
+    case "quantity":
+      return {
+        name: "np. wariant dwustronny",
+        subgroup: "np. nowa podgrupa ilościowa",
+        legend: "np. opis widoczny w cenniku",
+      };
+    case "surface":
+      return {
+        name: "np. nazwa materiału",
+        subgroup: "np. nowa grupa materiałów",
+        legend: "np. opis widoczny w cenniku",
+      };
+    case "name":
+      return {
+        name: "np. nazwa produktu",
+        subgroup: "np. nowa podkategoria",
+        legend: "np. opis widoczny w cenniku",
+      };
+  }
+}
+
 function isIconUrl(icon: string): boolean {
   return /^https?:\/\//i.test(icon) || icon.endsWith(".svg");
 }
@@ -3324,6 +3418,24 @@ export const UstawieniaView: View = {
           priceModeSelect.value = "manual";
         }
       }
+
+      // Placeholdery per model kategorii (R5) — zamiast statycznych z Ulotek.
+      const placeholders = wizardPlaceholdersForCategory(selectedCategory.id);
+      const labelInputEl = container.querySelector<HTMLInputElement>("#new-price-label");
+      const subgroupInputEl = container.querySelector<HTMLInputElement>("#new-price-subgroup");
+      const legendInputEl = container.querySelector<HTMLInputElement>("#new-price-legend");
+      if (labelInputEl) labelInputEl.placeholder = placeholders.name;
+      if (subgroupInputEl) subgroupInputEl.placeholder = placeholders.subgroup;
+      if (legendInputEl) legendInputEl.placeholder = placeholders.legend;
+
+      // Strażnik 2C (R1): kategorie powierzchniowe bez podgrup w kreatorze
+      // dostają komunikat i zablokowany przycisk „Dodaj" — handler i tak robi
+      // wczesny return, to tylko spójne UI.
+      const guardMsg = container.querySelector<HTMLElement>("#wizard-guard-msg");
+      const addRowBtn = container.querySelector<HTMLButtonElement>("#btn-add-row");
+      const isGuarded = isCategoryWithoutWizardSubgroups(selectedCategory);
+      if (guardMsg) guardMsg.style.display = isGuarded ? "" : "none";
+      if (addRowBtn) addRowBtn.disabled = isGuarded;
     }
 
     // H17: podgrupy odrzucone przez klasyfikację (needsReview/skipped) znikały
@@ -4333,6 +4445,10 @@ export const UstawieniaView: View = {
                     <select id="new-price-prefix" class="settings-input" style="flex:1;"></select>
                     <button type="button" id="btn-rename-subgroup" class="settings-icon-btn" title="Zmień nazwę podgrupy" style="display:none">✎</button>
                   </div>
+                  <div id="wizard-guard-msg" class="hint" style="display:none; color:#b45309; margin-top:6px;">
+                    <span>Ta kategoria dodaje materiały przez «Nowy materiał» — kreator wariantów nie prowadzi dla niej podgrup.</span>
+                    <button type="button" id="btn-wizard-guard-goto" class="btn-secondary settings-action-btn" style="width:auto; margin-top:6px; white-space:nowrap;">Przejdź do „Dodaj materiał”</button>
+                  </div>
                 </label>
 
                 <div id="rename-subgroup-wrapper" class="settings-field" style="display:none">
@@ -4346,7 +4462,7 @@ export const UstawieniaView: View = {
 
                 <div id="new-subgroup-wrapper" class="settings-field" style="display:none">
                   <span class="settings-action-label">Nazwa nowej podgrupy</span>
-                  <input id="new-price-subgroup" type="text" class="settings-input" placeholder="np. Ulotki kwadratowe">
+                  <input id="new-price-subgroup" type="text" class="settings-input" placeholder="np. nowa podkategoria">
                   <div id="new-subgroup-dupe-hint" class="hint" style="display:none; color:#f59e0b; margin-top:4px;"></div>
                 </div>
 
@@ -4373,7 +4489,7 @@ export const UstawieniaView: View = {
 
                 <label class="settings-field">
                   <span id="new-price-label-desc" class="settings-action-label">3. Nazwa wariantu / produktu</span>
-                  <input id="new-price-label" type="text" class="settings-input" placeholder="np. 2000 szt.">
+                  <input id="new-price-label" type="text" class="settings-input" placeholder="np. nazwa produktu">
                 </label>
 
                 <div id="new-price-mode-wrapper" class="settings-field" style="display:none">
@@ -4398,13 +4514,13 @@ export const UstawieniaView: View = {
                 </div>
 
                 <label class="settings-field">
-                  <span class="settings-action-label">Cena (zł) — opcjonalnie</span>
+                  <span class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
                   <input id="new-price-value" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 45.00">
                 </label>
 
                 <label class="settings-field">
-                  <span class="settings-action-label">Opis legendy — opcjonalnie</span>
-                  <input id="new-price-legend" type="text" class="settings-input" placeholder="np. Ulotki A5 dwustronne 2000 szt.">
+                  <span class="settings-action-label">5. Opis legendy — opcjonalnie</span>
+                  <input id="new-price-legend" type="text" class="settings-input" placeholder="np. opis widoczny w cenniku">
                 </label>
 
                 <div id="key-preview-wrap" class="settings-key-preview" style="display:none">
@@ -5063,6 +5179,14 @@ export const UstawieniaView: View = {
     relativeValueInputEl?.addEventListener("input", recomputeRelativePrice);
     addQtyInput?.addEventListener("input", recomputeRelativePrice);
 
+    container.querySelector("#btn-wizard-guard-goto")?.addEventListener("click", () => {
+      const materialGroup = container.querySelector<HTMLDetailsElement>("#add-material-group");
+      if (materialGroup) {
+        materialGroup.open = true;
+        materialGroup.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+
     container.querySelector("#btn-add-row")?.addEventListener("click", () => {
       flushInputs();
       const chosenCategoryId = addCategorySelect?.value || activeCategory;
@@ -5071,6 +5195,17 @@ export const UstawieniaView: View = {
         chosenCategoryId,
         getActiveCategory()
       );
+      // Strażnik 2C (R1): kategorie bez podgrup w kreatorze nie zapisują nic —
+      // wczesny return przed jakąkolwiek mutacją (customPriceSubgroups /
+      // _draftVariantDefs). Blokada dotyczy WYŁĄCZNIE kategorii pod strażnikiem;
+      // pozostałe kategorie nadal korzystają z fallbacku selectedPrefix poniżej.
+      if (isCategoryWithoutWizardSubgroups(chosenCategory)) {
+        showStatus(
+          "⚠️ Ta kategoria dodaje materiały przez «Nowy materiał» — użyj sekcji „Dodaj materiał”.",
+          "error"
+        );
+        return;
+      }
       const selectedPrefix =
         addPrefixSelect?.value ||
         chosenCategory.newKeyPrefix ||
