@@ -60,6 +60,12 @@ describe("startCatalogWatcher + applyRemoteCatalog — pełny łańcuch popupu",
 
   beforeEach(() => {
     stubStorage();
+    // Urządzenie JUŻ zna jakąś rewizję (appliedRevision = 1). Te testy modelują
+    // stanowisko, które rozjechało się z arkuszem w trakcie pracy — nie świeży
+    // profil. Bez tego startowe "behind" byłoby firstRun (appliedRevision null)
+    // i katalog zastosowałby się automatycznie, co pokrywają osobne testy
+    // (catalogAutoApplyWatcher.test.ts), zamiast pokazać baner.
+    localStorage.setItem("razdwa_catalog_revision", "1");
     fetchStateFromAppsScript.mockReset();
     fetchCatalogRevision.mockReset();
     vi.useFakeTimers();
