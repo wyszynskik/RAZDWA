@@ -2,6 +2,7 @@ import { View } from "../types";
 import { autoCalc } from "../autoCalc";
 import {
   calculateZaproszeniaKreda,
+  resolveZaproszeniaPricing,
   ZaproszeniaKredaOptions,
 } from "../../categories/zaproszenia-kreda";
 import { formatPLN } from "../../core/money";
@@ -114,6 +115,30 @@ export const ZaproszeniaKredaView: View = {
         }
 
         legendRows.replaceChildren();
+
+        // Tryb „per-unit": jeśli wariant ma użyteczną cenę za 1 szt., legenda
+        // pokazuje jeden wiersz „cena / szt" zamiast tabeli progów (D-212).
+        const pricing = resolveZaproszeniaPricing(
+          format,
+          1,
+          sidesNum,
+          foldedCheck.checked,
+          paperBase
+        );
+        if (pricing.mode === "per-unit" && typeof pricing.unitPrice === "number") {
+          if (legendSubtitle) {
+            legendSubtitle.innerText = "Cena liczona za sztukę × ilość.";
+          }
+          const tr = document.createElement("tr");
+          const qtyTd = document.createElement("td");
+          qtyTd.textContent = "Cena za sztukę";
+          const priceTd = document.createElement("td");
+          priceTd.textContent = `${formatPLN(pricing.unitPrice)} / szt`;
+          tr.append(qtyTd, priceTd);
+          legendRows.appendChild(tr);
+          return;
+        }
+
         qtyList.forEach((qty) => {
           const base = Number(tiers[String(qty)] ?? 0);
           const price = resolveStoredPrice(`${customPrefix}${qty}`, base);
@@ -254,7 +279,12 @@ export const ZaproszeniaKredaView: View = {
             label: "Parametry",
             value: `${options.qty} szt, ${options.format}, ${options.sides === 1 ? "jednostronne" : "dwustronne"}${options.isFolded ? ", składane" : ""}`,
           },
-          { label: "Cena z tabeli", value: formatPLN(result.basePrice) },
+          result.mode === "per-unit" && typeof result.unitPrice === "number"
+            ? {
+                label: "Cena za sztukę",
+                value: `${formatPLN(result.unitPrice)} × ${options.qty} szt = ${formatPLN(result.basePrice)}`,
+              }
+            : { label: "Cena z tabeli", value: formatPLN(result.basePrice) },
         ];
 
         if (options.isModigliani) {
@@ -308,7 +338,12 @@ export const ZaproszeniaKredaView: View = {
         }
         const tierHintEl = container.querySelector("#resTierHint") as HTMLElement;
         if (tierHintEl) {
-          const priceSrc = result.interpolated ? "interpolacja liniowa" : "cena z progu";
+          const priceSrc =
+            result.mode === "per-unit"
+              ? "cena za sztukę × ilość"
+              : result.interpolated
+                ? "interpolacja liniowa"
+                : "cena z progu";
           tierHintEl.textContent = `Dla ${options.qty} szt: ${formatPLN(result.basePrice)} (${priceSrc}, papier: ${paperVal.replace("_", " ")})`;
         }
         (container.querySelector("#resExpressHint") as HTMLElement).style.display = options.express
