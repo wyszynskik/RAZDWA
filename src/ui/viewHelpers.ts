@@ -90,12 +90,16 @@ export function mountInOptionsRegion(
 }
 
 /**
- * Aktualizuje linię (lub linie) żywego podsumowania dopłat w regionie
- * data-region="summary" (kontrakt ADR-I §3, luka §2.5). Gdy regionu brak,
- * wraca do podanego hosta (zwykle obszar wyniku), więc migracja jest
- * przyrostowa. Idempotentne: znajduje-lub-tworzy pojedynczy element
- * .surcharge-summary wewnątrz hosta i ustawia jego treść; pusta lista linii
- * usuwa element (odznaczenie ostatniej dopłaty nie zostawia sieroty).
+ * Aktualizuje żywe podsumowanie dopłat w regionie data-region="summary"
+ * (kontrakt ADR-I §3, luka §2.5). Gdy regionu brak, wraca do podanego hosta
+ * (zwykle obszar wyniku), więc migracja jest przyrostowa. Idempotentne:
+ * znajduje-lub-tworzy pojedynczy kontener .surcharge-summary wewnątrz hosta
+ * i odbudowuje jego wiersze; pusta lista linii usuwa kontener (odznaczenie
+ * ostatniej dopłaty nie zostawia sieroty).
+ *
+ * Każda linia to osobny wiersz blokowy .surcharge-summary-row (div, więc
+ * jeden pod drugim). Odbudowa czyści dzieci przed dodaniem, więc powtórne
+ * wołanie nie dubluje wierszy.
  *
  * Wyłącznie prezentacja — nie dotyka ceny. Linie buduje wołający z tego
  * samego źródła co opis koszyka (formatCheckedSurchargeSummary), żeby nazwa
@@ -109,18 +113,24 @@ export function updateSurchargeSummary(
   const host = scope.querySelector<HTMLElement>('[data-region="summary"]') ?? fallbackHost;
   if (!host) return;
 
-  let line = host.querySelector<HTMLElement>(":scope > .surcharge-summary");
+  let container = host.querySelector<HTMLElement>(":scope > .surcharge-summary");
   if (lines.length === 0) {
-    line?.remove();
+    container?.remove();
     return;
   }
-  if (!line) {
-    line = document.createElement("div");
-    line.className = "surcharge-summary";
-    line.style.marginTop = "6px";
-    line.style.fontSize = "13px";
-    line.style.color = "#64748b";
-    host.appendChild(line);
+  if (!container) {
+    container = document.createElement("div");
+    container.className = "surcharge-summary";
+    container.style.marginTop = "6px";
+    container.style.fontSize = "13px";
+    container.style.color = "#64748b";
+    host.appendChild(container);
   }
-  line.textContent = lines.join("  ");
+  container.textContent = "";
+  for (const text of lines) {
+    const row = document.createElement("div");
+    row.className = "surcharge-summary-row";
+    row.textContent = text;
+    container.appendChild(row);
+  }
 }
