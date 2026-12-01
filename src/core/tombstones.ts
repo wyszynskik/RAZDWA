@@ -1,0 +1,93 @@
+/**
+ * Trwałe usunięcie wbudowanego (fabrycznego) progu/ceny: znacznik „nagrobek".
+ *
+ * PROBLEM
+ * Fabryczne klucze cen wracają po każdym cyklu danych — „Zapisz cennik"
+ * serializuje całą mapę i scala ją z fabryką przy starcie
+ * (priceService.applyStorageOverrides) oraz po pull z arkusza
+ * (catalogSync.applyCatalogState: `{ ...getDefaultPricesMap(), ...remotePrices }`).
+ * Zwykły `delete prices[key]` znika przy najbliższym scaleniu. Dla zaproszeń
+ * dochodzi drugie źródło: progi `zaproszeniaKreda.formats`/`satynaFormats`,
+ * z których panel re-syntetyzuje wiersze w loadPrices.
+ *
+ * ROZWIĄZANIE
+ * Zamiast usuwać klucz, dopisujemy OSOBNY klucz-znacznik do tej samej mapy
+ * `defaultPrices`: `__deleted__<kluczOryginalny>`. To zwykła para klucz-cena,
+ * więc przechodzi przez arkusz GAS bez nowej kolumny (readCennikAsObject /
+ * _writeCennikRows filtrują tylko pusty KLUCZ, nie wzorzec). Prefiks
+ * `__deleted__` nie pasuje do żadnego prefiksu kategorii w BASE_PRICE_CATEGORIES,
+ * nie zawiera kropki (priceStoreSync.syncRecordToDefaultPrices odrzuca etykiety
+ * z `.`), a isSafePathSegment go przepuszcza (nie jest w
+ * {__proto__, prototype, constructor}).
+ *
+ * MODEL
+ *  - buildTombstoneKey / isTombstoneKey / collectTombstonedKeys: czysta logika.
+ *  - isTombstoneKey rozpoznaje znacznik WYŁĄCZNIE po prefiksie — wartość nie ma
+ *    znaczenia (null też jest znacznikiem; arkusz zapisuje null jako pustą
+ *    komórkę i odczytuje z powrotem jako null).
+ *  - SUPPRESSION jest aktywna: każdy punkt odczytu „wszystkich kluczy" sam
+ *    wycina otombstonowane oryginały (stripTombstonedOriginals), zamiast polegać
+ *    na tym, że oryginał zniknął z mapy.
+ *  - LIFT (zdjęcie znacznika) dzieje się WYŁĄCZNIE w jawnej akcji dodania ceny
+ *    przez użytkownika (handler kreatora #btn-add-row / „Dodaj materiał"), bo
+ *    fabryczny oryginał jest zawsze obecny w getDefaultPricesMap i „obecność
+ *    oryginału" nie odróżnia re-add od fabrycznego resurrect.
+ */
+
+export const TOMBSTONE_PREFIX = "__deleted__";
+
+/**
+ * Kategorie, w których ✕ przy kluczu fabrycznym zapisuje znacznik zamiast
+ * zwykłego delete. Celowo wąska lista — dla pozostałych kategorii zachowanie
+ * ✕ jest niezmienione.
+ */
+export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = ["zaproszenia"];
+
+export function isTombstoneAllowedForCategory(categoryId: string): boolean {
+  return TOMBSTONE_ALLOWED_CATEGORIES.includes(categoryId);
+}
+
+export function buildTombstoneKey(originalKey: string): string {
+  return `${TOMBSTONE_PREFIX}${originalKey}`;
+}
+
+/** Rozpoznaje znacznik wyłącznie po prefiksie, niezależnie od wartości. */
+export function isTombstoneKey(key: string): boolean {
+  return key.startsWith(TOMBSTONE_PREFIX);
+}
+
+/** Klucz oryginalny zakodowany w znaczniku albo null, gdy to nie znacznik. */
+export function originalKeyFromTombstone(key: string): string | null {
+  return isTombstoneKey(key) ? key.slice(TOMBSTONE_PREFIX.length) : null;
+}
+
+/** Czy `originalKey` został oznaczony znacznikiem w tej mapie. */
+export function isTombstoned(prices: Record<string, unknown>, originalKey: string): boolean {
+  return buildTombstoneKey(originalKey) in prices;
+}
+
+/** Zbiór kluczy ORYGINALNYCH oznaczonych znacznikiem w mapie. */
+export function collectTombstonedKeys(prices: Record<string, unknown>): Set<string> {
+  const out = new Set<string>();
+  for (const key of Object.keys(prices)) {
+    const original = originalKeyFromTombstone(key);
+    if (original) out.add(original);
+  }
+  return out;
+}
+
+/**
+ * Zwraca NOWĄ mapę bez otombstonowanych kluczy oryginalnych. Znaczniki
+ * (`__deleted__*`) zostają — muszą przeżyć zapis do arkusza. Czysta funkcja,
+ * nie mutuje wejścia.
+ */
+export function stripTombstonedOriginals<T>(prices: Record<string, T>): Record<string, T> {
+  const tombstoned = collectTombstonedKeys(prices);
+  if (tombstoned.size === 0) return { ...prices };
+  const out: Record<string, T> = {};
+  for (const [key, value] of Object.entries(prices)) {
+    if (tombstoned.has(key)) continue;
+    out[key] = value;
+  }
+  return out;
+}

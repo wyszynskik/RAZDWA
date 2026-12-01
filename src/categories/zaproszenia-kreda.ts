@@ -1,6 +1,7 @@
 import { getPrice } from "../services/priceService";
 import { resolveStoredPrice, getDefaultPricesMap } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { isTombstoned } from "../core/tombstones";
 
 const pricingData: any = getPrice("zaproszeniaKreda");
 
@@ -16,8 +17,8 @@ export interface ZaproszeniaKredaOptions {
 }
 
 export interface ZaproszeniaKredaResult {
-  basePrice: number;
-  totalPrice: number;
+  basePrice: number | null;
+  totalPrice: number | null;
   interpolated: boolean;
 }
 
@@ -27,7 +28,7 @@ function getBasePrice(
   sides: number,
   isFolded: boolean,
   paperBase: "kreda" | "satyna"
-): { price: number; interpolated: boolean } {
+): { price: number | null; interpolated: boolean } {
   const formats = pricingData.formats as Record<string, any>;
   const satynaFormats = pricingData.satynaFormats as Record<string, any> | undefined;
   const formatData = formats[format];
@@ -70,7 +71,21 @@ function getBasePrice(
     resolvedTiersByQty.set(customQty, { qty: customQty, price: value });
   }
 
+  // Trwałe usunięcia: wytnij progi oznaczone znacznikiem __deleted__. Dotyczy
+  // obu źródeł progów (zaproszeniaKreda.formats oraz klucze defaultPrices), bo
+  // filtrujemy po `qty` w zebranej mapie.
+  const tombstoneSource = getDefaultPricesMap();
+  for (const tierQty of [...resolvedTiersByQty.keys()]) {
+    if (isTombstoned(tombstoneSource, `${customPrefix}${tierQty}`)) {
+      resolvedTiersByQty.delete(tierQty);
+    }
+  }
+
   const resolvedTiers = [...resolvedTiersByQty.values()].sort((a, b) => a.qty - b.qty);
+
+  // Wszystkie progi wariantu usunięte → brak ceny (D-102). Kalkulator pokazuje
+  // „—" i blokuje dodanie do koszyka. Bez wyjątku.
+  if (resolvedTiers.length === 0) return { price: null, interpolated: false };
 
   if (qty <= resolvedTiers[0].qty) return { price: resolvedTiers[0].price, interpolated: false };
   if (qty >= resolvedTiers[resolvedTiers.length - 1].qty)
@@ -99,6 +114,13 @@ export function calculateZaproszeniaKreda(
     options.isFolded,
     paperBase
   );
+
+  // Brak ceny (wszystkie progi wariantu usunięte) propaguje się jako null —
+  // widok pokazuje „—" i blokuje koszyk (D-102), bez mnożenia null.
+  if (basePrice === null) {
+    return { basePrice: null, totalPrice: null, interpolated: false };
+  }
+
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
   const expressRate = resolveStoredPrice("modifier-express", pricingData.modifiers.express);
 
