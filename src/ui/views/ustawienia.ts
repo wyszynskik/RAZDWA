@@ -12,6 +12,7 @@ import { categoryAppliesSurcharges } from "../../core/surchargeCategories";
 import { computeUnrenderedDeletableKeys } from "../../core/unrenderedPriceKeys";
 import { getFactoryDefaultPriceKeys } from "../../core/orphanedPriceKeys";
 import { logVariantOperation } from "../../core/variantLogger";
+import { deluxeStoragePrefix } from "../../core/compat-logic";
 import { clearAdminSession } from "../../core/adminSession";
 import { createSingleFlightGuard } from "../../core/singleFlight";
 import {
@@ -1025,7 +1026,15 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
         { value: "wizytowki-85x55-softtouch-", label: "Wizytówki Soft touch 85×55 mm" },
         { value: "wizytowki-90x50-none-", label: "Wizytówki standard 90×50 mm" },
         { value: "wizytowki-90x50-matt_gloss-", label: "Wizytówki foliowane 90×50 mm" },
-        { value: "wizytowki-90x50-softtouch-", label: "Wizytówki Soft touch 90×50 mm" }
+        { value: "wizytowki-90x50-softtouch-", label: "Wizytówki Soft touch 90×50 mm" },
+        {
+          value: deluxeStoragePrefix("uv3d_softtouch"),
+          label: "Wizytówki DELUXE – UV 3D + SOFTTOUCH",
+        },
+        {
+          value: deluxeStoragePrefix("uv3d_gold_softtouch"),
+          label: "Wizytówki DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH",
+        }
       );
       break;
     case "broszury-katalogi":
@@ -4014,7 +4023,8 @@ export const UstawieniaView: View = {
         // (np. "wizytowki-wizytowki-85x55-foliowane-50szt").
         const isWizytowkiNativeKey =
           active.id === "wizytowki" &&
-          /^wizytowki-(85x55|90x50)-(none|matt_gloss|softtouch)-\d+szt$/.test(key);
+          (/^wizytowki-(85x55|90x50)-(none|matt_gloss|softtouch)-\d+szt$/.test(key) ||
+            /^wizytowki-deluxe_(uv3d_softtouch|uv3d_gold_softtouch)-\d+szt$/.test(key));
         rows.push(`
           <tr data-key="${escapeHtml(key)}" class="${rowClasses.join(" ")}">
           <td class="settings-td-product">

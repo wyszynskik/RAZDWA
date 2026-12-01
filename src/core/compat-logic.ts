@@ -202,26 +202,41 @@ export function calculateWfScan(options: { lengthMm: number; qty: number }) {
   };
 }
 
+export type DeluxeOpt = "uv3d_softtouch" | "uv3d_gold_softtouch";
+
+/**
+ * Kanoniczny prefiks klucza cennika dla wizytówek DELUXE — JEDNO źródło dla
+ * wyceny (calculateBusinessCards), legendy widoku i pickera w Ustawieniach
+ * (getAddablePrefixOptions). DELUXE nie ma wymiaru rozmiaru w cenie: jedna
+ * grupa progów ilościowych na opcję. Segment „deluxe_" trzyma konwencję
+ * jednotokenową jak „none"/„matt_gloss"/„softtouch"; startsWith nie koliduje z
+ * „wizytowki-85x55-…"/„wizytowki-90x50-…" (rozchodzą się zaraz po „wizytowki-").
+ */
+export function deluxeStoragePrefix(deluxeOpt: DeluxeOpt): string {
+  return `wizytowki-deluxe_${deluxeOpt}-`;
+}
+
 /** Business Cards logic */
 export function calculateBusinessCards(options: {
   family: "standard" | "deluxe";
   finish?: "mat" | "blysk" | "softtouch";
   size?: "85x55" | "90x50";
   lam?: "noLam" | "lam";
-  deluxeOpt?: "uv3d_softtouch" | "uv3d_gold_softtouch";
+  deluxeOpt?: DeluxeOpt;
   qty: number;
 }) {
   const BIZ = getBIZ();
   let table: any;
+  let storagePrefix: string | null = null;
   if (options.family === "deluxe") {
     if (!options.deluxeOpt) {
       throw new Error("Wybierz opcję dla wizytówek DELUXE");
     }
-    const optObj = BIZ?.cyfrowe?.deluxe?.options?.[options.deluxeOpt];
-    if (!optObj) {
-      throw new Error("Błąd: brak danych cenowych dla wybranej opcji DELUXE");
-    }
-    table = optObj.prices;
+    // DELUXE nie ma seedów w prices.json — ceny żyją wyłącznie w kluczach
+    // zapisanych w Ustawieniach (jak puste tabele lam/softtouch). Baza to
+    // ewentualny seed (dziś brak), reszta dochodzi z mergeStoredQuantityTable.
+    table = BIZ?.cyfrowe?.deluxe?.options?.[options.deluxeOpt]?.prices ?? {};
+    storagePrefix = deluxeStoragePrefix(options.deluxeOpt);
   } else {
     const tablesByFinish =
       options.finish === "softtouch" ? BIZ?.cyfrowe?.softtouchPrices : BIZ?.cyfrowe?.standardPrices;
@@ -229,24 +244,26 @@ export function calculateBusinessCards(options: {
       throw new Error("Błąd: brak danych cenowych dla wybranej konfiguracji");
     }
     table = tablesByFinish[options.size]?.[options.lam];
+    if (options.size) {
+      // SoftTouch wymusza lam="lam" (patrz mapowanie w quoteWizytowki), ale to
+      // osobny produkt z osobną ceną niż zwykłe Foliowane (matt_gloss) —
+      // bez tego rozróżnienia oba dzieliłyby jeden klucz administracyjny i
+      // zmiana ceny jednego nadpisywałaby drugi.
+      const foliaKey =
+        options.finish === "softtouch"
+          ? "softtouch"
+          : options.lam === "noLam"
+            ? "none"
+            : "matt_gloss";
+      storagePrefix = `wizytowki-${options.size}-${foliaKey}-`;
+    }
   }
 
   if (!table) {
     throw new Error("Błąd: brak tabeli cenowej");
   }
 
-  if (options.family !== "deluxe" && options.size) {
-    // SoftTouch wymusza lam="lam" (patrz mapowanie w quoteWizytowki), ale to
-    // osobny produkt z osobną ceną niż zwykłe Foliowane (matt_gloss) —
-    // bez tego rozróżnienia oba dzieliłyby jeden klucz administracyjny i
-    // zmiana ceny jednego nadpisywałaby drugi.
-    const foliaKey =
-      options.finish === "softtouch"
-        ? "softtouch"
-        : options.lam === "noLam"
-          ? "none"
-          : "matt_gloss";
-    const storagePrefix = `wizytowki-${options.size}-${foliaKey}-`;
+  if (storagePrefix) {
     table = mergeStoredQuantityTable(storagePrefix, table, (key) => {
       const match = key.match(/^(?:.*-)?(\d+)szt$/i);
       return match ? Number.parseInt(match[1], 10) : null;
