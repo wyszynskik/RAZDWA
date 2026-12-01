@@ -81,6 +81,21 @@ export function getPlakatyA4A3LegendStyles() {
   };
 }
 
+// Mapowanie wartości selecta papieru → aktywny blok legendy. 200→200,
+// satyna-200→satyna, reszta (170/130)→170 (130 liczone jako 170-kreda-130-170).
+export function resolveDuzyCanonLegendPaper(value: string): "170" | "200" | "satyna-200" {
+  return value === "200" ? "200" : value === "satyna-200" ? "satyna-200" : "170";
+}
+
+// Pokazuje dokładnie jeden blok data-paper, resztę chowa. Jedno źródło prawdy
+// dla widoku (syncLegendPaper) i testu.
+export function applyDuzyCanonLegendVisibility(legend: HTMLElement, value: string): void {
+  const active = resolveDuzyCanonLegendPaper(value);
+  legend.querySelectorAll<HTMLElement>("div[data-paper]").forEach((block) => {
+    block.style.display = block.dataset.paper === active ? "" : "none";
+  });
+}
+
 export const PlakatyA4A3View: View = {
   id: "plakaty-a4-a3",
   name: "Plakaty A4-A3",
@@ -212,40 +227,56 @@ export const PlakatyA4A3View: View = {
         .join("");
 
       legend.innerHTML = `
-        <h4 style="margin:10px 0 6px;">Duży Canon 170g</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Ilość</th>
-              <th>A4 cena</th>
-              <th>A3 cena</th>
-            </tr>
-          </thead>
-          <tbody>${duzy170Rows}</tbody>
-        </table>
-        <h4 style="margin:16px 0 6px;">Duży Canon 200g</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Ilość</th>
-              <th>A4 cena</th>
-              <th>A3 cena</th>
-            </tr>
-          </thead>
-          <tbody>${duzy200Rows}</tbody>
-        </table>
-        <h4 style="margin:16px 0 6px;">Duży Canon satyna 200g</h4>
-        <table>
-          <thead>
-            <tr>
-              <th>Ilość</th>
-              <th>A4 cena</th>
-              <th>A3 cena</th>
-            </tr>
-          </thead>
-          <tbody>${satynaRows}</tbody>
-        </table>
+        <div data-paper="170">
+          <h4 style="margin:10px 0 6px;">Duży Canon 170g</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Ilość</th>
+                <th>A4 cena</th>
+                <th>A3 cena</th>
+              </tr>
+            </thead>
+            <tbody>${duzy170Rows}</tbody>
+          </table>
+        </div>
+        <div data-paper="200">
+          <h4 style="margin:10px 0 6px;">Duży Canon 200g</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Ilość</th>
+                <th>A4 cena</th>
+                <th>A3 cena</th>
+              </tr>
+            </thead>
+            <tbody>${duzy200Rows}</tbody>
+          </table>
+        </div>
+        <div data-paper="satyna-200">
+          <h4 style="margin:10px 0 6px;">Duży Canon satyna 200g</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Ilość</th>
+                <th>A4 cena</th>
+                <th>A3 cena</th>
+              </tr>
+            </thead>
+            <tbody>${satynaRows}</tbody>
+          </table>
+        </div>
       `;
+
+      syncLegendPaper();
+    };
+
+    // Jedna tabela = jeden papier. 200→200, satyna-200→satyna, reszta (170/130)→170.
+    // 130 liczone jako 170 (resolveDuzyCanonVariantId), więc dzieli tabelę 170g.
+    const syncLegendPaper = () => {
+      const legend = container.querySelector<HTMLElement>("#pa-dynamic-legend");
+      if (!legend) return;
+      applyDuzyCanonLegendVisibility(legend, duzyCanonPaperSelect.value);
     };
 
     const duzyVariants = (tableData.duzyCanon?.variants ?? [
@@ -321,6 +352,7 @@ export const PlakatyA4A3View: View = {
     };
     duzyCanonPaperSelect.addEventListener("change", updateQtyMax);
     updateQtyMax();
+    duzyCanonPaperSelect.addEventListener("change", syncLegendPaper);
 
     const parsePositiveInt = (value: string): number | null => {
       const parsed = Number.parseInt(value, 10);
