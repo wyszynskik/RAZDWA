@@ -188,6 +188,14 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Konsekwencja (zaakceptowana):** przy jednym własnym punkcie cenowym D-110 daje poniżej tego progu cenę pierwszego punktu (np. 10 szt może kosztować jak najniższy wpisany próg). To celowe zachowanie interpolacji, nie błąd.
 - **Status:** OBOWIĄZUJE.
 
+### D-211 Trwałe usunięcie wbudowanego progu: znacznik „nagrobek" (tombstone)
+
+- **Data:** 2026-12-01
+- **Decyzja:** ✕ przy fabrycznym kluczu kategorii z listy dozwolonych (dziś wyłącznie `zaproszenia`) zapisuje osobny klucz-znacznik `__deleted__<kluczOryginalny>` w tej samej mapie `defaultPrices`, zamiast zwykłego `delete`. Znacznik przechodzi przez arkusz GAS jako zwykła para klucz-cena (bez nowej kolumny). Każdy punkt odczytu „wszystkich kluczy" aktywnie wycina otombstonowane oryginały (`stripTombstonedOriginals` po scaleniu z fabryką w `applyStorageOverrides` i po `applyCatalogState`; `loadPrices`; pominięcie w `getBasePrice`/legendzie Zaproszeń). Znacznik zdejmuje WYŁĄCZNIE jawne dodanie ceny o tym samym kluczu przez użytkownika (kreator `#btn-add-row`, „Dodaj materiał"). Dla wszystkich innych kategorii zachowanie ✕ jest niezmienione. Mechanizm jest uśpiony: bez znacznika cały cennik i kalkulator działają jak przed zmianą.
+- **Powód:** fabryczne klucze wracają po każdym scaleniu z fabryką/arkuszem (D-205 wymaga usuwania w kodzie, nie ukrywania), a `delete` nie przeżywa cyklu danych. Dla Zaproszeń progi żyją w dwóch źródłach (`zaproszeniaKreda.formats` + `defaultPrices`), więc tłumienie musi być aktywne po `qty`, nie oparte na nieobecności klucza.
+- **Konsekwencja (zaakceptowana):** usunięcie WSZYSTKICH progów jednego wariantu Zaproszeń daje stan „brak ceny" — kalkulator pokazuje „—" i blokuje dodanie do koszyka (D-102), bez wyjątku.
+- **Status:** OBOWIĄZUJE.
+
 ---
 
 ## Zaakceptowane ryzyka

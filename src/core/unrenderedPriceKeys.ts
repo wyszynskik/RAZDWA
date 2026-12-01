@@ -18,6 +18,8 @@
  * podgrup). `factoryKeys` chroni fabryczny `prices.json` — shipped-default
  * nigdy nie jest usuwalny tą ścieżką (offline fallback).
  */
+import { isTombstoneKey } from "./tombstones";
+
 export function computeUnrenderedDeletableKeys(
   priceKeys: readonly string[],
   variantKeys: readonly string[],
@@ -26,6 +28,6 @@ export function computeUnrenderedDeletableKeys(
 ): string[] {
   const candidates = new Set<string>([...priceKeys, ...variantKeys]);
   return [...candidates]
-    .filter((key) => !renderedKeys.has(key) && !factoryKeys.has(key))
+    .filter((key) => !renderedKeys.has(key) && !factoryKeys.has(key) && !isTombstoneKey(key))
     .sort((a, b) => a.localeCompare(b));
 }

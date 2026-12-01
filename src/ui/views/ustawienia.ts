@@ -110,6 +110,13 @@ import {
 import { priceStore } from "../../services/priceStore";
 import { reconcilePriceStore, syncRecordToDefaultPrices } from "../../services/priceStoreSync";
 import {
+  buildTombstoneKey,
+  isTombstoneKey,
+  isTombstoned,
+  isTombstoneAllowedForCategory,
+  stripTombstonedOriginals,
+} from "../../core/tombstones";
+import {
   checkCatalogRevision,
   ensureAppliedRevision,
   applyRemoteCatalog,
@@ -1342,6 +1349,9 @@ function loadPrices(): PriceMap {
             const key = materialPrefix
               ? `zaproszenia-${materialPrefix}-${formatKey.toLowerCase()}-${sidesKey}-${normalizedFold}-${qty}`
               : `zaproszenia-${formatKey.toLowerCase()}-${sidesKey}-${normalizedFold}-${qty}`;
+            // Trwale usunięty próg (znacznik __deleted__) nie wraca z fabrycznych
+            // formatów zaproszeń.
+            if (isTombstoned(base, key)) return;
             if (!(key in base)) {
               base[key] = Number(price);
             }
@@ -1380,7 +1390,11 @@ function loadPrices(): PriceMap {
   delete base["wycinanie-folii-zloto-srebro-ponizej-1m2"];
   delete base["wycinanie-folii-zloto-srebro-powyzej-1m2"];
 
-  return base;
+  // Trwałe usunięcia: wytnij otombstonowane oryginały, żeby wiersze zbudowane
+  // z defaultPrices (84 fabryczne klucze zaproszenia-*) nie wracały w panelu.
+  // Progi re-syntetyzowane z zaproszeniaKreda.formats są pomijane już w
+  // addZaproszeniaFormats. Same znaczniki __deleted__ zostają — przetrwają zapis.
+  return stripTombstonedOriginals(base);
 }
 
 function loadPriceLabels(): PriceLabelMap {
@@ -1941,6 +1955,20 @@ function confirmDelete(label: string): boolean {
   return window.confirm(deleteConfirmMessage(label));
 }
 
+/** Komunikat dla trwałego usunięcia wbudowanej pozycji (znacznik __deleted__). */
+export function tombstoneConfirmMessage(label: string): string {
+  return (
+    `Trwale usunąć wbudowaną pozycję „${label}”?\n\n` +
+    `To usunięcie jest trwałe: pozycja NIE wróci po „Odśwież cennik”, po pobraniu ` +
+    `z arkusza ani po wyczyszczeniu danych przeglądarki. Zmiana zapisze się po „Zapisz cennik”.`
+  );
+}
+
+/** Natywny confirm przed TRWAŁYM usunięciem wbudowanej pozycji (znacznik). */
+function confirmTombstone(label: string): boolean {
+  return window.confirm(tombstoneConfirmMessage(label));
+}
+
 /** Etykieta wyliczona z klucza, bez nadpisania z customPriceLabels — baseline
  * do porównania w flushInputs(), żeby pusty/niezmieniony input etykiety nie
  * tworzył zbędnego nadpisania identycznego z tym co i tak by się wygenerowało.
@@ -2263,7 +2291,9 @@ export function getRenderedCategories(prices: PriceMap): PriceCategory[] {
     });
   });
 
-  const unmatchedKeys = Object.keys(prices).filter((key) => !matchedKeys.has(key));
+  const unmatchedKeys = Object.keys(prices).filter(
+    (key) => !matchedKeys.has(key) && !isTombstoneKey(key)
+  );
   if (unmatchedKeys.length > 0) {
     categories.push({
       id: "inne",
@@ -4033,10 +4063,17 @@ export const UstawieniaView: View = {
         button.addEventListener("click", () => {
           const key = button.dataset.key ?? "";
           if (!key) return;
-          if (!confirmDelete(button.dataset.label || key)) return;
+          const label = button.dataset.label || key;
+          // Kategorie z listy dozwolonych (dziś: zaproszenia) zapisują znacznik
+          // trwałego usunięcia zamiast zwykłego delete — bez tego fabryczny klucz
+          // wraca po scaleniu z fabryką/arkuszem. Dla WSZYSTKICH innych kategorii
+          // zachowanie ✕ jest niezmienione.
+          const useTombstone = isTombstoneAllowedForCategory(active.id);
+          if (useTombstone ? !confirmTombstone(label) : !confirmDelete(label)) return;
           delete prices[key];
           delete customPriceLabels[key];
           deleteVariantDefinition(key);
+          if (useTombstone) prices[buildTombstoneKey(key)] = 1;
           autoCleanupEmptySubgroupForKey(active.id, key, prices);
           renderTabs();
           renderTable();
@@ -4151,7 +4188,7 @@ export const UstawieniaView: View = {
       }
 
       const visible = records
-        .filter((r) => !r._deleted)
+        .filter((r) => !r._deleted && !isTombstoneKey(r.label))
         .sort(
           (a, b) =>
             a.category.localeCompare(b.category) ||
@@ -5734,6 +5771,9 @@ export const UstawieniaView: View = {
       // odpowiadającego VariantDefinition (audyt: ten sam bug, który łapie
       // orphanedPriceKeys.ts).
       prices[newKey] = newVariantPrice;
+      // LIFT znacznika trwałego usunięcia: jawne dodanie ceny o tym samym kluczu
+      // zdejmuje ewentualny __deleted__ (inaczej nowa cena byłaby tłumiona).
+      delete prices[buildTombstoneKey(newKey)];
       _lastAddedKey = newKey;
       if (legendText || productLabel) {
         customPriceLabels[newKey] = legendText || productLabel;
@@ -6182,7 +6222,10 @@ export const UstawieniaView: View = {
         if (!isRelativeMode) {
           const tierKeyPrefix = materialTierKeyPrefix(categoryId, materialId);
           for (const tier of tiers) {
-            prices[`${tierKeyPrefix}${buildTierSuffix(tier.min, tier.max)}`] = tier.price;
+            const tierKey = `${tierKeyPrefix}${buildTierSuffix(tier.min, tier.max)}`;
+            prices[tierKey] = tier.price;
+            // LIFT: jawne dodanie ceny zdejmuje ewentualny znacznik usunięcia.
+            delete prices[buildTombstoneKey(tierKey)];
           }
         }
       }
@@ -6848,6 +6891,8 @@ export const UstawieniaView: View = {
 
           // Dopiero po udanej walidacji — patrz komentarz przy #btn-add-row.
           prices[key] = tier.price;
+          // LIFT: jawne dodanie ceny zdejmuje ewentualny znacznik usunięcia.
+          delete prices[buildTombstoneKey(key)];
           _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key).concat(variantDef);
         }
       }

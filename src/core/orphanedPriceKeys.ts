@@ -37,6 +37,7 @@ import { BASE_PRICE_CATEGORIES } from "./productCat";
 import { hasNativeSubgroupRenderer } from "./variantKeys";
 import { CUSTOM_ARTYKULY_PREFIX } from "../categories/artykuly-biurowe";
 import { CUSTOM_SERVICE_PREFIX } from "../categories/uslugi";
+import { isTombstoneKey } from "./tombstones";
 import type { VariantDefinition, PriceSubgroupsMap } from "../services/priceService";
 
 /**
@@ -148,6 +149,7 @@ export function findOrphanedPriceKeys(
   const orphans: OrphanedPriceKey[] = [];
 
   for (const key of Object.keys(prices)) {
+    if (isTombstoneKey(key)) continue; // znacznik trwałego usunięcia — nie jest osieroconą ceną
     if (factoryKeys.has(key)) continue; // shipped seed/default — expected to have no VariantDefinition
     if (trackedKeys.has(key)) continue; // already tracked — not orphaned
 

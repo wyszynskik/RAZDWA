@@ -1,7 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { calculateZaproszeniaKreda } from "../src/categories/zaproszenia-kreda";
-import { resetPrices, setPrice, setVariantDefinitions } from "../src/services/priceService";
+import {
+  getPrice,
+  resetPrices,
+  setPrice,
+  setVariantDefinitions,
+} from "../src/services/priceService";
 import { buildSurchargeVariant, surchargeRateKey } from "../src/core/dynamicSurcharges";
+import { buildTombstoneKey } from "../src/core/tombstones";
 
 describe("Zaproszenia KREDA logic", () => {
   it("should calculate A6 Double-sided 10szt correctly", () => {
@@ -178,11 +184,84 @@ describe("Zaproszenia KREDA logic", () => {
         express: false,
         checkedSurchargeIds: ["dwustronne"],
       });
-      expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.4, 2);
+      expect(base.totalPrice).not.toBeNull();
+      expect(withSurcharge.totalPrice).toBeCloseTo((base.totalPrice ?? 0) * 1.4, 2);
     } finally {
       vi.unstubAllGlobals();
       resetPrices();
       setVariantDefinitions([]);
+    }
+  });
+});
+
+describe("Zaproszenia KREDA — trwałe usunięcie progu (tombstone)", () => {
+  const opts = (qty: number) => ({
+    format: "A6",
+    qty,
+    sides: 1,
+    isFolded: false,
+    isSatin: false,
+    isModigliani: false,
+    express: false,
+  });
+
+  function tombstone(originalKey: string): void {
+    const current = getPrice("defaultPrices") as Record<string, number | null>;
+    setPrice("defaultPrices", { ...current, [buildTombstoneKey(originalKey)]: 1 });
+  }
+
+  it("(a) bez znaczników wynik identyczny jak dotychczas (A6 single normal 50)", () => {
+    try {
+      const r = calculateZaproszeniaKreda(opts(50));
+      expect(r.interpolated).toBe(false);
+      expect(typeof r.basePrice).toBe("number");
+    } finally {
+      resetPrices();
+    }
+  });
+
+  it("(b) po oznaczeniu progu 50 interpolacja liczy bez niego", () => {
+    try {
+      const before = calculateZaproszeniaKreda(opts(50));
+      expect(before.interpolated).toBe(false); // trafia dokładnie w próg 50
+
+      tombstone("zaproszenia-a6-single-normal-50");
+
+      const after = calculateZaproszeniaKreda(opts(50));
+      // Próg 50 zniknął → 50 szt wpada między sąsiednie progi → interpolacja.
+      expect(after.interpolated).toBe(true);
+      expect(after.basePrice).not.toBeNull();
+      expect(after.basePrice).not.toBe(before.basePrice);
+    } finally {
+      resetPrices();
+    }
+  });
+
+  it("(c) po oznaczeniu wszystkich progów wariantu wynik to brak ceny, bez wyjątku", () => {
+    try {
+      const formats = getPrice("zaproszeniaKreda") as {
+        formats: Record<string, { single: { normal: Record<string, number> } }>;
+      };
+      const qtys = Object.keys(formats.formats.A6.single.normal);
+      for (const q of qtys) tombstone(`zaproszenia-a6-single-normal-${q}`);
+
+      expect(() => calculateZaproszeniaKreda(opts(50))).not.toThrow();
+      const r = calculateZaproszeniaKreda(opts(50));
+      expect(r.basePrice).toBeNull();
+      expect(r.totalPrice).toBeNull();
+    } finally {
+      resetPrices();
+    }
+  });
+
+  it("brak znacznika na innym wariancie — ceny nienaruszone", () => {
+    try {
+      tombstone("zaproszenia-a6-single-normal-50");
+      // Inny wariant (double) nietknięty.
+      const other = calculateZaproszeniaKreda({ ...opts(10), sides: 2 });
+      expect(other.basePrice).not.toBeNull();
+    } finally {
+      resetPrices();
     }
   });
 });

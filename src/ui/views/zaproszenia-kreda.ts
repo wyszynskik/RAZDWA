@@ -6,6 +6,7 @@ import {
 } from "../../categories/zaproszenia-kreda";
 import { formatPLN } from "../../core/money";
 import { resolveStoredPrice, getDefaultPricesMap } from "../../core/compat";
+import { isTombstoned } from "../../core/tombstones";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -91,12 +92,16 @@ export const ZaproszeniaKredaView: View = {
             .map(Number)
             .filter((n) => Number.isFinite(n))
         );
-        for (const key of Object.keys(getDefaultPricesMap())) {
+        const defaultPricesMap = getDefaultPricesMap();
+        for (const key of Object.keys(defaultPricesMap)) {
           if (!key.startsWith(customPrefix)) continue;
           const n = Number(key.slice(customPrefix.length));
           if (Number.isFinite(n)) qtySet.add(n);
         }
-        const qtyList = [...qtySet].sort((a, b) => a - b);
+        // Pomiń progi trwale usunięte znacznikiem __deleted__.
+        const qtyList = [...qtySet]
+          .filter((n) => !isTombstoned(defaultPricesMap, `${customPrefix}${n}`))
+          .sort((a, b) => a - b);
 
         if (legendTitle) {
           legendTitle.innerText = `CENNIK ZAPROSZENIA ${format} ${sidesNum === 1 ? "JEDNOSTRONNE" : "DWUSTRONNE"}${foldedCheck.checked ? " SKŁADANE" : ""}`;
@@ -211,6 +216,20 @@ export const ZaproszeniaKredaView: View = {
         const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
         const expressRate = resolveStoredPrice("modifier-express", 0.2);
         const result = calculateZaproszeniaKreda(options);
+
+        // Brak ceny: wszystkie progi tego wariantu zostały trwale usunięte.
+        // Pokaż „—", zablokuj koszyk (D-102), nie licz dalej na null.
+        if (result.basePrice === null || result.totalPrice === null) {
+          resultArea.style.display = "none";
+          breakdownBox.style.display = "none";
+          setFieldHint(
+            fallbackHint,
+            "Brak ceny dla tego wariantu — próg został usunięty w Ustawieniach. Uzupełnij cennik."
+          );
+          setButtonGuarded(addToCartBtn, false);
+          ctx.updateLastCalculated(0, "Zaproszenia");
+          return null;
+        }
         const envelopeType = (envelopeTypeSel?.value || "a").toLowerCase();
         const envelopeQty = Math.max(1, parseInt(envelopeQtyInput?.value || "1", 10) || 1);
         const withEnvelopes = Boolean(envelopeEnabled?.checked);

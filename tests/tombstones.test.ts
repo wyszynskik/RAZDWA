@@ -1,0 +1,106 @@
+import { describe, it, expect } from "vitest";
+import {
+  TOMBSTONE_PREFIX,
+  TOMBSTONE_ALLOWED_CATEGORIES,
+  isTombstoneAllowedForCategory,
+  buildTombstoneKey,
+  isTombstoneKey,
+  originalKeyFromTombstone,
+  isTombstoned,
+  collectTombstonedKeys,
+  stripTombstonedOriginals,
+} from "../src/core/tombstones";
+
+describe("tombstones — budowa i rozpoznanie", () => {
+  it("buildTombstoneKey dokleja prefiks", () => {
+    expect(buildTombstoneKey("zaproszenia-a6-single-normal-50")).toBe(
+      `${TOMBSTONE_PREFIX}zaproszenia-a6-single-normal-50`
+    );
+  });
+
+  it("isTombstoneKey rozpoznaje po prefiksie, niezależnie od wartości", () => {
+    expect(isTombstoneKey("__deleted__zaproszenia-a6-single-normal-50")).toBe(true);
+    expect(isTombstoneKey("zaproszenia-a6-single-normal-50")).toBe(false);
+    expect(isTombstoneKey("solwent-150g-1")).toBe(false);
+  });
+
+  it("originalKeyFromTombstone odwraca budowę", () => {
+    expect(originalKeyFromTombstone("__deleted__zaproszenia-a6-single-normal-50")).toBe(
+      "zaproszenia-a6-single-normal-50"
+    );
+    expect(originalKeyFromTombstone("zaproszenia-a6-single-normal-50")).toBeNull();
+  });
+
+  it("znacznik nie zaczyna się od prefiksu kategorii zaproszenia-", () => {
+    expect(buildTombstoneKey("zaproszenia-a6-single-normal-50").startsWith("zaproszenia-")).toBe(
+      false
+    );
+  });
+
+  it("znacznik nie zawiera kropki (separator bezpieczny dla GAS/IDB)", () => {
+    expect(buildTombstoneKey("zaproszenia-a6-single-normal-50").includes(".")).toBe(false);
+  });
+});
+
+describe("tombstones — isTombstoned / collect", () => {
+  it("isTombstoned wykrywa niezależnie od wartości znacznika (także null)", () => {
+    expect(isTombstoned({ "__deleted__zaproszenia-x-50": 1 }, "zaproszenia-x-50")).toBe(true);
+    expect(isTombstoned({ "__deleted__zaproszenia-x-50": null }, "zaproszenia-x-50")).toBe(true);
+    expect(isTombstoned({ "zaproszenia-x-50": 12 }, "zaproszenia-x-50")).toBe(false);
+  });
+
+  it("collectTombstonedKeys zwraca klucze oryginalne", () => {
+    const set = collectTombstonedKeys({
+      "__deleted__zaproszenia-a6-single-normal-50": 1,
+      "__deleted__zaproszenia-a6-single-normal-75": null,
+      "zaproszenia-a6-single-normal-10": 12,
+      "solwent-150g-1": 3,
+    });
+    expect([...set].sort()).toEqual([
+      "zaproszenia-a6-single-normal-50",
+      "zaproszenia-a6-single-normal-75",
+    ]);
+  });
+});
+
+describe("tombstones — stripTombstonedOriginals", () => {
+  it("usuwa oznaczone oryginały, zostawia znaczniki i resztę", () => {
+    const out = stripTombstonedOriginals({
+      "zaproszenia-a6-single-normal-50": 12,
+      "__deleted__zaproszenia-a6-single-normal-50": 1,
+      "zaproszenia-a6-single-normal-10": 8,
+      "solwent-150g-1": 3,
+    });
+    expect(out).toEqual({
+      "__deleted__zaproszenia-a6-single-normal-50": 1,
+      "zaproszenia-a6-single-normal-10": 8,
+      "solwent-150g-1": 3,
+    });
+  });
+
+  it("bez znaczników zwraca kopię identyczną (nie mutuje wejścia)", () => {
+    const input = { "zaproszenia-a6-single-normal-10": 8, "solwent-150g-1": 3 };
+    const out = stripTombstonedOriginals(input);
+    expect(out).toEqual(input);
+    expect(out).not.toBe(input);
+  });
+
+  it("re-add: brak znacznika = klucz zostaje (kolizja z kluczem użytkownika)", () => {
+    // Po zdjęciu znacznika (lift) oryginał z nową ceną użytkownika przechodzi.
+    const afterLift = {
+      "zaproszenia-a6-single-normal-50": 99,
+      "zaproszenia-a6-single-normal-10": 8,
+    };
+    expect(stripTombstonedOriginals(afterLift)).toEqual(afterLift);
+  });
+});
+
+describe("tombstones — zakres kategorii", () => {
+  it("dozwolone tylko zaproszenia", () => {
+    expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual(["zaproszenia"]);
+    expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
+    expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
+    expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
+    expect(isTombstoneAllowedForCategory("wizytowki")).toBe(false);
+  });
+});

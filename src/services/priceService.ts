@@ -14,6 +14,7 @@ import {
   type SubgroupEntryInput,
 } from "../core/subgroupOrder";
 import { markConfigDirty } from "./configSyncState";
+import { stripTombstonedOriginals } from "../core/tombstones";
 
 export type { SubgroupInfo, SubgroupEntryInput } from "../core/subgroupOrder";
 
@@ -146,7 +147,10 @@ function applyStorageOverrides(): void {
       for (const [key, value] of Object.entries(validated)) {
         merged[key] = value;
       }
-      root.defaultPrices = merged;
+      // Trwałe usunięcia: wytnij klucze oznaczone znacznikiem __deleted__, żeby
+      // fabryczny oryginał (zawsze obecny w defaultPrices) nie wrócił po scaleniu.
+      // Same znaczniki zostają — muszą przeżyć zapis do arkusza.
+      root.defaultPrices = stripTombstonedOriginals(merged);
     }
   } catch {
     // ignore

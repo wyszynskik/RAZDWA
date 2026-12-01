@@ -38,6 +38,7 @@ import {
 } from "./priceService";
 import { reconcilePriceStore } from "./priceStoreSync";
 import { getDefaultPricesMap } from "../core/compat";
+import { stripTombstonedOriginals } from "../core/tombstones";
 import { isConfigDirty, withConfigDirtySuppressed } from "./configSyncState";
 
 export const CATALOG_CHANNEL_NAME = "razdwa-catalog";
@@ -335,7 +336,13 @@ export async function applyCatalogState(remote: RemoteCatalogState): Promise<App
   // arkusz nie zna (np. zapisany starszą wersją aplikacji), zostaje nietknięty.
   // Podmiana całej mapy skasowałaby takie pozycje i wyzerowała ceny całych
   // kategorii, a reconcilePriceStore dezaktywowałby ich rekordy w IndexedDB.
-  const prices: Record<string, number | null> = { ...getDefaultPricesMap(), ...remotePrices };
+  // Trwałe usunięcia: po scaleniu wytnij klucze oznaczone znacznikiem
+  // __deleted__ (fabryczny oryginał wraca z getDefaultPricesMap). Same znaczniki
+  // zostają, więc usunięcie przetrwa kolejny zapis do arkusza.
+  const prices: Record<string, number | null> = stripTombstonedOriginals({
+    ...getDefaultPricesMap(),
+    ...remotePrices,
+  });
 
   withConfigDirtySuppressed(() => {
     setPrice("defaultPrices", prices);
