@@ -218,26 +218,49 @@ test.describe("disabled add-to-cart hint (dlaczego przycisk wyłączony)", () =>
     await expect(qtyHint).toHaveText("");
   });
 
-  test("wizytowki: external form extends the existing #w-ext-price-err element (qty then price) instead of a duplicate mechanism", async ({
+  test("wizytowki DELUXE: wyceniany w kalkulatorze (2 opcje, wzajemne wykluczanie, reset; bez formularza zewnętrznego)", async ({
     page,
   }) => {
+    // DELUXE liczy się z cennika z Ustawień (klucze per opcja). Sianie jednej
+    // ceny bezpośrednio w localStorage odwzorowuje admina, który ją wpisał.
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "razdwa_prices",
+        JSON.stringify({ "wizytowki-deluxe_uv3d_softtouch-50szt": 180 })
+      );
+    });
     await page.goto("/#/wizytowki-druk-cyfrowy");
-    // SoftTouch wliczony do kalkulatora (rozmiar/papier/ilość) — DELUXE
-    // zostaje jedyną ścieżką zewnętrzną, tu testowaną.
     await page.locator("#w-family").selectOption("deluxe");
-    const extBtn = page.locator("#w-ext-add-to-cart");
-    const errEl = page.locator("#w-ext-price-err");
-    await expect(extBtn).toHaveAttribute("aria-disabled", "true");
-    await expect(errEl).toHaveText("Podaj ilość sztuk.");
 
-    await page.locator("#w-ext-qty").fill("50");
-    await page.locator("#w-ext-qty").dispatchEvent("input");
-    await expect(errEl).toHaveText("Podaj cenę za sztukę.");
+    // Stara ścieżka zewnętrzna (ViperPrint + ręczna cena) usunięta.
+    await expect(page.locator("#w-go-viperprint")).toHaveCount(0);
+    await expect(page.locator("#w-external-form")).toHaveCount(0);
 
-    await page.locator("#w-ext-price").fill("2.50");
-    await page.locator("#w-ext-price").dispatchEvent("input");
-    await expect(errEl).toHaveText("");
-    await expect(extBtn).toHaveAttribute("aria-disabled", "false");
+    // Dwie kolumny opcji widoczne, jeden wspólny przycisk.
+    await expect(page.locator("#w-deluxe-options")).toBeVisible();
+    const softQty = page.locator("#w-deluxe-qty-softtouch");
+    const goldQty = page.locator("#w-deluxe-qty-gold");
+    const addBtn = page.locator("#w-add-to-cart");
+
+    // Opcja z ceną → wynik, legenda aktywnej opcji i aktywny przycisk.
+    await softQty.fill("50");
+    await softQty.dispatchEvent("input");
+    await expect(addBtn).toHaveAttribute("aria-disabled", "false");
+    await expect(page.locator("#w-total-price")).toHaveText(/180/);
+    await expect(page.locator("#w-legend-deluxe")).toBeVisible();
+
+    // Wzajemne wykluczanie: wpis w drugiej kolumnie czyści pierwszą; opcja bez
+    // ceny → koszyk zablokowany (D-102), żadnego 0,00.
+    await goldQty.fill("50");
+    await goldQty.dispatchEvent("input");
+    await expect(softQty).toHaveValue("");
+    await expect(addBtn).toHaveAttribute("aria-disabled", "true");
+
+    // Reset czyści obie kolumny i wraca do wyboru rodzaju.
+    await page.locator(".reset-order-btn").first().click();
+    await expect(page.locator("#w-deluxe-options")).toBeHidden();
+    await expect(softQty).toHaveValue("");
+    await expect(goldQty).toHaveValue("");
   });
 
   test("druk-cad: qty-sheets hint quiet -> filled (length starts pre-filled with base dim) -> enabled", async ({

@@ -268,3 +268,137 @@ describe("Wizytówki foliowane/softtouch — odblokowanie edycji w Ustawieniach 
     }
   });
 });
+
+describe("Wizytówki DELUXE — cennik z Ustawień, 2 opcje × progi (D-110, D-102)", () => {
+  it("bez ceny admina rzuca błąd progu (D-102: front łapie i blokuje koszyk, nie 0,00)", () => {
+    expect(() =>
+      quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 50, express: false })
+    ).toThrow("Brak progu cenowego");
+    expect(() =>
+      quoteWizytowki({
+        family: "deluxe",
+        deluxeOpt: "uv3d_gold_softtouch",
+        qty: 50,
+        express: false,
+      })
+    ).toThrow("Brak progu cenowego");
+  });
+
+  it("z progiem wpisanym w Ustawieniach liczy dokładnie wpisaną cenę (rozmiar nie jest wymiarem ceny)", () => {
+    stubLocalStorage();
+    try {
+      setPrice("defaultPrices.wizytowki-deluxe_uv3d_softtouch-50szt", 180);
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 50, express: false })
+          .totalPrice
+      ).toBe(180);
+    } finally {
+      vi.unstubAllGlobals();
+      resetPrices();
+    }
+  });
+
+  it("interpolacja D-110 między progami oraz per-sztuka powyżej najwyższego progu", () => {
+    stubLocalStorage();
+    try {
+      setPrice("defaultPrices.wizytowki-deluxe_uv3d_softtouch-50szt", 100);
+      setPrice("defaultPrices.wizytowki-deluxe_uv3d_softtouch-100szt", 200);
+
+      // 50 (100) → 100 (200), qty 75 = 150,00
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 75, express: false })
+          .totalPrice
+      ).toBe(150);
+      // poniżej najniższego progu → cena progu 50
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 30, express: false })
+          .totalPrice
+      ).toBe(100);
+      // powyżej najwyższego progu: per-unit od 100 (200/100=2) → 150 szt = 300,00
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 150, express: false })
+          .totalPrice
+      ).toBe(300);
+    } finally {
+      vi.unstubAllGlobals();
+      resetPrices();
+    }
+  });
+
+  it("dwie opcje są niezależne — cena jednej nie dotyka drugiej", () => {
+    stubLocalStorage();
+    try {
+      setPrice("defaultPrices.wizytowki-deluxe_uv3d_softtouch-50szt", 180);
+      // tylko softtouch ma cenę; gold dalej bez progu
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 50, express: false })
+          .totalPrice
+      ).toBe(180);
+      expect(() =>
+        quoteWizytowki({
+          family: "deluxe",
+          deluxeOpt: "uv3d_gold_softtouch",
+          qty: 50,
+          express: false,
+        })
+      ).toThrow("Brak progu cenowego");
+    } finally {
+      vi.unstubAllGlobals();
+      resetPrices();
+    }
+  });
+
+  it("EXPRESS (+20%) dolicza się do ceny DELUXE", () => {
+    stubLocalStorage();
+    try {
+      setPrice("defaultPrices.wizytowki-deluxe_uv3d_softtouch-50szt", 180);
+      expect(
+        quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 50, express: true })
+          .totalPrice
+      ).toBe(216); // 180 * 1.2
+    } finally {
+      vi.unstubAllGlobals();
+      resetPrices();
+    }
+  });
+
+  it("klucze DELUXE są natywne i mają jednolitą etykietę (Ustawienia je pokaże)", () => {
+    expect(isWizytowkiNativeKey("wizytowki-deluxe_uv3d_softtouch-50szt")).toBe(true);
+    expect(isWizytowkiNativeKey("wizytowki-deluxe_uv3d_gold_softtouch-250szt")).toBe(true);
+    expect(getAutoPriceLabel("wizytowki-deluxe_uv3d_softtouch-50szt")).toBe(
+      "Wizytówki DELUXE – UV 3D + SOFTTOUCH – 50 szt."
+    );
+    expect(getAutoPriceLabel("wizytowki-deluxe_uv3d_gold_softtouch-250szt")).toBe(
+      "Wizytówki DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH – 250 szt."
+    );
+  });
+
+  it("prefiks DELUXE nie koliduje z prefiksami standard/foliowane/softtouch (startsWith)", () => {
+    // Klucz softtouch-standardowy nie może trafić do tabeli DELUXE i odwrotnie.
+    stubLocalStorage({
+      "wizytowki-85x55-softtouch-50szt": 90,
+      "wizytowki-deluxe_uv3d_softtouch-50szt": 180,
+    });
+    try {
+      const deluxeTable = mergeStoredQuantityTable(
+        "wizytowki-deluxe_uv3d_softtouch-",
+        {},
+        (key) => {
+          const m = key.match(/^(?:.*-)?(\d+)szt$/i);
+          return m ? Number.parseInt(m[1], 10) : null;
+        }
+      );
+      expect(deluxeTable[50]).toBe(180);
+      expect(Object.keys(deluxeTable)).toEqual(["50"]);
+
+      const softtouchTable = mergeStoredQuantityTable("wizytowki-85x55-softtouch-", {}, (key) => {
+        const m = key.match(/^(?:.*-)?(\d+)szt$/i);
+        return m ? Number.parseInt(m[1], 10) : null;
+      });
+      expect(softtouchTable[50]).toBe(90);
+      expect(Object.keys(softtouchTable)).toEqual(["50"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

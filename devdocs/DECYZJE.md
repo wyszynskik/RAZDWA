@@ -208,6 +208,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Konsekwencja:** klucz `${customPrefix}1` ma w panelu etykietę „Cena za 1 szt" (nie „próg 1 szt"). Bez zmian modelu danych, GAS ani innych kategorii.
 - **Status:** OBOWIĄZUJE.
 
+### D-213 Wizytówki DELUXE: wyceniane w kalkulatorze z cennika w Ustawieniach
+
+- **Data:** 2026-12-01
+- **Decyzja:** DELUXE przestaje być zamówieniem zewnętrznym (ViperPrint + ręcznie wpisywana cena za sztukę). Dwie opcje — „UV 3D + SOFTTOUCH" oraz „UV 3D + ZŁOCENIE + SOFTTOUCH" — są wyceniane wspólnym kodem (`quoteWizytowki` → `calculateBusinessCards`) z progów ilościowych wpisanych w Ustawieniach, dokładnie jak standard/foliowane/softtouch (interpolacja liniowa D-110).
+- **Rozmiar NIE jest wymiarem ceny.** Jedna grupa progów na opcję; klucze `wizytowki-deluxe_uv3d_softtouch-{ilość}szt` i `wizytowki-deluxe_uv3d_gold_softtouch-{ilość}szt`, budowane jednym helperem `deluxeStoragePrefix(opcja)` (jedno źródło dla wyceny, legendy i pickera w Ustawieniach). 85×55 i 90×50 to w DELUXE tylko informacja dla klienta.
+- **Klient:** po wyborze „DELUXE" pojawiają się dwie kolumny (opcje), liczona jest dokładnie jedna naraz — wpisanie ilości w jednej czyści drugą; wspólny wynik, rozbicie, „Dodaj do koszyka" i „Resetuj zamówienie". Legenda pokazuje wyłącznie aktywną opcję.
+- **Brak ceny = brak ceny (D-102):** pusty/0/ujemny próg nie nadpisuje bazy, brak progów → „—" i zablokowany koszyk, bez 0,00 zł i bez nieobsłużonego wyjątku. Zero seedów — ceny wpisuje właściciel w Ustawieniach.
+- **Powód:** DELUXE ma być zwykłą, edytowalną pozycją cennika zamiast ręcznego przepisywania ceny przy każdym zamówieniu. Trasa `zamowienia-zewnetrzne` i `VIPERPRINT_URL` zostają — używa ich router dla innej pozycji.
+- **Status:** OBOWIĄZUJE.
+
 ---
 
 ## Zaakceptowane ryzyka

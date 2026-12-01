@@ -2,6 +2,7 @@ import { View, ViewContext } from "../types";
 import { quoteWizytowki } from "../../categories/wizytowki-druk-cyfrowy";
 import { formatPLN } from "../../core/money";
 import { mergeStoredQuantityTable, resolveStoredPrice } from "../../core/compat";
+import { deluxeStoragePrefix, type DeluxeOpt } from "../../core/compat-logic";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -11,7 +12,6 @@ import {
 import { autoCalc } from "../autoCalc";
 import { getPrice } from "../../services/priceService";
 import { parseNumericInput } from "../../core/numericInput";
-import { VIPERPRINT_URL } from "../../core/external-links";
 import {
   setFieldHint,
   flashFieldHints,
@@ -27,6 +27,16 @@ type BreakdownRow = {
   value: string;
   separatorTop?: boolean;
   strongValue?: boolean;
+};
+
+const DELUXE_LEGEND_LABELS: Record<DeluxeOpt, string> = {
+  uv3d_softtouch: "WIZYTÓWKI DELUXE – UV 3D + SOFTTOUCH",
+  uv3d_gold_softtouch: "WIZYTÓWKI DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH",
+};
+
+const DELUXE_CART_LABELS: Record<DeluxeOpt, string> = {
+  uv3d_softtouch: "UV 3D + SOFTTOUCH",
+  uv3d_gold_softtouch: "UV 3D + ZŁOCENIE + SOFTTOUCH",
 };
 
 function renderBreakdownRows(target: HTMLElement, rows: BreakdownRow[]): void {
@@ -66,6 +76,11 @@ function renderBreakdownRows(target: HTMLElement, rows: BreakdownRow[]): void {
 export function formatWizytowkiLegendPrice(price: number): string {
   return price > 0 ? formatPLN(price) : "—";
 }
+
+const parseQtyFromKey = (key: string): number | null => {
+  const match = key.match(/^(?:.*-)?(\d+)szt$/i);
+  return match ? Number.parseInt(match[1], 10) : null;
+};
 
 export const WizytowkiView: View = {
   id: "wizytowki-druk-cyfrowy",
@@ -112,17 +127,17 @@ export const WizytowkiView: View = {
     const tierHint = container.querySelector("#w-tier-hint") as HTMLElement;
     const expressHint = container.querySelector("#w-express-hint") as HTMLElement;
     const satinHint = container.querySelector("#w-satin-hint") as HTMLElement;
-    const externalTopInfo = container.querySelector("#w-external-top-info") as HTMLElement | null;
-    const externalForm = container.querySelector("#w-external-form") as HTMLElement | null;
-    const extTypeGroup = container.querySelector("#w-ext-type-group") as HTMLElement | null;
-    const extTypeSelect = container.querySelector("#w-ext-type") as HTMLSelectElement | null;
-    const extSizeSelect = container.querySelector("#w-ext-size") as HTMLSelectElement | null;
-    const extFinishSelect = container.querySelector("#w-ext-finish") as HTMLSelectElement | null;
-    const extQtyInput = container.querySelector("#w-ext-qty") as HTMLInputElement | null;
-    const extAddToCartBtn = container.querySelector(
-      "#w-ext-add-to-cart"
-    ) as HTMLButtonElement | null;
-    const goViperprintBtn = container.querySelector("#w-go-viperprint") as HTMLButtonElement | null;
+
+    const deluxeOptionsEl = container.querySelector("#w-deluxe-options") as HTMLElement | null;
+    const deluxeQtySoft = container.querySelector(
+      "#w-deluxe-qty-softtouch"
+    ) as HTMLInputElement | null;
+    const deluxeQtyGold = container.querySelector("#w-deluxe-qty-gold") as HTMLInputElement | null;
+    const deluxeSoftHint = container.querySelector(
+      "#w-deluxe-qty-softtouch-hint"
+    ) as HTMLElement | null;
+    const deluxeGoldHint = container.querySelector("#w-deluxe-qty-gold-hint") as HTMLElement | null;
+
     const legendRows = container.querySelector("#w-legend-rows") as HTMLElement | null;
     const legendStandardEl = container.querySelector("#w-legend-standard") as HTMLElement | null;
     const legendFoliowaneRows = container.querySelector(
@@ -133,11 +148,21 @@ export const WizytowkiView: View = {
       "#w-legend-softtouch-rows"
     ) as HTMLElement | null;
     const legendSoftouchEl = container.querySelector("#w-legend-softtouch") as HTMLElement | null;
-    const stdFormActions = (
-      container.querySelector("#w-add-to-cart") as HTMLElement | null
-    )?.closest(".form-actions") as HTMLElement | null;
-    const extPriceInput = container.querySelector("#w-ext-price") as HTMLInputElement | null;
-    const extPriceErrEl = container.querySelector("#w-ext-price-err") as HTMLElement | null;
+    const legendDeluxeEl = container.querySelector("#w-legend-deluxe") as HTMLElement | null;
+    const legendDeluxeRows = container.querySelector("#w-legend-deluxe-rows") as HTMLElement | null;
+    const legendDeluxeTitle = container.querySelector(
+      "#w-legend-deluxe-title"
+    ) as HTMLElement | null;
+
+    // DELUXE liczy się zawsze dla dokładnie JEDNEJ opcji naraz: wpisanie
+    // ilości w jednej kolumnie czyści drugą i ustawia ją jako aktywną. null =
+    // żadna kolumna nie ma ilości → wynik i legenda DELUXE schowane.
+    let activeDeluxeOpt: DeluxeOpt | null = null;
+
+    const deluxeInputFor = (opt: DeluxeOpt): HTMLInputElement | null =>
+      opt === "uv3d_softtouch" ? deluxeQtySoft : deluxeQtyGold;
+    const deluxeHintFor = (opt: DeluxeOpt): HTMLElement | null =>
+      opt === "uv3d_softtouch" ? deluxeSoftHint : deluxeGoldHint;
 
     const updateLegend = () => {
       if (!legendRows) return;
@@ -145,18 +170,12 @@ export const WizytowkiView: View = {
       const table85none = mergeStoredQuantityTable(
         "wizytowki-85x55-none-",
         biz?.cyfrowe?.standardPrices?.["85x55"]?.noLam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const table90none = mergeStoredQuantityTable(
         "wizytowki-90x50-none-",
         biz?.cyfrowe?.standardPrices?.["90x50"]?.noLam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const qtyList = [...new Set([...Object.keys(table85none), ...Object.keys(table90none)])]
         .map((k) => Number(k))
@@ -181,18 +200,12 @@ export const WizytowkiView: View = {
       const table85matt = mergeStoredQuantityTable(
         "wizytowki-85x55-matt_gloss-",
         biz?.cyfrowe?.standardPrices?.["85x55"]?.lam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const table90matt = mergeStoredQuantityTable(
         "wizytowki-90x50-matt_gloss-",
         biz?.cyfrowe?.standardPrices?.["90x50"]?.lam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const qtyListMatt = [...new Set([...Object.keys(table85matt), ...Object.keys(table90matt)])]
         .map((k) => Number(k))
@@ -217,18 +230,12 @@ export const WizytowkiView: View = {
       const table85soft = mergeStoredQuantityTable(
         "wizytowki-85x55-softtouch-",
         biz?.cyfrowe?.softtouchPrices?.["85x55"]?.lam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const table90soft = mergeStoredQuantityTable(
         "wizytowki-90x50-softtouch-",
         biz?.cyfrowe?.softtouchPrices?.["90x50"]?.lam ?? {},
-        (key) => {
-          const match = key.match(/^(?:.*-)?(\d+)szt$/i);
-          return match ? Number.parseInt(match[1], 10) : null;
-        }
+        parseQtyFromKey
       );
       const qtyListSoft = [...new Set([...Object.keys(table85soft), ...Object.keys(table90soft)])]
         .map((k) => Number(k))
@@ -250,129 +257,33 @@ export const WizytowkiView: View = {
         .join("");
     };
 
-    const isExternal = () => {
-      const family = familySelect?.value;
-      return family === "deluxe";
+    // Legenda DELUXE pokazuje WYŁĄCZNIE aktywną opcję (jedna tabela: ilość +
+    // cena). DELUXE nie ma wymiaru rozmiaru w cenie — klucze idą przez
+    // deluxeStoragePrefix(opt), to samo źródło co wycena i picker w Ustawieniach.
+    const renderDeluxeLegend = () => {
+      if (!legendDeluxeEl || !legendDeluxeRows) return;
+      const isDeluxe = familySelect?.value === "deluxe";
+      if (!isDeluxe || !activeDeluxeOpt) {
+        legendDeluxeEl.style.display = "none";
+        legendDeluxeRows.innerHTML = "";
+        return;
+      }
+      const opt = activeDeluxeOpt;
+      if (legendDeluxeTitle) legendDeluxeTitle.textContent = DELUXE_LEGEND_LABELS[opt];
+      const prefix = deluxeStoragePrefix(opt);
+      const table = mergeStoredQuantityTable(prefix, {}, parseQtyFromKey);
+      const qtyList = Object.keys(table)
+        .map((k) => Number(k))
+        .filter((n) => Number.isFinite(n))
+        .sort((a, b) => a - b);
+      legendDeluxeEl.style.display = "";
+      legendDeluxeRows.innerHTML = qtyList
+        .map((qty) => {
+          const p = resolveStoredPrice(`${prefix}${qty}szt`, Number(table[qty] ?? 0));
+          return `<tr><td>${qty}</td><td>${formatWizytowkiLegendPrice(p)}</td></tr>`;
+        })
+        .join("");
     };
-
-    const getExternalTypeValue = () => {
-      return extTypeSelect?.value || "deluxe_uv3d_softtouch";
-    };
-
-    const syncMode = () => {
-      const family = familySelect?.value;
-      const external = isExternal();
-      if (standardOpts) standardOpts.style.display = external ? "none" : "block";
-      if (paperGroup) paperGroup.style.display = external ? "none" : "";
-      if (qtyGroup) qtyGroup.style.display = external ? "none" : "";
-      // Trzy osobne legendy (ceny "bez laminatu", "z laminatem" i "softtouch"
-      // są pod różnymi kluczami, nie wolno ich mieszać) — pokazujemy
-      // dokładnie tę, która odpowiada aktywnemu rodzajowi.
-      if (legendStandardEl) {
-        legendStandardEl.style.display = family === "standard" || !family ? "" : "none";
-      }
-      if (legendFoliowaneEl) {
-        legendFoliowaneEl.style.display = family === "foliowane" ? "" : "none";
-      }
-      if (legendSoftouchEl) {
-        legendSoftouchEl.style.display = family === "softtouch" ? "" : "none";
-      }
-      if (externalTopInfo) externalTopInfo.style.display = external ? "block" : "none";
-      if (externalForm) externalForm.style.display = external ? "block" : "none";
-      // DELUXE jest teraz jedyną zewnętrzną ścieżką, ale nadal ma 2 warianty
-      // (UV 3D+SoftTouch / UV 3D+Gold+SoftTouch) do wyboru w tym samym
-      // dropdownie — zostaje widoczny dla "deluxe"; softtouch_350 jako
-      // option w #w-ext-type jest teraz martwy (SoftTouch już nie trafia do
-      // tego formularza), ale usunięcie go to tylko porządek w HTML, nie
-      // wpływa na logikę.
-      if (extTypeGroup) extTypeGroup.style.display = external ? "block" : "none";
-      if (extTypeSelect && external) {
-        extTypeSelect.value = "deluxe_uv3d_softtouch";
-      }
-      if (addToCartBtn) {
-        addToCartBtn.style.display = external ? "none" : "";
-        setButtonGuarded(addToCartBtn, false);
-      }
-      setFieldHint(familyHint, family ? null : "Wybierz rodzaj, aby zobaczyć cenę.");
-      setFieldHint(qtyHint, null);
-      blockedHints = [familyHint];
-      if (stdFormActions) stdFormActions.style.display = external ? "none" : "";
-      if (external) {
-        if (resultDisplay) resultDisplay.style.display = "none";
-        if (breakdownDisplay) breakdownDisplay.style.display = "none";
-        currentResult = null;
-        currentOptions = null;
-        validateExtForm();
-      }
-    };
-
-    if (familySelect) familySelect.onchange = syncMode;
-
-    const validateExtForm = () => {
-      const qty = parseInt(extQtyInput?.value ?? "", 10);
-      const qtyValid = Number.isFinite(qty) && qty > 0;
-      const price = parseNumericInput(extPriceInput?.value);
-      const priceValid = price !== null;
-      if (extAddToCartBtn) setButtonGuarded(extAddToCartBtn, qtyValid && priceValid);
-
-      let message = "";
-      if (!qtyValid) {
-        message = "Podaj ilość sztuk.";
-      } else if (!priceValid) {
-        const priceRaw = (extPriceInput?.value ?? "").trim();
-        message = priceRaw !== "" ? "Podaj cenę większą niż 0." : "Podaj cenę za sztukę.";
-      }
-      if (extPriceErrEl) {
-        extPriceErrEl.textContent = message;
-        extPriceErrEl.style.display = message ? "" : "none";
-      }
-    };
-
-    extQtyInput?.addEventListener("input", validateExtForm);
-    extPriceInput?.addEventListener("input", validateExtForm);
-
-    if (goViperprintBtn) {
-      goViperprintBtn.onclick = () => window.open(VIPERPRINT_URL, "_blank", "noopener,noreferrer");
-    }
-
-    if (extAddToCartBtn) {
-      extAddToCartBtn.onclick = () => {
-        if (isButtonGuardDisabled(extAddToCartBtn)) {
-          flashFieldHints([extPriceErrEl]);
-          return;
-        }
-        const family = familySelect?.value || "softtouch";
-        const qty = parseInt(extQtyInput?.value || "0", 10);
-        if (!qty || qty <= 0) return;
-        const typeVal = getExternalTypeValue();
-        const typeLabels: Record<string, string> = {
-          foliowane: "Foliowane",
-          softtouch_350: "SoftTouch 350g",
-          deluxe_uv3d_softtouch: "DELUXE – UV 3D + SoftTouch",
-          deluxe_uv3d_gold_softtouch: "DELUXE – UV 3D + Gold + SoftTouch",
-        };
-        const typeLabel = typeLabels[typeVal] ?? typeVal;
-        const sizeLabel = extSizeSelect?.value || "85x55";
-        const finishLabel = extFinishSelect?.value === "blyszczacy" ? "Błyszczący" : "Mat";
-        const unitPrice = parseNumericInput(extPriceInput?.value);
-        if (unitPrice === null) return;
-        ctx.cart.addItem({
-          id: `wizytowki-ext-${Date.now()}`,
-          category: "Wizytówki",
-          name: `Wizytówki ${typeLabel}`,
-          quantity: qty,
-          unit: "szt",
-          unitPrice,
-          isExpress: false,
-          totalPrice: parseFloat((unitPrice * qty).toFixed(2)),
-          optionsHint: `${qty} szt, ${sizeLabel} mm, ${finishLabel} — zamówienie zewnętrzne`,
-          payload: { family, type: typeVal, size: sizeLabel, finish: extFinishSelect?.value, qty },
-        });
-
-        container.dispatchEvent(new CustomEvent("view:reset"));
-        if (extAddToCartBtn) setButtonGuarded(extAddToCartBtn, false);
-      };
-    }
 
     let currentResult: any = null;
     let currentOptions: any = null;
@@ -416,22 +327,105 @@ export const WizytowkiView: View = {
       if (breakdownDisplay) breakdownDisplay.style.display = "block";
     };
 
+    const hideResult = () => {
+      if (resultDisplay) resultDisplay.style.display = "none";
+      if (breakdownDisplay) breakdownDisplay.style.display = "none";
+      if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
+    };
+
+    const calculateDeluxe = () => {
+      if (!activeDeluxeOpt) {
+        hideResult();
+        setFieldHint(familyHint, null);
+        currentResult = null;
+        currentOptions = null;
+        blockedHints = [deluxeSoftHint, deluxeGoldHint];
+        return;
+      }
+      const opt = activeDeluxeOpt;
+      const input = deluxeInputFor(opt);
+      const hint = deluxeHintFor(opt);
+      const qty = parseNumericInput(input?.value, { integer: true, min: 1 });
+      if (qty === null) {
+        hideResult();
+        setFieldHint(hint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+        currentResult = null;
+        currentOptions = null;
+        blockedHints = [hint];
+        return;
+      }
+      setFieldHint(hint, null);
+
+      currentOptions = {
+        family: "deluxe",
+        deluxeOpt: opt,
+        qty,
+        express: ctx.expressMode,
+        isSatin: false,
+        checkedSurchargeIds: collectCheckedSurchargeIds(surchargesBox),
+      };
+
+      try {
+        const result = quoteWizytowki(currentOptions);
+        const totalPrice = result.totalPrice;
+        currentResult = { ...result, totalPrice, isSatin: false };
+
+        const priceValid = renderPriceResult({
+          totalPrice,
+          totalEl: totalPriceSpan ?? null,
+          unitPrice: totalPrice / currentOptions.qty,
+          unitEl: unitPriceSpan ?? null,
+          button: addToCartBtn ?? null,
+          hintEl: hint,
+        });
+        if (billedQtyHint) billedQtyHint.innerText = `Rozliczono za: ${result.qtyBilled} szt.`;
+        if (tierHint)
+          tierHint.innerText = `Dla ${result.qtyBilled} szt użyto ceny bazowej ${formatPLN(result.basePrice)}`;
+        if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
+        if (satinHint) satinHint.style.display = "none";
+        renderBreakdown(currentResult, currentOptions, false);
+        if (resultDisplay) resultDisplay.style.display = "block";
+        blockedHints = priceValid ? [] : [hint];
+        if (resultDisplay)
+          updateSurchargeSummary(
+            resultDisplay,
+            resultDisplay,
+            priceValid
+              ? formatCheckedSurchargeSummary("wizytowki", currentOptions.checkedSurchargeIds)
+              : []
+          );
+        ctx.updateLastCalculated(totalPrice, "Wizytówki");
+      } catch (err) {
+        hideResult();
+        currentResult = null;
+        currentOptions = null;
+        const msg =
+          err instanceof Error ? err.message : "Nie udało się obliczyć ceny dla wybranych opcji.";
+        setFieldHint(hint, msg);
+        blockedHints = [hint];
+      }
+    };
+
     const calculate = () => {
-      if (isExternal() || !familySelect?.value) {
-        if (resultDisplay) resultDisplay.style.display = "none";
-        if (breakdownDisplay) breakdownDisplay.style.display = "none";
+      if (!familySelect?.value) {
+        hideResult();
         setFieldHint(familyHint, "Wybierz rodzaj, aby zobaczyć cenę.");
-        if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
+        currentResult = null;
+        currentOptions = null;
         blockedHints = [familyHint];
         return;
       }
       setFieldHint(familyHint, null);
+
+      if (familySelect.value === "deluxe") {
+        calculateDeluxe();
+        return;
+      }
+
       const qty = parseNumericInput(qtyInput?.value, { integer: true, min: 1 });
       if (qty === null) {
-        if (resultDisplay) resultDisplay.style.display = "none";
-        if (breakdownDisplay) breakdownDisplay.style.display = "none";
+        hideResult();
         setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
-        if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
         blockedHints = [qtyHint];
         return;
       }
@@ -485,8 +479,7 @@ export const WizytowkiView: View = {
 
         ctx.updateLastCalculated(totalPrice, "Wizytówki");
       } catch (err) {
-        if (resultDisplay) resultDisplay.style.display = "none";
-        if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
+        hideResult();
         const msg =
           err instanceof Error ? err.message : "Nie udało się obliczyć ceny dla wybranych opcji.";
         setFieldHint(qtyHint, msg);
@@ -494,22 +487,110 @@ export const WizytowkiView: View = {
       }
     };
 
+    const setActiveDeluxe = (opt: DeluxeOpt) => {
+      if (activeDeluxeOpt === opt) return;
+      activeDeluxeOpt = opt;
+      const other: DeluxeOpt = opt === "uv3d_softtouch" ? "uv3d_gold_softtouch" : "uv3d_softtouch";
+      const otherInput = deluxeInputFor(other);
+      if (otherInput) otherInput.value = "";
+      setFieldHint(deluxeHintFor(other), null);
+    };
+
+    const handleDeluxeInput = (opt: DeluxeOpt) => {
+      const input = deluxeInputFor(opt);
+      const hasValue = (input?.value ?? "").trim() !== "";
+      if (hasValue) {
+        setActiveDeluxe(opt);
+      } else if (activeDeluxeOpt === opt) {
+        activeDeluxeOpt = null;
+      }
+      renderDeluxeLegend();
+      calculate();
+    };
+
+    deluxeQtySoft?.addEventListener("input", () => handleDeluxeInput("uv3d_softtouch"));
+    deluxeQtyGold?.addEventListener("input", () => handleDeluxeInput("uv3d_gold_softtouch"));
+
+    const syncMode = () => {
+      const family = familySelect?.value;
+      const isDeluxe = family === "deluxe";
+      if (standardOpts) standardOpts.style.display = isDeluxe ? "none" : "block";
+      if (paperGroup) paperGroup.style.display = isDeluxe ? "none" : "";
+      if (qtyGroup) qtyGroup.style.display = isDeluxe ? "none" : "";
+      if (deluxeOptionsEl) deluxeOptionsEl.style.display = isDeluxe ? "block" : "none";
+
+      if (!isDeluxe) {
+        activeDeluxeOpt = null;
+        if (deluxeQtySoft) deluxeQtySoft.value = "";
+        if (deluxeQtyGold) deluxeQtyGold.value = "";
+        setFieldHint(deluxeSoftHint, null);
+        setFieldHint(deluxeGoldHint, null);
+      }
+
+      // Jedna legenda na aktywny rodzaj — ceny różnych wariantów są pod różnymi
+      // kluczami, nie wolno ich mieszać.
+      if (legendStandardEl) {
+        legendStandardEl.style.display = family === "standard" || !family ? "" : "none";
+      }
+      if (legendFoliowaneEl) {
+        legendFoliowaneEl.style.display = family === "foliowane" ? "" : "none";
+      }
+      if (legendSoftouchEl) {
+        legendSoftouchEl.style.display = family === "softtouch" ? "" : "none";
+      }
+      renderDeluxeLegend();
+
+      setFieldHint(familyHint, family ? null : "Wybierz rodzaj, aby zobaczyć cenę.");
+      setFieldHint(qtyHint, null);
+      blockedHints = [familyHint];
+      currentResult = null;
+      currentOptions = null;
+      hideResult();
+      calculate();
+    };
+
+    if (familySelect) familySelect.onchange = syncMode;
+
     autoCalc({ root: container, calc: calculate, cancelOn: [addToCartBtn] });
     updateLegend();
     ctx?.on?.("prices-updated", () => {
       updateLegend();
+      renderDeluxeLegend();
       renderSurcharges();
       calculate();
     });
 
     if (addToCartBtn) {
       addToCartBtn.onclick = () => {
-        if (isExternal()) return;
         if (isButtonGuardDisabled(addToCartBtn)) {
           flashFieldHints(blockedHints);
           return;
         }
-        if (currentResult && currentOptions) {
+        if (!currentResult || !currentOptions) return;
+
+        if (currentOptions.family === "deluxe") {
+          const opt = currentOptions.deluxeOpt as DeluxeOpt;
+          const parts: string[] = [`${currentOptions.qty} szt`, "85×55 lub 90×50 mm"];
+          if (currentOptions.express) parts.push("EXPRESS (+20%)");
+          const surchargeNames = formatCheckedSurchargeNames(
+            "wizytowki",
+            currentOptions.checkedSurchargeIds ?? []
+          );
+          if (surchargeNames) parts.push(surchargeNames);
+
+          ctx.cart.addItem({
+            id: `wizytowki-${Date.now()}`,
+            category: "Wizytówki",
+            name: `Wizytówki DELUXE – ${DELUXE_CART_LABELS[opt]}`,
+            quantity: currentOptions.qty,
+            unit: "szt",
+            unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: parts.join(", "),
+            payload: currentResult,
+          });
+        } else {
           const pv = paperSelect.value;
           const paperLabel = pv.startsWith("satyna_")
             ? `Satyna ${pv.slice(7)}g`
@@ -543,16 +624,15 @@ export const WizytowkiView: View = {
             optionsHint: parts.join(", "),
             payload: currentResult,
           });
-
-          currentResult = null;
-          currentOptions = null;
-          if (resultDisplay) resultDisplay.style.display = "none";
-          if (breakdownDisplay) breakdownDisplay.style.display = "none";
-          setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
-          if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
-          blockedHints = [qtyHint];
-          container.dispatchEvent(new CustomEvent("view:reset"));
         }
+
+        currentResult = null;
+        currentOptions = null;
+        activeDeluxeOpt = null;
+        hideResult();
+        setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+        blockedHints = [qtyHint];
+        container.dispatchEvent(new CustomEvent("view:reset"));
       };
     }
 
