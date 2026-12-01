@@ -196,6 +196,18 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Konsekwencja (zaakceptowana):** usunięcie WSZYSTKICH progów jednego wariantu Zaproszeń daje stan „brak ceny" — kalkulator pokazuje „—" i blokuje dodanie do koszyka (D-102), bez wyjątku.
 - **Status:** OBOWIĄZUJE.
 
+### D-212 Zaproszenia: tryb „cena za sztukę × ilość" przełączany per wariant
+
+- **Data:** 2026-12-01
+- **Decyzja:** dla każdej kombinacji Zaproszeń (papier, format, strony, składanie) o kluczu bazowym `${customPrefix}` kalkulator wyznacza tryb liczenia ceny podstawowej:
+  - jeśli pod kluczem `${customPrefix}1` istnieje użyteczna cena (liczba > 0, czytana ścieżką `resolveStoredPrice`: IDB → localStorage → `defaultPrices`, z twardym short-circuitem na znaczniku `__deleted__`), wariant jest w trybie **per-unit**: `basePrice = cena × ilość` (zaokrąglone do 2 miejsc). Pozostałe progi tego wariantu (stare sumy, klucze qty > 1) są ignorowane w obliczeniach i w legendzie;
+  - w przeciwnym razie wariant liczy się **po staremu** (`rawTiers` + klucze `defaultPrices` + interpolacja liniowa) z uwzględnieniem znaczników usunięcia (D-211). Cena za sztukę ≤ 0 pod kluczem -1 jest ignorowana i nie może zanieczyścić interpolacji;
+  - brak progów i brak użytecznej ceny za sztukę → **brak ceny** (D-102): „—" i zablokowany koszyk, bez wyjątku.
+- **Tryb jest niezależny dla kredy i satyny.** Mnożniki Modigliani/EXPRESS i dopłaty globalne liczone są po bazie per-unit, w niezmienionej kolejności (D-113).
+- **Powód:** umożliwia stopniowe przejście cennika Zaproszeń na model „za sztukę" bez psucia aktualnych wariantów — kombinacje bez ceny za 1 szt. działają dokładnie jak wcześniej. Formularz klienta (format, papier, strony, składanie, ilość) bez zmian.
+- **Konsekwencja:** klucz `${customPrefix}1` ma w panelu etykietę „Cena za 1 szt" (nie „próg 1 szt"). Bez zmian modelu danych, GAS ani innych kategorii.
+- **Status:** OBOWIĄZUJE.
+
 ---
 
 ## Zaakceptowane ryzyka

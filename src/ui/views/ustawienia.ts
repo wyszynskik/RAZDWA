@@ -2006,7 +2006,8 @@ export function getAutoPriceLabel(key: string): string {
     /^zaproszenia-(satyna-)?(a6|a5|dl)-(single|double)-(normal|skladane|folded)-(\d+)$/
   );
   if (zaproszeniaMatch) {
-    return `${zaproszeniaMatch[5]} szt.`;
+    // Klucz -1 to cena za 1 szt. (tryb per-unit, D-212), nie zwykły próg ilościowy.
+    return zaproszeniaMatch[5] === "1" ? "Cena za 1 szt" : `${zaproszeniaMatch[5]} szt.`;
   }
 
   const broszuryKatalogiMatch = key.match(/^broszury-katalogi-(a4|a5|dl)-(\d+)-(\d+)$/);
