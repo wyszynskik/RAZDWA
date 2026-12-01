@@ -6,6 +6,7 @@ import {
   surchargeRateKey,
 } from "../src/core/dynamicSurcharges";
 import { setVariantDefinitions, setPrice, resetPrices } from "../src/services/priceService";
+import { updateSurchargeSummary } from "../src/ui/viewHelpers";
 
 let storage: Record<string, string> = {};
 
@@ -98,5 +99,114 @@ describe("wiersz dopłaty w podsumowaniu (część B) — parametrycznie po wido
       "+ Dwustronne (40%)",
     ]);
     expect(applySurcharges("solwent", 100, ["dwustronne"])).toBeCloseTo(140, 5);
+  });
+});
+
+// Repo nie ma jsdom (patrz catalogSyncWatcherFlow.test.ts), więc lekki shim DOM
+// odwzorowujący tyle API, ile updateSurchargeSummary dotyka: createElement,
+// appendChild, remove, style, textContent (setter czyści dzieci) i
+// querySelector(":scope > .surcharge-summary").
+class FakeEl {
+  className = "";
+  style: Record<string, string> = {};
+  children: FakeEl[] = [];
+  parent: FakeEl | null = null;
+  private text = "";
+
+  constructor(public tagName: string) {}
+
+  get textContent(): string {
+    return this.children.length ? this.children.map((c) => c.textContent).join("") : this.text;
+  }
+  set textContent(value: string) {
+    for (const c of this.children) c.parent = null;
+    this.children = [];
+    this.text = value;
+  }
+
+  appendChild(child: FakeEl): void {
+    child.parent = this;
+    this.children.push(child);
+  }
+  remove(): void {
+    if (!this.parent) return;
+    this.parent.children = this.parent.children.filter((c) => c !== this);
+    this.parent = null;
+  }
+  querySelector(sel: string): FakeEl | null {
+    if (sel === ":scope > .surcharge-summary") {
+      return this.children.find((c) => c.className === "surcharge-summary") ?? null;
+    }
+    return null;
+  }
+}
+
+function rowsOf(host: FakeEl): FakeEl[] {
+  const container = host.querySelector(":scope > .surcharge-summary");
+  if (!container) return [];
+  return container.children.filter((c) => c.className === "surcharge-summary-row");
+}
+
+describe("updateSurchargeSummary — osobny wiersz na dopłatę", () => {
+  let host: FakeEl;
+
+  beforeEach(() => {
+    host = new FakeEl("div");
+    vi.stubGlobal("document", {
+      createElement: (tag: string) => new FakeEl(tag),
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("0 dopłat → brak kontenera i wierszy", () => {
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, []);
+    expect(host.querySelector(":scope > .surcharge-summary")).toBeNull();
+    expect(rowsOf(host)).toHaveLength(0);
+  });
+
+  it("1 dopłata → 1 wiersz, tekst bez separatora", () => {
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, [
+      "+ Dwustronne (40%)",
+    ]);
+    const rows = rowsOf(host);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toBe("+ Dwustronne (40%)");
+  });
+
+  it("3 dopłaty → 3 wiersze w kolejności", () => {
+    const lines = ["+ Dwustronne (40%)", "+ Laminat (10%)", "+ Satyna (25%)"];
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, lines);
+    const rows = rowsOf(host);
+    expect(rows.map((r) => r.textContent)).toEqual(lines);
+  });
+
+  it("styl kontenera zachowany (13px, #64748b, 6px od góry)", () => {
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, ["+ X (5%)"]);
+    const container = host.querySelector(":scope > .surcharge-summary");
+    expect(container?.style).toMatchObject({
+      marginTop: "6px",
+      fontSize: "13px",
+      color: "#64748b",
+    });
+  });
+
+  it("powtórne wołanie nie dubluje wierszy", () => {
+    const lines = ["+ Dwustronne (40%)", "+ Laminat (10%)", "+ Satyna (25%)"];
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, lines);
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, lines);
+    expect(rowsOf(host).map((r) => r.textContent)).toEqual(lines);
+    expect(host.children.filter((c) => c.className === "surcharge-summary")).toHaveLength(1);
+  });
+
+  it("odznaczenie ostatniej dopłaty usuwa kontener (brak sieroty)", () => {
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, [
+      "+ Dwustronne (40%)",
+    ]);
+    updateSurchargeSummary(host as unknown as ParentNode, host as unknown as Element, []);
+    expect(host.querySelector(":scope > .surcharge-summary")).toBeNull();
+    expect(host.children).toHaveLength(0);
   });
 });
