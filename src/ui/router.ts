@@ -497,8 +497,16 @@ export class Router {
             const name = String(cat.name ?? id);
             const iconMarkup = this.renderCategoryIcon(icon, name, id);
             const labelMarkup = this.renderHomeTileLabel(id, name);
+            // Zamówienia zewnętrzne to link zewnętrzny (ViperPrint), nie trasa
+            // hashowa — window.open z łańcucha promise routera gubi gest
+            // użytkownika i bywa blokowany jako popup. Zwykły <a target="_blank">
+            // klika się w ramach gestu. Trasa #/zamowienia-zewnetrzne zostaje
+            // dla zgodności wstecznej (router.ts handleRoute).
+            const href = id === "zamowienia-zewnetrzne" ? VIPERPRINT_URL : `#/${id}`;
+            const external =
+              id === "zamowienia-zewnetrzne" ? ' target="_blank" rel="noopener noreferrer"' : "";
             return `
-            <a href="#/${id}" class="home-mini-tile" aria-label="Przejdź do ${name}">
+            <a href="${href}"${external} class="home-mini-tile" aria-label="Przejdź do ${name}">
               <span class="home-mini-icon">${iconMarkup}</span>
               <span class="home-mini-label">${labelMarkup}</span>
             </a>
