@@ -1424,6 +1424,43 @@ body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
   font-size: 13px;
 }
 
+/* Lista istniejących dopłat globalnych (1b) */
+.surcharge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.surcharge-list-row {
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #d1d5db);
+  border-radius: 6px;
+  font-size: 13px;
+}
+.surcharge-list-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.surcharge-list-cats {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.surcharge-badge-unsynced {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
+.surcharge-no-cat {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .settings-input--price {
   text-align: right;
 }

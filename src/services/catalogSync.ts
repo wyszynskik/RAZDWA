@@ -42,6 +42,8 @@ import { reconcilePriceStore } from "./priceStoreSync";
 import { getDefaultPricesMap } from "../core/compat";
 import { getFactoryDefaultPricesMap } from "../core/orphanedPriceKeys";
 import { stripTombstonedOriginals, isTombstoneKey } from "../core/tombstones";
+import { getSurchargeDrafts } from "../core/surchargeDrafts";
+import { surchargeRateKey } from "../core/dynamicSurcharges";
 import { isConfigDirty, withConfigDirtySuppressed } from "./configSyncState";
 
 export const CATALOG_CHANNEL_NAME = "razdwa-catalog";
@@ -405,6 +407,25 @@ export async function applyCatalogState(
     ...remotePrices,
   });
 
+  // Dopłaty globalne dodane lokalnie, a jeszcze nie zsynchronizowane z arkuszem
+  // (surchargeDrafts = jedyne źródło prawdy o niezapisanych dopłatach), MUSZĄ
+  // przetrwać scalenie: inaczej ręczne „Pobierz ceny z arkusza" po cichu gubiło
+  // definicję i zostawiało osieroconą stawkę. Zachowujemy WYŁĄCZNIE te, których
+  // arkusz jeszcze nie zna — dopłata usunięta na innym stanowisku nie trafia do
+  // draftów, więc nadal poprawnie znika (propagacja usunięć, D-214).
+  const remoteVariantKeys = new Set(remote.variants.map((v) => v.key));
+  const unsyncedSurchargeDrafts = getSurchargeDrafts().filter(
+    (d) => !remoteVariantKeys.has(d.variant.key)
+  );
+  // Stawka musi wrócić do mapy cen PRZED setPrice/reconcile — bez niej
+  // getSurchargeDefinitions rozwiązałoby dopłatę jako +0% (resolveStoredPrice).
+  for (const d of unsyncedSurchargeDrafts) {
+    prices[surchargeRateKey(d.id)] = d.percent;
+  }
+  const preservedVariants = unsyncedSurchargeDrafts.map((d) => d.variant);
+  const finalVariants =
+    preservedVariants.length > 0 ? [...remote.variants, ...preservedVariants] : remote.variants;
+
   const finalKeys = new Set(Object.keys(prices));
   // Klucze poprzedniej lokalnej mapy — podstawa bezpiecznego przycięcia etykiet.
   const priorKeys = new Set(Object.keys(getDefaultPricesMap()));
@@ -423,10 +444,10 @@ export async function applyCatalogState(
       if (!dropped) prunedLabels[key] = label;
     }
 
-    if (remote.variants.length > 0) {
-      setVariantDefinitions(remote.variants);
-      setPriceSubgroups(mergeVariantSubgroupsIntoRegistry(getPriceSubgroups(), remote.variants));
-      setPriceLabels({ ...prunedLabels, ...variantsToPriceLabels(remote.variants) });
+    if (finalVariants.length > 0) {
+      setVariantDefinitions(finalVariants);
+      setPriceSubgroups(mergeVariantSubgroupsIntoRegistry(getPriceSubgroups(), finalVariants));
+      setPriceLabels({ ...prunedLabels, ...variantsToPriceLabels(finalVariants) });
     } else {
       setPriceLabels(prunedLabels);
     }
