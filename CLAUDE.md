@@ -3,10 +3,12 @@
 TypeScript, build statyczny do docs/ (GitHub Pages), backend Google Apps Script w gas/. Interfejs i komunikaty po polsku.
 
 ## Komendy
+
 - npm run lint | typecheck | format:check | test (vitest) | build
 - npm run test:smoke (Playwright): tylko specy dotknięte zmianą
 
 ## Zasady
+
 - Odpowiadaj po polsku, krótko. Raport końcowy max 15 linii.
 - Duże pliki (ustawienia.ts ~340 KB, main.ts ~100 KB, laminowanie.ts, config/prices.json): nigdy nie czytaj w całości. Użyj grep -n i Read z offset/limit.
 - Pracuj w podanym zakresie plików; nie zgaduj struktury repo.
@@ -19,6 +21,7 @@ TypeScript, build statyczny do docs/ (GitHub Pages), backend Google Apps Script 
 - ustawienia.ts i dynamicMaterials.ts to pliki o wysokim ryzyku konfliktów: zmieniaj tylko lokalnie i tylko w zakresie zadania.
 
 ## Standard PR
+
 - Branch od świeżego origin/main, jeden PR na zadanie.
 - Przed STOP: rebase na origin/main; lint, typecheck, format:check, test, build.
 - STOP przed merge; nigdy nie merguj.
