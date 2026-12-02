@@ -144,6 +144,22 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   });
 }
 
+// Czeka deterministycznie na odpowiedź POST catalog.save zamiast stałego
+// sleepa. Handler mocka ustawia state.lastSavePayload PRZED route.fulfill, więc
+// gdy ta obietnica się rozwiąże, payload jest już gotowy do odczytu (bez tego
+// odczyt state.lastSavePayload po waitForTimeout był wyścigiem → flake).
+async function waitForCatalogSave(page: Page) {
+  return page.waitForResponse((r) => {
+    if (r.request().method() !== "POST") return false;
+    if (!/\/e2e-surcharge\/exec$/.test(r.url())) return false;
+    try {
+      return JSON.parse(r.request().postData() ?? "null")?.type === "catalog.save";
+    } catch {
+      return false;
+    }
+  });
+}
+
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
   await page.fill("#new-surcharge-name", "Dwustronne");
   await page.fill("#new-surcharge-percent", "40");
@@ -178,8 +194,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   await expect(badge).toHaveCount(1);
 
   // Nieudany zapis (server_error) — definicja zostaje lokalnie.
-  await page.click("#btn-save");
-  await page.waitForTimeout(1500);
+  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
 
@@ -187,10 +202,12 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // wariantów podmieniany na zdalny (bez tej dopłaty). NIE może jej zgubić.
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
-  await page.evaluate(() => {
-    document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
-  });
-  await page.waitForTimeout(1500);
+  await Promise.all([
+    page.waitForResponse((r) => /action=getState/.test(r.url())),
+    page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
+    }),
+  ]);
 
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
@@ -199,8 +216,9 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
   state.lastSavePayload = null;
-  await page.click("#btn-save");
-  await page.waitForTimeout(1500);
+  // Deterministycznie: czekamy na POST catalog.save, więc state.lastSavePayload
+  // jest ustawiony zanim go odczytamy (eliminuje wyścig z waitForTimeout).
+  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
 
   const sentVariants = Array.isArray(state.lastSavePayload?.variants)
     ? (state.lastSavePayload!.variants as Array<{ key?: string; appliesToCategoryIds?: unknown }>)
