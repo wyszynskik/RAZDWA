@@ -22,6 +22,8 @@ import {
   readAppliedRevision,
   writeAppliedRevision,
   writeAppliedUpdatedAt,
+  readAppliedPriceCount,
+  writeAppliedPriceCount,
   type CatalogRevisionState,
 } from "./catalogRevision";
 import {
@@ -38,7 +40,8 @@ import {
 } from "./priceService";
 import { reconcilePriceStore } from "./priceStoreSync";
 import { getDefaultPricesMap } from "../core/compat";
-import { stripTombstonedOriginals } from "../core/tombstones";
+import { getFactoryDefaultPricesMap } from "../core/orphanedPriceKeys";
+import { stripTombstonedOriginals, isTombstoneKey } from "../core/tombstones";
 import { isConfigDirty, withConfigDirtySuppressed } from "./configSyncState";
 
 export const CATALOG_CHANNEL_NAME = "razdwa-catalog";
@@ -141,12 +144,43 @@ export function describeCatalogDiff(diff: RemoteCatalogDiff, extraVariantsLost =
   return parts.join(", ") + ".";
 }
 
+export interface CatalogSafetyInfo {
+  /** Liczba non-tombstone kluczy w odpowiedzi arkusza. */
+  remoteCount: number;
+  /** Liczba non-tombstone kluczy z ostatniego udanego apply (podstawa progu). */
+  prevCount: number;
+  /** Zaokrąglony procentowy ubytek względem prevCount (0–100). */
+  dropPercent: number;
+}
+
 export interface ApplyResult {
   ok: boolean;
   revision?: number;
   message?: string;
   /** true = GAS odpowiedział "locked" (ktoś inny właśnie zapisuje) — stan przejściowy. */
   locked?: boolean;
+  /**
+   * true = odrzucono progiem bezpieczeństwa (arkusz drastycznie uboższy niż
+   * ostatnio zastosowany stan). Ścieżki automatyczne traktują to jak twardą
+   * odmowę; ścieżka ręczna może pokazać `safety` i zastosować świadomie
+   * (acceptSafetyLoss) — stan lokalny pozostaje nietknięty aż do decyzji.
+   */
+  belowSafetyThreshold?: boolean;
+  safety?: CatalogSafetyInfo;
+}
+
+export interface ApplyCatalogOptions {
+  /** Ręczne, świadome zastosowanie mimo progu bezpieczeństwa (po potwierdzeniu). */
+  acceptSafetyLoss?: boolean;
+}
+
+/** Liczy klucze cen pomijając znaczniki trwałego usunięcia (__deleted__). */
+function countNonTombstoneKeys(prices: Record<string, unknown>): number {
+  let n = 0;
+  for (const key of Object.keys(prices)) {
+    if (!isTombstoneKey(key)) n++;
+  }
+  return n;
 }
 
 const LOCKED_MESSAGE =
@@ -322,7 +356,10 @@ export async function checkCatalogRevision(): Promise<CatalogStatus> {
  *
  * Wydzielone z applyRemoteCatalog(), żeby dało się testować bez sieci.
  */
-export async function applyCatalogState(remote: RemoteCatalogState): Promise<ApplyResult> {
+export async function applyCatalogState(
+  remote: RemoteCatalogState,
+  options: ApplyCatalogOptions = {}
+): Promise<ApplyResult> {
   if (!remote || typeof remote !== "object") {
     return { ok: false, message: "Pusta odpowiedź GAS." };
   }
@@ -332,25 +369,66 @@ export async function applyCatalogState(remote: RemoteCatalogState): Promise<App
     return { ok: false, message: "Arkusz nie zwrócił cen — nic nie zmieniono." };
   }
 
-  // Scalenie, nie podmiana: arkusz wygrywa KLUCZ PO KLUCZU, ale klucz, którego
-  // arkusz nie zna (np. zapisany starszą wersją aplikacji), zostaje nietknięty.
-  // Podmiana całej mapy skasowałaby takie pozycje i wyzerowała ceny całych
-  // kategorii, a reconcilePriceStore dezaktywowałby ich rekordy w IndexedDB.
-  // Trwałe usunięcia: po scaleniu wytnij klucze oznaczone znacznikiem
-  // __deleted__ (fabryczny oryginał wraca z getDefaultPricesMap). Same znaczniki
-  // zostają, więc usunięcie przetrwa kolejny zapis do arkusza.
+  // Próg bezpieczeństwa: arkusz zwracający drastycznie mniej pozycji niż
+  // ostatnio UDANIE zastosowano to najpewniej częściowa/uszkodzona odpowiedź.
+  // Nowa ścieżka scalenia (baza fabryczna) KASUJE lokalne klucze spoza arkusza,
+  // więc taka odpowiedź mogłaby wymazać dane — odrzucamy ZANIM cokolwiek
+  // ruszymy. Podstawą jest trwały licznik z ostatniego apply; jego brak
+  // (pierwsze uruchomienie) wyłącza próg, zostaje tylko guard „0 kluczy".
+  const remoteCount = countNonTombstoneKeys(remotePrices);
+  const prevCount = readAppliedPriceCount();
+  if (prevCount !== null && prevCount > 0) {
+    const minRequired = Math.floor(prevCount * 0.5);
+    if (remoteCount < minRequired && !options.acceptSafetyLoss) {
+      const dropPercent = Math.round((1 - remoteCount / prevCount) * 100);
+      return {
+        ok: false,
+        belowSafetyThreshold: true,
+        safety: { remoteCount, prevCount, dropPercent },
+        message:
+          `Arkusz zwrócił ${remoteCount} pozycji cennika, a ostatnio zastosowano ${prevCount} ` +
+          `(ubytek ~${dropPercent}%). To wygląda na niepełną odpowiedź — nic nie zmieniono.`,
+      };
+    }
+  }
+
+  // Scalenie na bazie PRISTINE fabryki (nie lokalnej mapy): arkusz wygrywa
+  // KLUCZ PO KLUCZU, fabryka wypełnia luki (ceny kategorii nieobecnych w
+  // arkuszu się nie zerują), a klucz lokalny spoza arkusza i spoza fabryki
+  // znika — tak usunięcie zrobione na innym stanowisku propaguje się tutaj.
+  // Klucz FABRYCZNY nieobecny w arkuszu przetrwa (wraca z fabryki), dlatego
+  // trwałe usunięcie pozycji fabrycznej wymaga znacznika __deleted__.
+  // Po scaleniu wycinamy otombstonowane oryginały; same znaczniki zostają, więc
+  // usunięcie przetrwa kolejny zapis do arkusza.
   const prices: Record<string, number | null> = stripTombstonedOriginals({
-    ...getDefaultPricesMap(),
+    ...getFactoryDefaultPricesMap(),
     ...remotePrices,
   });
+
+  const finalKeys = new Set(Object.keys(prices));
+  // Klucze poprzedniej lokalnej mapy — podstawa bezpiecznego przycięcia etykiet.
+  const priorKeys = new Set(Object.keys(getDefaultPricesMap()));
 
   withConfigDirtySuppressed(() => {
     setPrice("defaultPrices", prices);
 
+    // Etykiety: usuń WYŁĄCZNIE te, których klucz BYŁ w poprzedniej lokalnej mapie
+    // i zniknął z finalnej (realne usunięcie zbłąkanej pozycji). Etykiety kluczy,
+    // których nigdy nie było w defaultPrices (np. progi zaproszeń syntetyzowane z
+    // zaproszeniaKreda.formats w loadPrices), zostają nietknięte — inaczej nazwa
+    // nadana przez klientkę przepadłaby. Na końcu domerguj etykiety wariantów.
+    const prunedLabels: Record<string, string> = {};
+    for (const [key, label] of Object.entries(getPriceLabels())) {
+      const dropped = priorKeys.has(key) && !finalKeys.has(key);
+      if (!dropped) prunedLabels[key] = label;
+    }
+
     if (remote.variants.length > 0) {
       setVariantDefinitions(remote.variants);
       setPriceSubgroups(mergeVariantSubgroupsIntoRegistry(getPriceSubgroups(), remote.variants));
-      setPriceLabels({ ...getPriceLabels(), ...variantsToPriceLabels(remote.variants) });
+      setPriceLabels({ ...prunedLabels, ...variantsToPriceLabels(remote.variants) });
+    } else {
+      setPriceLabels(prunedLabels);
     }
   });
 
@@ -360,6 +438,8 @@ export async function applyCatalogState(remote: RemoteCatalogState): Promise<App
     writeAppliedRevision(remote.catalogRevision);
   }
   writeAppliedUpdatedAt(remote.catalogUpdatedAt);
+  // Trwały licznik dla progu bezpieczeństwa następnego pull.
+  writeAppliedPriceCount(countNonTombstoneKeys(prices));
   clearCatalogSnooze();
   clearBehindSince();
   clearAutoApplyAttempt();
@@ -467,7 +547,10 @@ export async function ensureAppliedRevision(): Promise<EnsureRevisionResult> {
  * `force` jest wymagane, gdy istnieją lokalne niezapisane zmiany — bez niego
  * funkcja odmawia, żeby nie skasować cudzej pracy bez potwierdzenia.
  */
-export async function applyRemoteCatalog(force = false): Promise<ApplyResult> {
+export async function applyRemoteCatalog(
+  force = false,
+  options: ApplyCatalogOptions = {}
+): Promise<ApplyResult> {
   if (isConfigDirty() && !force) {
     return {
       ok: false,
@@ -482,7 +565,11 @@ export async function applyRemoteCatalog(force = false): Promise<ApplyResult> {
       : { ok: false, message: "Brak połączenia z arkuszem — spróbuj ponownie." };
   }
 
-  const result = await applyCatalogState(fetched.state);
+  // Ścieżka ręczna: przy progu bezpieczeństwa NIE blokujemy twardo — zwracamy
+  // belowSafetyThreshold + safety, żeby UI pokazał potwierdzenie z procentem
+  // ubytku i mógł ponowić z acceptSafetyLoss. Stan lokalny do tego czasu
+  // nietknięty (applyCatalogState odrzucił przed jakąkolwiek mutacją).
+  const result = await applyCatalogState(fetched.state, options);
   if (result.ok) broadcastCatalog({ type: "catalog-applied", revision: result.revision ?? null });
   return result;
 }
@@ -608,6 +695,89 @@ async function runAutoApply(status: CatalogStatus, now: number): Promise<AutoApp
 
   broadcastCatalog({ type: "catalog-applied", revision: result.revision ?? null });
   return { applied: true, revision: result.revision ?? null, firstRun };
+}
+
+/**
+ * Flaga jednorazowego samoleczenia. Po jego udanym wykonaniu stanowisko już
+ * nigdy go nie powtarza (chyba że ktoś wyczyści localStorage). Wersjonowana w
+ * nazwie, żeby ewentualna kolejna fala czyszczenia mogła użyć nowej flagi.
+ */
+export const CATALOG_CLEANUP_FLAG_KEY = "razdwa_catalog_cleanup_v1";
+
+function isOneShotCleanupDone(): boolean {
+  try {
+    if (typeof localStorage === "undefined") return true; // brak storage = nie próbuj
+    return localStorage.getItem(CATALOG_CLEANUP_FLAG_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function markOneShotCleanupDone(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(CATALOG_CLEANUP_FLAG_KEY, "1");
+  } catch {
+    // ignore
+  }
+}
+
+export interface OneShotCleanupResult {
+  cleaned: boolean;
+}
+
+/**
+ * Jednorazowe samoleczenie dla stanowisk, które mają JUŻ aktualną rewizję, ale
+ * trzymają lokalne klucze nieobecne w arkuszu (usunięte na innym stanowisku
+ * jeszcze przed tym wdrożeniem). Przy zgodnej rewizji watcher nic nie pobiera,
+ * więc zbłąkane klucze zostałyby na zawsze. Tu pobieramy katalog i stosujemy go
+ * nową ścieżką (baza fabryczna + arkusz), przez co znikają.
+ *
+ * Działa WYŁĄCZNIE, gdy:
+ *  - flaga jeszcze nie ustawiona,
+ *  - brak lokalnych niezapisanych zmian (dirty → nic nie rób i NIE ustawiaj
+ *    flagi; spróbuj przy następnym starcie),
+ *  - trasa to nie #/ustawienia (nie podmieniaj katalogu pod ręką edytującej),
+ *  - stan względem arkusza to „current" (behind obsługuje watcher/auto-apply),
+ *  - przechodzi próg bezpieczeństwa (inaczej applyCatalogState odmówi i nie
+ *    ustawiamy flagi — ponowienie przy następnym starcie / nowszej rewizji).
+ * Cicho (bez toastu), te same zabezpieczenia co auto-apply (throttle getState).
+ */
+export async function maybeRunOneShotCleanup(
+  now: number = Date.now()
+): Promise<OneShotCleanupResult> {
+  if (isOneShotCleanupDone()) return { cleaned: false };
+  if (isConfigDirty()) return { cleaned: false };
+  if (isSettingsRouteActive()) return { cleaned: false };
+
+  let status: CatalogStatus;
+  try {
+    status = await checkCatalogRevision();
+  } catch {
+    return { cleaned: false };
+  }
+  if (status.state !== "current") return { cleaned: false };
+  if (status.dirty) return { cleaned: false };
+  if (isAutoApplyAttemptThrottled(status.remoteRevision, now)) return { cleaned: false };
+
+  const fetched = await fetchStateFromAppsScript();
+  if (!fetched.ok) {
+    writeAutoApplyAttempt(status.remoteRevision, now);
+    return { cleaned: false };
+  }
+
+  const result = await applyCatalogState(fetched.state);
+  if (!result.ok) {
+    // Poniżej progu / pusty arkusz: nie ustawiamy flagi — ścieżka automatyczna
+    // nie dotyka stanu lokalnego, a użytkownik i tak zobaczy różnicę przy
+    // ręcznym „Odśwież cennik" (tam jest potwierdzenie z procentem ubytku).
+    writeAutoApplyAttempt(fetched.state.catalogRevision, now);
+    return { cleaned: false };
+  }
+
+  markOneShotCleanupDone();
+  broadcastCatalog({ type: "catalog-applied", revision: result.revision ?? null });
+  return { cleaned: true };
 }
 
 // ── BroadcastChannel: tylko karty TEGO SAMEGO originu ───────────────────────

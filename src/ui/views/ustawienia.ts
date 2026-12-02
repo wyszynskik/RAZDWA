@@ -7316,7 +7316,28 @@ export const UstawieniaView: View = {
         return;
       }
 
-      if (result.ok) {
+      // Próg bezpieczeństwa: ścieżka ręczna nie blokuje twardo — pokaż skalę
+      // ubytku i pozwól zastosować świadomie. Stan lokalny dotąd nietknięty.
+      let effective = result;
+      if (!result.ok && result.belowSafetyThreshold && result.safety) {
+        const { remoteCount, prevCount, dropPercent } = result.safety;
+        const proceedLoss = confirm(
+          `Arkusz ma ${remoteCount} pozycji cennika, a ostatnio zastosowano ${prevCount} ` +
+            `(ubytek ~${dropPercent}%).\n\n` +
+            "To może oznaczać niepełną odpowiedź arkusza. Zastosować mimo to? " +
+            "Pozycje spoza arkusza zostaną usunięte."
+        );
+        if (!proceedLoss) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Pobierz ceny z arkusza";
+          }
+          return;
+        }
+        effective = await applyRemoteCatalog(true, { acceptSafetyLoss: true });
+      }
+
+      if (effective.ok) {
         prices = loadPrices();
         customPriceLabels = {
           ...loadPriceLabels(),
@@ -7336,7 +7357,7 @@ export const UstawieniaView: View = {
         updateDraftIndicator();
         ctx?.emit?.("prices-updated", { timestamp: Date.now() });
         showStatus(
-          `✓ Pobrano aktualny cennik z arkusza (wersja ${result.revision ?? "?"}). ` +
+          `✓ Pobrano aktualny cennik z arkusza (wersja ${effective.revision ?? "?"}). ` +
             "Twoje poprzednie niezsynchronizowane zmiany zostały zastąpione.",
           "success",
           true
@@ -7347,7 +7368,7 @@ export const UstawieniaView: View = {
           btn.textContent = "📥 Pobierz ceny z arkusza";
         }
         showStatus(
-          `Nie udało się pobrać cennika z arkusza. ${result.message ?? ""}`.trim(),
+          `Nie udało się pobrać cennika z arkusza. ${effective.message ?? ""}`.trim(),
           "error",
           true
         );
