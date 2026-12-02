@@ -10,6 +10,14 @@
 
 export const CATALOG_REVISION_STORAGE_KEY = "razdwa_catalog_revision";
 export const CATALOG_UPDATED_AT_STORAGE_KEY = "razdwa_catalog_updated_at";
+/**
+ * Liczba kluczy cen (bez znaczników __deleted__) z ostatniego UDANEGO
+ * applyCatalogState. Podstawa progu bezpieczeństwa: pull zwracający drastycznie
+ * mniej pozycji niż ostatnio zastosowano to najpewniej częściowa odpowiedź.
+ * Brak zapisanej wartości (pierwsze uruchomienie) wyłącza próg — działa wtedy
+ * tylko twardy guard „Arkusz nie zwrócił cen" (0 kluczy).
+ */
+export const CATALOG_APPLIED_COUNT_STORAGE_KEY = "razdwa_catalog_applied_count";
 
 /**
  * - "current"  — lokalny katalog odpowiada arkuszowi
@@ -44,6 +52,29 @@ export function writeAppliedRevision(revision: number): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.setItem(CATALOG_REVISION_STORAGE_KEY, String(parsed));
+  } catch {
+    // brak localStorage = brak trwałości, nie błąd krytyczny
+  }
+}
+
+/** Liczba non-tombstone kluczy z ostatniego udanego applyCatalogState albo null. */
+export function readAppliedPriceCount(): number | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(CATALOG_APPLIED_COUNT_STORAGE_KEY);
+    if (raw === null) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeAppliedPriceCount(count: number): void {
+  if (!Number.isInteger(count) || count < 0) return;
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem(CATALOG_APPLIED_COUNT_STORAGE_KEY, String(count));
   } catch {
     // brak localStorage = brak trwałości, nie błąd krytyczny
   }

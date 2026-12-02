@@ -78,6 +78,7 @@ import {
   describeCatalogDiff,
   checkCatalogRevision,
   maybeAutoApplyCatalog,
+  maybeRunOneShotCleanup,
   type CatalogStatus,
 } from "../services/catalogSync";
 import {
@@ -587,6 +588,34 @@ function showCatalogBanner(status: CatalogStatus): void {
       // niżej przekłada się na ctx "prices-updated" (patrz komentarz przy
       // eventBus.on("price-changed", ...)).
       showToast("Ceny zaktualizowane z arkusza", "success");
+      return;
+    }
+
+    // Próg bezpieczeństwa: ścieżka ręczna NIE blokuje twardo — pokazujemy skalę
+    // ubytku i pozwalamy zastosować świadomie (acceptSafetyLoss). Stan lokalny
+    // do tej chwili nietknięty.
+    if (result.belowSafetyThreshold && result.safety) {
+      const { remoteCount, prevCount, dropPercent } = result.safety;
+      if (
+        confirm(
+          `Arkusz ma ${remoteCount} pozycji cennika, a ostatnio zastosowano ${prevCount} ` +
+            `(ubytek ~${dropPercent}%). To może oznaczać niepełną odpowiedź arkusza.\n\n` +
+            "Zastosować mimo to? Pozycje spoza arkusza zostaną usunięte."
+        )
+      ) {
+        const confirmed = await applyRemoteCatalog(status.dirty, { acceptSafetyLoss: true });
+        if (confirmed.ok) {
+          hideCatalogBanner();
+          showToast("Ceny zaktualizowane z arkusza", "success");
+          return;
+        }
+        applyBtn.disabled = false;
+        applyBtn.textContent = "Odśwież ceny";
+        showToast(confirmed.message ?? "Nie udało się pobrać cennika", "error");
+        return;
+      }
+      applyBtn.disabled = false;
+      applyBtn.textContent = "Odśwież ceny";
       return;
     }
 
@@ -2633,6 +2662,14 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     },
   });
+
+  // Jednorazowe samoleczenie: stanowisko z aktualną rewizją, ale trzymające
+  // lokalne klucze nieobecne w arkuszu (usunięte gdzie indziej przed wdrożeniem)
+  // pobiera katalog raz i stosuje nową ścieżką, przez co zbłąkane klucze znikają.
+  // Cicho, bez banera/toastu; przy dirty/Ustawieniach/poniżej progu nic nie robi.
+  void maybeRunOneShotCleanup().catch((err) =>
+    console.warn("[catalogSync] jednorazowe samoleczenie nie powiodło się:", err)
+  );
 
   renderCatalogSyncNote();
   eventEmitter.on("prices-updated", () => renderCatalogSyncNote());

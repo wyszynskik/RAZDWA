@@ -17,6 +17,15 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-214 Propagacja usunięć cennika + brak 3-way merge dla dirty
+
+- **Data:** 2026-12-02
+- **Decyzja:** pobranie katalogu z arkusza (ręczne „Odśwież cennik", auto-apply 72 h, firstRun, startup sync, jednorazowe samoleczenie) scala stan na bazie **pristine fabryki** (`prices.json`) + arkusz, nie na bazie lokalnej mapy. Klucz lokalny spoza arkusza i spoza fabryki znika (usunięcie zrobione na innym stanowisku propaguje się). Klucz fabryczny nieobecny w arkuszu zostaje — trwałe usunięcie pozycji FABRYCZNEJ nadal wymaga znacznika `__deleted__` (tombstone; dziś aktywny tylko dla `zaproszenia`, rozszerzenie na kolejne kategorie w osobnym PR).
+- **Ograniczenie (świadomie przyjęte):** przy lokalnych niezapisanych zmianach (`isConfigDirty = true`) NIE ma prawdziwego 3-way merge. `applyCatalogState` uruchamia się wtedy wyłącznie na jawne `force` (ręczne „Pobierz ceny z arkusza" z potwierdzeniem nadpisania), gdzie utrata lokalnych zmian jest akceptowaną semantyką. Ścieżki automatyczne nigdy nie dotykają stanu dirty. Odróżnianie „klucz zmieniony lokalnie" od „klucz po prostu stary" (migawka ostatniego pobrania + różnica) to osobny, większy projekt — nie zaimplementowane.
+- **Powód:** ryzyko niskie (force = świadoma zgoda; auto/startup/72 h omijają dirty), a pełny merge to nieproporcjonalny koszt względem częstości przypadku.
+- **Próg bezpieczeństwa:** pull zwracający mniej niż `floor(prevAppliedNonTombstone × 0.5)` pozycji (trwały licznik `razdwa_catalog_applied_count`, brak = próg wyłączony, zostaje twardy guard „0 kluczy") jest odrzucany przez ścieżki automatyczne (bez zmiany stanu), a na ścieżce ręcznej pokazuje potwierdzenie z procentem ubytku i pozwala zastosować świadomie.
+- **Status:** OBOWIĄZUJE (Etap A). Rozszerzenie tombstone na kategorie fabryczne — osobny PR (Etap B-flat + follow-upy dla kategorii z drugim źródłem progów: plakaty-duzy-canon, cad-upload drukA4A3, wycinanie-folii, wizytówki DELUXE).
+
 ### D-101 Zasada nadrzędna: klientka zarządza danymi, kod zarządza strukturą
 
 - **Data:** 2026-11-14

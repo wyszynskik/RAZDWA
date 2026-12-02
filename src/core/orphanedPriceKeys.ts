@@ -102,6 +102,37 @@ export function getFactoryDefaultPriceKeys(): ReadonlySet<string> {
   return _factoryDefaultPriceKeys;
 }
 
+let _factoryDefaultPricesMap: Readonly<Record<string, number | null>> | null = null;
+
+/**
+ * Pristine, value-carrying factory price map from the bundled prices.json.
+ * Cached and frozen; never mutated. Unlike getDefaultPricesMap() (which already
+ * has every localStorage override merged in), this is the shipped baseline — so
+ * it is safe as the MERGE BASE for a catalog pull: a key absent from BOTH the
+ * sheet and the factory disappears (a deletion done on another device
+ * propagates), while a factory key the sheet omits survives with its factory
+ * value (prices of categories the sheet does not carry never zero out).
+ */
+export function getFactoryDefaultPricesMap(): Readonly<Record<string, number | null>> {
+  if (_factoryDefaultPricesMap) return _factoryDefaultPricesMap;
+
+  const root = unwrapConfigDefault(factoryPricesRaw);
+  const defaultPrices = root.defaultPrices;
+  const out: Record<string, number | null> = {};
+  if (defaultPrices && typeof defaultPrices === "object") {
+    for (const [key, value] of Object.entries(defaultPrices as Record<string, unknown>)) {
+      if (value === null) {
+        out[key] = null;
+        continue;
+      }
+      const n = typeof value === "number" ? value : Number(value);
+      out[key] = Number.isFinite(n) ? n : null;
+    }
+  }
+  _factoryDefaultPricesMap = Object.freeze(out);
+  return _factoryDefaultPricesMap;
+}
+
 /** Longest match wins, so a more specific custom-subgroup prefix beats a category's generic one. */
 function findLongestMatchingPrefix(key: string, prefixes: readonly string[]): string | null {
   let best: string | null = null;
