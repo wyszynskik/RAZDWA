@@ -77,6 +77,68 @@ export function formatWizytowkiLegendPrice(price: number): string {
   return price > 0 ? formatPLN(price) : "—";
 }
 
+/**
+ * Buduje wiersze rozbicia ceny wizytówek. Dla DELUXE dokłada wiersz „Rozmiar"
+ * (wybór klienta, który NIE wpływa na cenę ani klucze). Czysta funkcja — jedno
+ * źródło dla widoku i testu.
+ */
+export function buildWizytowkiBreakdownRows(args: {
+  basePrice: number;
+  totalPrice: number;
+  qty: number;
+  family?: string;
+  size?: string;
+  isSatin: boolean;
+  express: boolean;
+  satinRate: number;
+  expressRate: number;
+}): BreakdownRow[] {
+  const { basePrice, totalPrice, qty, family, size, isSatin, express, satinRate, expressRate } =
+    args;
+  const rows: BreakdownRow[] = [{ label: "Nakład", value: `${qty} szt` }];
+  if (family === "deluxe" && size) {
+    rows.push({ label: "Rozmiar", value: `${size} mm` });
+  }
+  rows.push({ label: "Cena", value: formatPLN(basePrice) });
+  if (isSatin) {
+    const satinAmount = parseFloat((basePrice * satinRate).toFixed(2));
+    rows.push({
+      label: "Satyna",
+      value: `${Math.round(satinRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(satinAmount)}`,
+    });
+  }
+  if (express) {
+    const expressAmount = parseFloat((basePrice * expressRate).toFixed(2));
+    rows.push({
+      label: "EXPRESS",
+      value: `${Math.round(expressRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(expressAmount)}`,
+    });
+  }
+  rows.push({
+    label: "Razem",
+    value: formatPLN(totalPrice),
+    separatorTop: true,
+    strongValue: true,
+  });
+  return rows;
+}
+
+/**
+ * Opis pozycji koszyka dla DELUXE. Rozmiar to wybór klienta i trafia do opisu,
+ * ale nie do ceny ani kluczy. Czysta funkcja — współdzielona z testem.
+ */
+export function buildDeluxeOptionsHint(args: {
+  qty: number;
+  size: string;
+  express: boolean;
+  surchargeNames?: string | null;
+}): string {
+  const parts: string[] = [`${args.qty} szt`, `${args.size} mm`];
+  if (args.express) parts.push("EXPRESS (+20%)");
+  if (args.surchargeNames) parts.push(args.surchargeNames);
+  return parts.join(", ");
+}
+
 const parseQtyFromKey = (key: string): number | null => {
   const match = key.match(/^(?:.*-)?(\d+)szt$/i);
   return match ? Number.parseInt(match[1], 10) : null;
@@ -129,6 +191,9 @@ export const WizytowkiView: View = {
     const satinHint = container.querySelector("#w-satin-hint") as HTMLElement;
 
     const deluxeOptionsEl = container.querySelector("#w-deluxe-options") as HTMLElement | null;
+    // Rozmiar DELUXE jest wyborem klienta, ale NIE wchodzi do ceny ani kluczy —
+    // trafia wyłącznie do opisu koszyka i rozbicia ceny (D: rozmiar jako wybór).
+    const deluxeSizeSelect = container.querySelector("#w-deluxe-size") as HTMLSelectElement | null;
     const deluxeQtySoft = container.querySelector(
       "#w-deluxe-qty-softtouch"
     ) as HTMLInputElement | null;
@@ -293,36 +358,17 @@ export const WizytowkiView: View = {
     const expressRate = resolveStoredPrice("modifier-express", 0.2);
 
     const renderBreakdown = (result: any, options: any, isSatin: boolean) => {
-      const basePrice = result.basePrice;
-      const satinAmount = isSatin ? parseFloat((basePrice * satinRate).toFixed(2)) : 0;
-      const expressAmount = options.express ? parseFloat((basePrice * expressRate).toFixed(2)) : 0;
-
-      const lines: BreakdownRow[] = [
-        { label: "Nakład", value: `${options.qty} szt` },
-        { label: "Cena", value: formatPLN(basePrice) },
-      ];
-
-      if (isSatin) {
-        lines.push({
-          label: "Satyna",
-          value: `${Math.round(satinRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(satinAmount)}`,
-        });
-      }
-
-      if (options.express) {
-        lines.push({
-          label: "EXPRESS",
-          value: `${Math.round(expressRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(expressAmount)}`,
-        });
-      }
-
-      lines.push({
-        label: "Razem",
-        value: formatPLN(result.totalPrice),
-        separatorTop: true,
-        strongValue: true,
+      const lines = buildWizytowkiBreakdownRows({
+        basePrice: result.basePrice,
+        totalPrice: result.totalPrice,
+        qty: options.qty,
+        family: options.family,
+        size: options.size,
+        isSatin,
+        express: !!options.express,
+        satinRate,
+        expressRate,
       });
-
       if (breakdownLines) renderBreakdownRows(breakdownLines, lines);
       if (breakdownDisplay) breakdownDisplay.style.display = "block";
     };
@@ -359,6 +405,7 @@ export const WizytowkiView: View = {
       currentOptions = {
         family: "deluxe",
         deluxeOpt: opt,
+        size: deluxeSizeSelect?.value ?? "85x55",
         qty,
         express: ctx.expressMode,
         isSatin: false,
@@ -510,6 +557,8 @@ export const WizytowkiView: View = {
 
     deluxeQtySoft?.addEventListener("input", () => handleDeluxeInput("uv3d_softtouch"));
     deluxeQtyGold?.addEventListener("input", () => handleDeluxeInput("uv3d_gold_softtouch"));
+    // Rozmiar nie zmienia ceny — przeliczenie tylko odświeża rozbicie i opis.
+    deluxeSizeSelect?.addEventListener("change", () => calculate());
 
     const syncMode = () => {
       const family = familySelect?.value;
@@ -570,13 +619,10 @@ export const WizytowkiView: View = {
 
         if (currentOptions.family === "deluxe") {
           const opt = currentOptions.deluxeOpt as DeluxeOpt;
-          const parts: string[] = [`${currentOptions.qty} szt`, "85×55 lub 90×50 mm"];
-          if (currentOptions.express) parts.push("EXPRESS (+20%)");
           const surchargeNames = formatCheckedSurchargeNames(
             "wizytowki",
             currentOptions.checkedSurchargeIds ?? []
           );
-          if (surchargeNames) parts.push(surchargeNames);
 
           ctx.cart.addItem({
             id: `wizytowki-${Date.now()}`,
@@ -587,7 +633,12 @@ export const WizytowkiView: View = {
             unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
             isExpress: currentOptions.express,
             totalPrice: currentResult.totalPrice,
-            optionsHint: parts.join(", "),
+            optionsHint: buildDeluxeOptionsHint({
+              qty: currentOptions.qty,
+              size: currentOptions.size ?? "85x55",
+              express: currentOptions.express,
+              surchargeNames,
+            }),
             payload: currentResult,
           });
         } else {
