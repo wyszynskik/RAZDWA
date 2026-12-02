@@ -40,7 +40,7 @@ const singleFormHtml = [
 // Wielozakładkowe → osobny region per zakładka z dopłatami.
 const multiTabHtml: Record<string, number> = {
   "dyplomy.html": 2, // standard + eko
-  "laminowanie.html": 2, // laminowanie + introligatornia
+  "laminowanie.html": 3, // laminowanie + introligatornia + foliowanie
 };
 
 describe('T1: region data-region="options" w kategoriach z dopłatami', () => {

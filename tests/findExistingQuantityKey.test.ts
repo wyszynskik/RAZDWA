@@ -57,6 +57,20 @@ describe("findExistingQuantityKey", () => {
     );
   });
 
+  it("Foliowanie (laminowanie-foliowanie-): re-dodanie tej samej ilości trafia w istniejący klucz (upsert, bez sieroty -2)", () => {
+    const existingKeys = { "laminowanie-foliowanie-5": 5 };
+    // Klucz Foliowania ma schemat domyślny {prefix}{qty} = laminowanie-foliowanie-5.
+    // Gdyby findExistingQuantityKey go nie znalazł, buildUniqueQuantityKey dałby
+    // "...-5-2", którego regex kalkulatora /^laminowanie-foliowanie-(\d+)$/ nie
+    // czyta → osierocony, niewidoczny próg. Ten test tego pilnuje.
+    expect(
+      findExistingQuantityKey("laminowanie", "laminowanie-foliowanie-", "5", existingKeys)
+    ).toBe("laminowanie-foliowanie-5");
+    expect(
+      findExistingQuantityKey("laminowanie", "laminowanie-foliowanie-", "10", existingKeys)
+    ).toBeNull();
+  });
+
   it("delegates to buildQuantityKey's szt-suffixed schema for wizytowki, not the naive prefix+qty concatenation", () => {
     const naiveKey = "wizytowki-85x55-none-100";
     const realSchemaKey = "wizytowki-85x55-none-100szt";

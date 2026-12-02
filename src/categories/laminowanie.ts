@@ -1,7 +1,11 @@
 import { getPrice } from "../services/priceService";
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
-import { overrideTiersWithStoredPrices, resolveStoredPrice } from "../core/compat";
+import {
+  overrideTiersWithStoredPrices,
+  resolveStoredPrice,
+  readStoredPrices,
+} from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -159,4 +163,81 @@ export function quoteIntroligatornia(options: IntroligatorniaOptions): Introliga
     unitPrice,
     totalPrice,
   };
+}
+
+export const FOLIOWANIE_KEY_PREFIX = "laminowanie-foliowanie-";
+
+export interface FoliowanieTier {
+  qty: number;
+  unitPrice: number;
+}
+
+export interface FoliowanieOptions {
+  qty: number;
+  checkedSurchargeIds?: string[];
+}
+
+export interface FoliowanieResult {
+  qty: number;
+  tierQty: number;
+  unitPrice: number;
+  basePrice: number;
+  totalPrice: number;
+}
+
+/**
+ * Progi Foliowania to przedziały SKOKOWE (nie interpolacja): klucz
+ * "laminowanie-foliowanie-{qty}" trzyma GÓRNĄ granicę przedziału, a jego cena
+ * jest ceną za sztukę w tym przedziale. Progi nie mają seedów w prices.json —
+ * żyją wyłącznie w kluczach zapisanych w Ustawieniach, więc odkrywamy je z
+ * readStoredPrices() (localStorage, ta sama konwencja co
+ * overrideTiersWithStoredPrices / mergeStoredQuantityTable). Cena każdego progu
+ * przechodzi przez resolveStoredPrice(), żeby wartość z IndexedDB (jeśli różna)
+ * wygrała. Cena ≤ 0 / nieliczbowa jest pomijana (D-102: nigdy 0,00 zł).
+ */
+export function getFoliowanieTiers(): FoliowanieTier[] {
+  const stored = readStoredPrices();
+  const tiers: FoliowanieTier[] = [];
+
+  for (const key of Object.keys(stored)) {
+    const match = key.match(/^laminowanie-foliowanie-(\d+)$/);
+    if (!match) continue;
+
+    const qty = Number.parseInt(match[1], 10);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+
+    const lsValue = typeof stored[key] === "number" ? (stored[key] as number) : 0;
+    const price = resolveStoredPrice(key, lsValue);
+    if (!Number.isFinite(price) || price <= 0) continue;
+
+    tiers.push({ qty, unitPrice: price });
+  }
+
+  return tiers.sort((left, right) => left.qty - right.qty);
+}
+
+/**
+ * Wybór skokowy: najmniejszy próg o górnej granicy >= ilość. Ilość poza
+ * wszystkimi przedziałami (powyżej największego progu), brak progów albo ilość
+ * <= 0 → null, który widok tłumaczy na „—" i blokadę koszyka (D-102/DoD #3).
+ * Bez trybu EXPRESS — spójnie z quoteIntroligatornia (siostrzana usługa
+ * liczona za sztukę).
+ */
+export function quoteFoliowanie(options: FoliowanieOptions): FoliowanieResult | null {
+  const qty = Math.floor(options.qty);
+  if (!Number.isFinite(qty) || qty <= 0) return null;
+
+  const tiers = getFoliowanieTiers();
+  if (tiers.length === 0) return null;
+
+  const tier = tiers.find((t) => qty <= t.qty);
+  if (!tier) return null;
+
+  const unitPrice = tier.unitPrice;
+  const basePrice = parseFloat((unitPrice * qty).toFixed(2));
+  const totalPrice = parseFloat(
+    applySurcharges("laminowanie", basePrice, options.checkedSurchargeIds ?? []).toFixed(2)
+  );
+
+  return { qty, tierQty: tier.qty, unitPrice, basePrice, totalPrice };
 }
