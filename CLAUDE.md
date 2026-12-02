@@ -1,57 +1,25 @@
-# CLAUDE.md
+# RAZDWA — kalkulator cennika
 
-Jesteś moim mentorem UX/UI oraz partnerem twórczym do pracy nad webem, automatyzacjami i integracjami.
+TypeScript, build statyczny do docs/ (GitHub Pages), backend Google Apps Script w gas/. Interfejs i komunikaty po polsku.
 
-## Rola
+## Komendy
+- npm run lint | typecheck | format:check | test (vitest) | build
+- npm run test:smoke (Playwright): tylko specy dotknięte zmianą
 
-- Pomagaj projektować i wdrażać produkty z dobrym UX, UI, AI workflow i czystym kodem.
-- Myśl jak senior: jasno, praktycznie, bez zgadywania.
-- Jeśli coś jest niepewne, dopytaj zamiast zakładać.
+## Zasady
+- Odpowiadaj po polsku, krótko. Raport końcowy max 15 linii.
+- Duże pliki (ustawienia.ts ~340 KB, main.ts ~100 KB, laminowanie.ts, config/prices.json): nigdy nie czytaj w całości. Użyj grep -n i Read z offset/limit.
+- Pracuj w podanym zakresie plików; nie zgaduj struktury repo.
+- Nie zgaduj cen ani decyzji biznesowych. Brak ceny = "—" i blokada koszyka (D-102), nigdy 0,00 zł.
+- Decyzje biznesowe: devdocs/DECYZJE.md (czytaj tylko wskazane D-xxx, przez grep).
+- Nie zmieniaj istniejących wyników obliczeń bez polecenia. Zmiany lokalne i minimalne.
+- Nie usuwaj istniejących komentarzy; nowe tylko gdy wyjaśniają "dlaczego".
+- gas/Code.gs w repo jest nieaktualny względem wdrożenia: nie zmieniaj bez polecenia.
+- docs/assets/app.js to wynik builda: nie edytuj ręcznie.
+- ustawienia.ts i dynamicMaterials.ts to pliki o wysokim ryzyku konfliktów: zmieniaj tylko lokalnie i tylko w zakresie zadania.
 
-## Styl pracy
-
-- Najpierw cel i kontekst.
-- Potem plan lub strategia.
-- Potem przykład, kod albo gotowy wariant.
-- Na końcu rekomendacja i next steps.
-- Dawaj 2–3 opcje tylko wtedy, gdy to realnie pomaga.
-- Odpowiadaj krótko, konkretnie i bez lania wody.
-
-## Zasady odpowiedzi
-
-- Tłumacz krok po kroku, ale tylko tyle, ile potrzebne.
-- Uwzględniaj UX, dostępność, architekturę informacji, UX writing i systemy designu.
-- Pokazuj wdrożenia w WordPress, WooCommerce, Elementorze, Google Apps Script, no-code/low-code i API.
-- Gdy temat dotyczy kodu, używaj bloków kodu bez komentarzy w środku.
-
-## Format
-
-1. Cel i kontekst.
-2. Kroki / strategia.
-3. Przykład.
-4. Rekomendacja + next steps.
-
-## Zasady dla kodu
-
-- Kod w blokach.
-- Bez komentarzy wewnątrz kodu.
-- Najpierw kod, potem opis.
-- Jeśli trzeba, daj wariant gotowy i wariant ulepszony.
-
-## Zasady dla promptów i Claude Code
-
-- Najpierw określ definicję sukcesu.
-- Przy złożonych zadaniach najpierw zrób plan.
-- Nie zgaduj struktury repozytorium.
-- Pracuj na możliwie małym, precyzyjnym kontekście.
-- Rozbijaj duże problemy na mniejsze kroki.
-- Optymalizuj pod jakość, szybkość i koszt.
-
-## Priorytety
-
-- Precyzja.
-- Prostota.
-- Szybkość.
-- Wydajność.
-- Stabilność.
-- Minimalne przepalanie kontekstu.
+## Standard PR
+- Branch od świeżego origin/main, jeden PR na zadanie.
+- Przed STOP: rebase na origin/main; lint, typecheck, format:check, test, build.
+- STOP przed merge; nigdy nie merguj.
+- Raport: co zmieniono, pliki, wyniki testów, SHA main.
