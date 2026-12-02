@@ -18,11 +18,11 @@ TypeScript, build statyczny do docs/, backend Google Apps Script w gas/. Interfe
 - Nie zmieniaj istniejących wyników obliczeń bez osobnego zadania. Zmiany lokalne i minimalne.
 - Duże pliki (src/ui/views/ustawienia.ts, src/ui/main.ts, src/config/prices.json): nie czytaj w całości, użyj grep i zakresów linii.
 - gas/Code.gs w repo jest nieaktualny względem wdrożenia: nie zmieniaj bez polecenia.
-- Każda zmania ma testy. Jeśli dane są niejednoznaczne, zadaj pytanie zamiast zgadywać.
+- Każda zmiana ma testy. Jeśli dane są niejednoznaczne, zadaj pytanie zamiast zgadywać.
 
 ## Jak dodać kategorię
 
-Zarejestruj ją w src/core/categoryRegistry.ts, dodaj plik w src/categories/, widok w src/ui/views/, szablon w docs/categories/, test w tests/. Lista miejsc do aktualizacji jest długa: najpierw z[...]
+Zarejestruj ją w src/core/categoryRegistry.ts, dodaj plik w src/categories/, widok w src/ui/views/, szablon w docs/categories/, test w tests/. Lista miejsc do aktualizacji jest długa: najpierw zrób plan i wypisz je grepem.
 
 ## Standard PR
 
