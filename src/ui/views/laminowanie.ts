@@ -3,9 +3,11 @@ import { autoCalc } from "../autoCalc";
 import {
   quoteLaminowanie,
   quoteIntroligatornia,
+  quoteFoliowanie,
   getLaminowanieFormats,
   getLaminowanieFormatTiers,
   getIntroligatorniaServices,
+  getFoliowanieTiers,
   resolveIntroligatorniaUnitPrice,
 } from "../../categories/laminowanie";
 import { formatPLN } from "../../core/money";
@@ -721,6 +723,33 @@ export const LaminowanieView: View = {
       if (activeTab === "introligatornia") {
         legend.innerHTML = `
           ${introTable}
+        `;
+        return;
+      }
+
+      if (activeTab === "foliowanie") {
+        const foliowanieTiers = getFoliowanieTiers();
+        const foliowanieRows = foliowanieTiers
+          .map((tier, index) => {
+            const from = index === 0 ? 1 : foliowanieTiers[index - 1].qty + 1;
+            const range = from === tier.qty ? `${tier.qty} szt` : `${from}-${tier.qty} szt`;
+            return `<tr><td>${range}</td><td>${formatPLN(tier.unitPrice)}</td></tr>`;
+          })
+          .join("");
+
+        const foliowanieTable =
+          foliowanieTiers.length > 0
+            ? `<table><tr><th>Nakład</th><th>Cena / szt.</th></tr>${foliowanieRows}</table>`
+            : `<p class="legend-subtitle">Brak zdefiniowanych przedziałów — ceny ustaw w panelu Ustawienia.</p>`;
+
+        legend.innerHTML = `
+          <div class="legend-head">
+            <div>
+              <h4>Foliowanie (cena / szt. wg przedziału ilości)</h4>
+              <p class="legend-subtitle">Cena za sztukę zależy od całkowitej ilości w zamówieniu.</p>
+            </div>
+          </div>
+          ${foliowanieTable}
         `;
         return;
       }
@@ -1857,6 +1886,128 @@ export const LaminowanieView: View = {
       container.dispatchEvent(new CustomEvent("view:reset"));
     });
 
+    const folQty = container.querySelector("#fol-qty") as HTMLInputElement | null;
+    const folAddBtn = container.querySelector("#fol-add-to-cart") as HTMLButtonElement | null;
+    const folSurchargesBox = document.createElement("div");
+    folSurchargesBox.id = "fol-surcharges";
+    if (folAddBtn) {
+      mountInOptionsRegion(
+        folSurchargesBox,
+        folAddBtn.closest(".tab-content") ?? container,
+        folAddBtn
+      );
+    }
+    const renderFolSurcharges = (): void => {
+      folSurchargesBox.innerHTML = renderSurchargeCheckboxesHtml("laminowanie", "fol-");
+    };
+    renderFolSurcharges();
+    const folQtyHint = container.querySelector("#fol-qty-hint") as HTMLElement | null;
+    const folResult = container.querySelector("#folResult") as HTMLElement | null;
+    const folTotalPrice = container.querySelector("#fol-total-price") as HTMLElement | null;
+    const folUnitPrice = container.querySelector("#fol-unit-price") as HTMLElement | null;
+    const folTierHint = container.querySelector("#folTierHint") as HTMLElement | null;
+    const folBreakdown = container.querySelector("#folBreakdown") as HTMLElement | null;
+    const folBreakdownLines = container.querySelector("#folBreakdownLines") as HTMLElement | null;
+
+    let folState: ReturnType<typeof quoteFoliowanie> = null;
+    let folStateQty = 0;
+    let folSurchargeNames = "";
+    let folBlockedHints: (HTMLElement | null)[] = [];
+
+    const resetFolResult = () => {
+      folState = null;
+      folStateQty = 0;
+      if (folResult) folResult.style.display = "none";
+      if (folBreakdown) folBreakdown.style.display = "none";
+      if (folAddBtn) setButtonGuarded(folAddBtn, false);
+    };
+
+    const recalcFol = () => {
+      if (!folQty) return;
+      const qty = parseInt(folQty.value, 10);
+      if (!folQty.value || isNaN(qty) || qty <= 0) {
+        resetFolResult();
+        setFieldHint(folQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+        folBlockedHints = [folQtyHint];
+        clearCalcBreakdown();
+        return;
+      }
+      setFieldHint(folQtyHint, null);
+
+      const folCheckedSurchargeIds = collectCheckedSurchargeIds(folSurchargesBox);
+      const result = quoteFoliowanie({ qty, checkedSurchargeIds: folCheckedSurchargeIds });
+
+      if (!result) {
+        resetFolResult();
+        if (folTotalPrice) folTotalPrice.innerText = "—";
+        if (folUnitPrice) folUnitPrice.innerText = "—";
+        setFieldHint(
+          folQtyHint,
+          "Brak ceny dla tej ilości — sprawdź przedziały w cenniku lub skontaktuj się z nami."
+        );
+        folBlockedHints = [folQtyHint];
+        clearCalcBreakdown();
+        return;
+      }
+
+      folState = result;
+      folStateQty = result.qty;
+      folSurchargeNames = formatCheckedSurchargeNames("laminowanie", folCheckedSurchargeIds);
+      if (folResult) folResult.style.display = "block";
+      if (folTotalPrice) folTotalPrice.innerText = formatPLN(result.totalPrice);
+      if (folUnitPrice) folUnitPrice.innerText = formatPLN(result.unitPrice);
+      if (folTierHint)
+        folTierHint.innerText = `Liczone: ${result.qty} szt. × ${formatPLN(result.unitPrice)}/szt (przedział do ${result.tierQty} szt.).`;
+      if (folAddBtn) setButtonGuarded(folAddBtn, true);
+      folBlockedHints = [];
+      if (folResult)
+        updateSurchargeSummary(
+          folResult,
+          folResult,
+          formatCheckedSurchargeSummary("laminowanie", folCheckedSurchargeIds)
+        );
+
+      if (folBreakdown && folBreakdownLines) {
+        folBreakdown.style.display = "block";
+        folBreakdownLines.innerHTML = [
+          `<div><strong>Ilość:</strong> ${result.qty} szt.</div>`,
+          `<div><strong>Przedział:</strong> do ${result.tierQty} szt.</div>`,
+          `<div><strong>Cena za szt:</strong> ${formatPLN(result.unitPrice)}</div>`,
+          `<div><strong>Cena bazowa:</strong> ${result.qty} × ${formatPLN(result.unitPrice)} = ${formatPLN(result.basePrice)}</div>`,
+          `<div style="padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);"><strong>Razem:</strong> ${formatPLN(result.totalPrice)}</div>`,
+        ].join("");
+      }
+
+      ctx.updateLastCalculated(result.totalPrice, "Foliowanie");
+    };
+
+    folAddBtn?.addEventListener("click", () => {
+      if (folAddBtn && isButtonGuardDisabled(folAddBtn)) {
+        flashFieldHints(folBlockedHints);
+        return;
+      }
+      if (!folState) return;
+
+      ctx.cart.addItem({
+        id: `foliowanie-${Date.now()}`,
+        category: "Introligatornia",
+        name: "Foliowanie",
+        quantity: folStateQty,
+        unit: "szt",
+        unitPrice: folState.totalPrice / folStateQty,
+        isExpress: false,
+        totalPrice: folState.totalPrice,
+        optionsHint: `${folStateQty} szt.${folSurchargeNames ? `, ${folSurchargeNames}` : ""}`,
+        payload: folState,
+      });
+
+      resetFolResult();
+      setFieldHint(folQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+      folBlockedHints = [folQtyHint];
+      clearCalcBreakdown();
+      container.dispatchEvent(new CustomEvent("view:reset"));
+    });
+
     const recalcAll = () => {
       const activeTab = getActiveTab();
       if (activeTab === "laminowanie") {
@@ -1875,12 +2026,16 @@ export const LaminowanieView: View = {
         recalcIntro();
         return;
       }
+      if (activeTab === "foliowanie") {
+        recalcFol();
+        return;
+      }
     };
 
     autoCalc({
       root: container,
       calc: recalcAll,
-      cancelOn: [addToCartBtn, bindAddBtn, oprAddBtn, introAddBtn],
+      cancelOn: [addToCartBtn, bindAddBtn, oprAddBtn, introAddBtn, folAddBtn],
     });
     ctx?.on?.("prices-updated", () => {
       populateLamFormatSelect();
@@ -1891,6 +2046,7 @@ export const LaminowanieView: View = {
       ensureLegend(getActiveTab());
       renderLamSurcharges();
       renderIntroSurcharges();
+      renderFolSurcharges();
       recalcAll();
     });
   },

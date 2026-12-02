@@ -315,6 +315,7 @@
   <button class="tab-btn lam-tab-btn" data-tab="bindowanie">Bindowanie</button>
   <button class="tab-btn lam-tab-btn" data-tab="oprawy">Oprawy</button>
   <button class="tab-btn lam-tab-btn" data-tab="introligatornia">Introligatornia</button>
+  <button class="tab-btn lam-tab-btn" data-tab="foliowanie">Foliowanie</button>
 </div>
 
 
@@ -640,6 +641,34 @@
     <div id="introBreakdown" class="card" style="display: none; margin-top: 16px;">
       <h3 style="margin: 0 0 12px 0; font-size: 16px;">Jak liczona jest cena</h3>
       <div id="introBreakdownLines" style="display: grid; gap: 8px; font-size: 14px; line-height: 1.45; padding-left: 20px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: FOLIOWANIE -->
+<div class="tab-content is-hidden" id="tab-foliowanie">
+  <h3>Foliowanie</h3>
+  <div class="form">
+    <div class="row">
+      <label for="fol-qty">Ilość (szt):</label>
+      <input type="number" id="fol-qty" min="1" placeholder="ilość" inputmode="numeric">
+      <div id="fol-qty-hint" class="ghost-hint"></div>
+    </div>
+
+    <div class="form-group" data-region="options"></div>
+    <div class="form-actions">
+      <button id="fol-add-to-cart" class="btn-success is-disabled" aria-disabled="true">DODAJ DO KOSZYKA</button>
+    </div>
+
+    <div id="folResult" class="result-area" style="display:none; margin-top: 20px;">
+      <div class="price-line highlight">SUMA ZA WSZYSTKO: <span id="fol-total-price">0.00</span></div>
+      <div class="price-line">Cena za szt: <span id="fol-unit-price">0.00</span></div>
+      <div id="folTierHint" class="modifier-hint" style="color: #555; font-size: 12px;"></div>
+    </div>
+
+    <div id="folBreakdown" class="card" style="display: none; margin-top: 16px;">
+      <h3 style="margin: 0 0 12px 0; font-size: 16px;">Jak liczona jest cena</h3>
+      <div id="folBreakdownLines" style="display: grid; gap: 8px; font-size: 14px; line-height: 1.45; padding-left: 20px;"></div>
     </div>
   </div>
 </div>

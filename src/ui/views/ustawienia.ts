@@ -411,11 +411,25 @@ function isCustomSubgroupSelection(categoryId: string, selectedPrefixValue: stri
  * Exported for unit tests only — not part of this module's public API for
  * other views.
  */
+/**
+ * Prefiksy pickera „Dodaj wariant", które są progami ilościowymi mimo że ich
+ * kategoria NIE jest quantity-based i prefiks NIE jest custom-subgroup. Dziś
+ * tylko Foliowanie: usługa w kategorii `laminowanie` z ceną za sztukę wg
+ * przedziału ilości (klucz `laminowanie-foliowanie-{qty}`, qty = górna granica
+ * przedziału). Bez tej bramki picker poszedłby w tryb nazwy i zapisał klucz
+ * `{prefix}{slug}`, którego kalkulator Foliowania nigdy by nie odczytał.
+ */
+export function isQuantityTieredPickerPrefix(prefix: string | undefined): boolean {
+  return prefix === "laminowanie-foliowanie-";
+}
+
 export function resolveUseQtyMode(
   categoryId: string,
   isCustomSubgroupSelected: boolean,
-  calcScheme?: VariantCalcScheme
+  calcScheme?: VariantCalcScheme,
+  prefix?: string
 ): boolean {
+  if (isQuantityTieredPickerPrefix(prefix)) return true;
   if (isQuantityBasedCategory(categoryId)) return true;
   if (!isCustomSubgroupSelected) return false;
   // A custom subgroup's mode follows its declared scheme: only "interpolated"
@@ -1149,6 +1163,10 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
           label: "Oprawa skręcana (śruby introligatorskie)",
         },
         { value: "laminowanie-bindowanie-", label: "Bindowanie (plastik / metal)" },
+        {
+          value: "laminowanie-foliowanie-",
+          label: "Foliowanie – nowy próg ilościowy (cena/szt wg przedziału)",
+        },
         {
           value: "laminowanie-oprawa-custom-",
           label: "Oprawy – nowa pozycja (etykieta + cena, poza macierzą)",
@@ -2001,6 +2019,11 @@ export function getAutoPriceLabel(key: string): string {
     return `Dyplomy Ekonomiczny ${dyplomyEkoMatch[1]} – ${dyplomyEkoMatch[2]} szt.`;
   }
 
+  const foliowanieMatch = key.match(/^laminowanie-foliowanie-(\d+)$/);
+  if (foliowanieMatch) {
+    return `Foliowanie do ${foliowanieMatch[1]} szt.`;
+  }
+
   const ulotkiJedMatch = key.match(/^ulotki-jed-([a-z0-9]+)-(\d+)$/);
   if (ulotkiJedMatch) {
     return `Ulotki jednostronne ${ulotkiJedMatch[1].toUpperCase()} – ${ulotkiJedMatch[2]} szt.`;
@@ -2115,6 +2138,7 @@ function getLaminowanieSectionTitle(key: string): string {
   if (key.startsWith("laminowanie-a4-")) return "LAMINOWANIE";
   if (key.startsWith("laminowanie-a5-")) return "LAMINOWANIE";
   if (key.startsWith("laminowanie-a6-")) return "LAMINOWANIE";
+  if (key.startsWith("laminowanie-foliowanie-")) return "FOLIOWANIE";
   if (key.startsWith("laminowanie-intro-")) return "INTROLIGATORNIA – USŁUGI JEDNOSTKOWE";
   if (key.startsWith("laminowanie-oprawa-grzbietowa-")) return "OPRAWA GRZBIETOWA";
   if (key.startsWith("laminowanie-oprawa-kanalowa-")) return "OPRAWA KANAŁOWA";
@@ -2678,6 +2702,7 @@ export function sortLaminowanieCategoryKeys(keys: string[]): string[] {
     if (key.startsWith("laminowanie-a5-")) return 2;
     if (key.startsWith("laminowanie-a6-")) return 3;
     if (key.startsWith("laminowanie-intro-")) return 4;
+    if (key.startsWith("laminowanie-foliowanie-")) return 5;
     if (key.startsWith("laminowanie-bindowanie-")) return 50;
     if (key.startsWith("laminowanie-oprawa-grzbietowa-")) return 7;
     if (key.startsWith("laminowanie-oprawa-kanalowa-")) return 8;
@@ -3532,15 +3557,17 @@ export const UstawieniaView: View = {
         const isQtyBased = resolveUseQtyMode(
           chosenCatId,
           isCustomSubgroupSelection(chosenCatId, addPrefixSelect.value),
-          effectiveScheme
+          effectiveScheme,
+          addPrefixSelect.value
         );
         qtyWrapper.style.display = isQtyBased ? "" : "none";
         if (!isQtyBased && qtyInput) qtyInput.value = "";
 
         const qtyLabelEl = qtyWrapper.querySelector<HTMLElement>("#new-price-qty-label");
         if (qtyLabelEl && qtyInput) {
-          qtyLabelEl.textContent = "3. Ilość (szt.)";
-          qtyInput.placeholder = "np. 500";
+          const isFoliowanieTier = isQuantityTieredPickerPrefix(addPrefixSelect.value);
+          qtyLabelEl.textContent = isFoliowanieTier ? "3. Do ilości (szt.)" : "3. Ilość (szt.)";
+          qtyInput.placeholder = isFoliowanieTier ? "górna granica przedziału, np. 5" : "np. 500";
         }
 
         if (labelDescEl) {
@@ -5234,7 +5261,8 @@ export const UstawieniaView: View = {
       const previewMode = resolveUseQtyMode(
         chosenCategoryId,
         isCustomSubgroupSelection(chosenCategoryId, selectedPrefix),
-        previewScheme
+        previewScheme,
+        selectedPrefix
       )
         ? "qty"
         : "name";
@@ -5325,7 +5353,8 @@ export const UstawieniaView: View = {
       const mode = resolveUseQtyMode(
         chosenCategoryId,
         isCustomSubgroupSelection(chosenCategoryId, selectedPrefix),
-        scheme
+        scheme,
+        selectedPrefix
       )
         ? "qty"
         : "name";
@@ -5561,7 +5590,8 @@ export const UstawieniaView: View = {
       const useQtyMode = resolveUseQtyMode(
         chosenCategoryId,
         isCustomSubgroupForCategory,
-        effectiveScheme
+        effectiveScheme,
+        selectedPrefix
       );
       const priceModeSelectForSubmit =
         container.querySelector<HTMLSelectElement>("#new-price-mode");

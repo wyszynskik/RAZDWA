@@ -1,5 +1,10 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { quoteLaminowanie, quoteIntroligatornia } from "../src/categories/laminowanie";
+import {
+  quoteLaminowanie,
+  quoteIntroligatornia,
+  quoteFoliowanie,
+  getFoliowanieTiers,
+} from "../src/categories/laminowanie";
 import { buildMaterialAssignmentKey } from "../src/core/dynamicMaterials";
 import { MATERIAL_ASSIGNMENT_PREFIX } from "../src/core/variantKeys";
 import {
@@ -246,5 +251,98 @@ describe("Laminowanie — dopłaty globalne (core/dynamicSurcharges.ts)", () => 
       checkedSurchargeIds: ["dwustronne"],
     });
     expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.4, 2);
+  });
+});
+
+describe("Foliowanie — cena/szt wg przedziału skokowego (categories/laminowanie.ts)", () => {
+  function stubStorage(seed: Record<string, number>) {
+    const stored: Record<string, string> = { [PRICES_STORAGE_KEY]: JSON.stringify(seed) };
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => stored[k] ?? null,
+      setItem: (k: string, v: string) => {
+        stored[k] = String(v);
+      },
+      removeItem: (k: string) => {
+        delete stored[k];
+      },
+      clear: () => {
+        for (const k of Object.keys(stored)) delete stored[k];
+      },
+    });
+  }
+
+  afterEach(() => {
+    resetPrices();
+    setVariantDefinitions([]);
+    vi.unstubAllGlobals();
+  });
+
+  // Progi: do 5 szt → 5,00/szt; do 10 szt → 4,50/szt.
+  const TWO_TIERS = { "laminowanie-foliowanie-5": 5, "laminowanie-foliowanie-10": 4.5 };
+
+  it("getFoliowanieTiers: sortuje rosnąco i pomija klucze spoza prefiksu", () => {
+    stubStorage({
+      "laminowanie-foliowanie-10": 4.5,
+      "laminowanie-foliowanie-5": 5,
+      "laminowanie-a3-1-50": 7,
+      "laminowanie-foliowanie-abc": 3,
+    });
+    expect(getFoliowanieTiers()).toEqual([
+      { qty: 5, unitPrice: 5 },
+      { qty: 10, unitPrice: 4.5 },
+    ]);
+  });
+
+  it("granica 5/6: qty=5 → próg do 5 (5,00/szt); qty=6 → próg do 10 (4,50/szt)", () => {
+    stubStorage(TWO_TIERS);
+    const q5 = quoteFoliowanie({ qty: 5 });
+    const q6 = quoteFoliowanie({ qty: 6 });
+    expect(q5).not.toBeNull();
+    expect(q5!.unitPrice).toBe(5);
+    expect(q5!.tierQty).toBe(5);
+    expect(q5!.totalPrice).toBe(25);
+    expect(q6!.unitPrice).toBe(4.5);
+    expect(q6!.tierQty).toBe(10);
+    expect(q6!.totalPrice).toBe(27);
+  });
+
+  it("granica 10/11: qty=10 → ostatni próg; qty=11 → poza przedziałami = null", () => {
+    stubStorage(TWO_TIERS);
+    const q10 = quoteFoliowanie({ qty: 10 });
+    expect(q10!.unitPrice).toBe(4.5);
+    expect(q10!.totalPrice).toBe(45);
+    expect(quoteFoliowanie({ qty: 11 })).toBeNull();
+  });
+
+  it("brak zdefiniowanych progów → null", () => {
+    stubStorage({});
+    expect(quoteFoliowanie({ qty: 5 })).toBeNull();
+    expect(getFoliowanieTiers()).toEqual([]);
+  });
+
+  it("D-102: cena ≤ 0 pomija próg (nigdy 0,00 zł)", () => {
+    stubStorage({ "laminowanie-foliowanie-5": 0, "laminowanie-foliowanie-10": 4.5 });
+    expect(getFoliowanieTiers()).toEqual([{ qty: 10, unitPrice: 4.5 }]);
+    // qty=5 wpada teraz w próg „do 10", bo próg „do 5" (cena 0) jest pominięty
+    expect(quoteFoliowanie({ qty: 5 })!.unitPrice).toBe(4.5);
+    // same zera → brak progów → null
+    stubStorage({ "laminowanie-foliowanie-5": 0 });
+    expect(quoteFoliowanie({ qty: 5 })).toBeNull();
+  });
+
+  it("ilość ≤ 0 → null", () => {
+    stubStorage(TWO_TIERS);
+    expect(quoteFoliowanie({ qty: 0 })).toBeNull();
+    expect(quoteFoliowanie({ qty: -3 })).toBeNull();
+  });
+
+  it("dopłata globalna +40% dolicza się; brak EXPRESS", () => {
+    stubStorage(TWO_TIERS);
+    setVariantDefinitions([buildSurchargeVariant("dwustronne", "Dwustronne", ["laminowanie"])]);
+    setPrice("defaultPrices." + surchargeRateKey("dwustronne"), 0.4);
+
+    const base = quoteFoliowanie({ qty: 5 });
+    const withSurcharge = quoteFoliowanie({ qty: 5, checkedSurchargeIds: ["dwustronne"] });
+    expect(withSurcharge!.totalPrice).toBeCloseTo(base!.totalPrice * 1.4, 2);
   });
 });

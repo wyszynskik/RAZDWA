@@ -79,6 +79,23 @@ describe("resolveUseQtyMode", () => {
   it("native qty categories ignore the scheme argument (always qty mode)", () => {
     expect(resolveUseQtyMode("vouchery", true, "flat-rate")).toBe(true);
   });
+
+  it("picker prefix laminowanie-foliowanie- wymusza tryb ilościowy mimo że laminowanie nie jest qty-based", () => {
+    // laminowanie nie jest quantity-based, a prefiks nie jest custom-subgroup →
+    // bez bramki poszedłby w tryb nazwy. 4. argument (prefix) to zmienia.
+    expect(resolveUseQtyMode("laminowanie", false, undefined, "laminowanie-foliowanie-")).toBe(
+      true
+    );
+    // inne prefiksy laminowania pozostają w trybie nazwy
+    expect(resolveUseQtyMode("laminowanie", false, undefined, "laminowanie-oprawa-custom-")).toBe(
+      false
+    );
+    expect(resolveUseQtyMode("laminowanie", false, undefined, "laminowanie-bindowanie-")).toBe(
+      false
+    );
+    // bez prefiksu zachowanie niezmienione
+    expect(resolveUseQtyMode("laminowanie", false)).toBe(false);
+  });
 });
 
 describe("defaultCalcSchemeForCategory", () => {
