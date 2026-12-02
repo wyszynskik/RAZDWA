@@ -5,7 +5,7 @@ TypeScript, build statyczny do docs/, backend Google Apps Script w gas/. Interfe
 ## Gdzie co jest
 
 - src/categories/: logika wyceny każdej kategorii (jeden plik na kategorię).
-- src/ui/: widoki (views/), router.ts, main.ts; docs/categories/*.html to szablony widoków.
+- src/ui/: widoki (views/), router.ts, main.ts; docs/categories/\*.html to szablony widoków.
 - src/core/: wspólne helpery (compat.ts, pricing.ts, tombstones.ts, dynamicMaterials.ts, dynamicSurcharges.ts, categoryRegistry.ts).
 - src/services/: priceService.ts, catalogSync.ts, orderExportService.ts (zapis i odczyt katalogu z arkusza).
 - src/config/prices.json: ceny fabryczne. Bieżący cennik klienta jest w arkuszu Google, edytowany w Ustawieniach.
