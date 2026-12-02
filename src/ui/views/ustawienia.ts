@@ -52,6 +52,12 @@ import {
   surchargeRateKey,
 } from "../../core/dynamicSurcharges";
 import {
+  getSurchargeDrafts,
+  upsertSurchargeDraft,
+  removeSurchargeDraftById,
+  clearSurchargeDrafts,
+} from "../../core/surchargeDrafts";
+import {
   getCustomSubgroupDefinitions,
   type PrefixOption,
   type SubgroupRegistry,
@@ -4954,6 +4960,12 @@ export const UstawieniaView: View = {
 
                 <hr class="settings-divider" style="margin:10px 0;">
                 <div class="settings-field">
+                  <span class="settings-action-label">Istniejące dopłaty</span>
+                  <div id="surcharge-list" class="surcharge-list"></div>
+                </div>
+
+                <hr class="settings-divider" style="margin:10px 0;">
+                <div class="settings-field">
                   <span class="settings-action-label">Usuń dodaną dopłatę</span>
                   <select id="delete-surcharge-select" class="settings-input">
                     <option value="">— wybierz dopłatę —</option>
@@ -6575,9 +6587,48 @@ export const UstawieniaView: View = {
     );
     const btnDeleteSurcharge = container.querySelector<HTMLButtonElement>("#btn-delete-surcharge");
 
+    interface SurchargeRow {
+      id: string;
+      label: string;
+      percent: number;
+      categoryIds: string[];
+      /** true = jeszcze nie w arkuszu (żyje w surchargeDrafts). */
+      unsynced: boolean;
+    }
+
+    // Jedno źródło dla listy i selecta „Usuń": zsynchronizowane dopłaty
+    // (getSurchargeDefinitions = rejestr wariantów) + niezapisane drafty
+    // (surchargeDrafts), oznaczone `unsynced`. Draft, który trafił już do
+    // rejestru po nieudanym catalog.save, nadal jest w draftach → oznaczony
+    // unsynced; draft nigdy nie zapisany dochodzi jako osobny wiersz.
+    function collectSurchargeRows(): SurchargeRow[] {
+      const drafts = getSurchargeDrafts();
+      const draftIds = new Set(drafts.map((d) => d.id));
+      const synced = getSurchargeDefinitions();
+      const syncedIds = new Set(synced.map((s) => s.id));
+      const rows: SurchargeRow[] = synced.map((s) => ({
+        id: s.id,
+        label: s.label,
+        percent: s.percent,
+        categoryIds: s.categoryIds ?? [],
+        unsynced: draftIds.has(s.id),
+      }));
+      for (const d of drafts) {
+        if (syncedIds.has(d.id)) continue;
+        rows.push({
+          id: d.id,
+          label: d.variant.label || d.id,
+          percent: d.percent,
+          categoryIds: d.variant.appliesToCategoryIds ?? [],
+          unsynced: true,
+        });
+      }
+      return rows;
+    }
+
     function refreshDeleteSurchargeSelect(): void {
       if (!deleteSurchargeSelect || !btnDeleteSurcharge) return;
-      const surcharges = getSurchargeDefinitions();
+      const surcharges = collectSurchargeRows();
       if (surcharges.length === 0) {
         deleteSurchargeSelect.innerHTML = `<option value="">— brak dodanych dopłat —</option>`;
         deleteSurchargeSelect.disabled = true;
@@ -6592,6 +6643,41 @@ export const UstawieniaView: View = {
         .join("");
       deleteSurchargeSelect.disabled = false;
       btnDeleteSurcharge.disabled = false;
+    }
+
+    const surchargeListEl = container.querySelector<HTMLElement>("#surcharge-list");
+
+    // 1b: czytelna lista istniejących dopłat — nazwa, procent, nazwy kategorii.
+    // Ostrzeżenie przy 0 kategorii (dopłata nigdzie nie zadziała). Badge
+    // „niezapisana w arkuszu" dla draftów. Bez edycji przypisania (zmiana =
+    // usuń i dodaj). Z-01: escapeHtml na etykiecie I nazwach kategorii
+    // (round-trip przez GAS).
+    function refreshSurchargeList(): void {
+      if (!surchargeListEl) return;
+      const rows = collectSurchargeRows();
+      if (rows.length === 0) {
+        surchargeListEl.innerHTML = `<div class="hint" style="margin:0;">Brak dodanych dopłat.</div>`;
+        return;
+      }
+      surchargeListEl.innerHTML = rows
+        .map((r) => {
+          const pct = Math.round(r.percent * 100);
+          const cats = r.categoryIds.map((id) => escapeHtml(categoryLabelById(id))).join(", ");
+          const badge = r.unsynced
+            ? ` <span class="surcharge-badge-unsynced" title="Dodano lokalnie — nie ma jej jeszcze w arkuszu">niezapisana w arkuszu</span>`
+            : "";
+          const catsLine =
+            r.categoryIds.length === 0
+              ? `<span class="surcharge-no-cat">⚠️ brak przypisanej kategorii — dopłata nigdzie nie zadziała</span>`
+              : `Kategorie: ${cats}`;
+          return (
+            `<div class="surcharge-list-row">` +
+            `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (+${pct}%)${badge}</div>` +
+            `<div class="surcharge-list-cats">${catsLine}</div>` +
+            `</div>`
+          );
+        })
+        .join("");
     }
 
     const surchargeMismatchWarningEl = container.querySelector<HTMLElement>(
@@ -6632,8 +6718,22 @@ export const UstawieniaView: View = {
       surchargeMismatchWarningEl.style.display = "";
     }
 
+    // Rehydracja niezapisanych dopłat po przeładowaniu: surchargeDrafts jest
+    // trwały, więc draft dodany przed udanym zapisem (albo zachowany po
+    // nieudanym catalog.save) wraca do _draftVariantDefs i do mapy cen — bez
+    // tego „Dodano dopłatę" ginęło po reloadzie. Nie duplikujemy pozycji już
+    // obecnych w _draftVariantDefs (ten sam mount w tej samej sesji).
+    {
+      const existingDraftKeys = new Set(_draftVariantDefs.map((d) => d.key));
+      for (const d of getSurchargeDrafts()) {
+        if (!existingDraftKeys.has(d.variant.key)) _draftVariantDefs.push(d.variant);
+        if (!(surchargeRateKey(d.id) in prices)) prices[surchargeRateKey(d.id)] = d.percent;
+      }
+    }
+
     refreshDeleteSurchargeSelect();
     refreshSurchargeMismatchWarning();
+    refreshSurchargeList();
 
     container.querySelector("#btn-add-surcharge")?.addEventListener("click", () => {
       const name = (surchargeNameInput?.value ?? "").trim();
@@ -6688,13 +6788,19 @@ export const UstawieniaView: View = {
         return;
       }
 
+      const percent = percentValue / 100;
       _draftVariantDefs = _draftVariantDefs
         .filter((d) => d.key !== variantDef.key)
         .concat(variantDef);
-      prices[surchargeRateKey(surchargeId)] = percentValue / 100;
+      prices[surchargeRateKey(surchargeId)] = percent;
+      // Trwały draft — przeżyje reload i NIE zginie przy „Pobierz ceny z arkusza"
+      // (applyCatalogState re-projektuje z tego magazynu). Czyszczony dopiero po
+      // udanym zapisie albo jawnym usunięciu/odrzuceniu.
+      upsertSurchargeDraft({ id: surchargeId, percent, variant: variantDef });
 
       showStatus(
-        `✓ Dodano dopłatę (niezapisana): "${name}" w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}`
+        `✓ Dodano lokalnie: „${name}” (+${Math.round(percent * 100)}%) w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}. ` +
+          "Kliknij „Zapisz cennik”, aby zapisać w arkuszu — na razie nie ma jej w arkuszu."
       );
       updateDraftIndicator();
       renderTable();
@@ -6708,6 +6814,7 @@ export const UstawieniaView: View = {
       refreshSurchargeCategorySummary();
       refreshDeleteSurchargeSelect();
       refreshSurchargeMismatchWarning();
+      refreshSurchargeList();
     });
 
     btnDeleteSurcharge?.addEventListener("click", () => {
@@ -6727,6 +6834,7 @@ export const UstawieniaView: View = {
       const assignmentKey = buildSurchargeAssignmentKey(surchargeId);
       deleteVariantDefinition(assignmentKey);
       _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== assignmentKey);
+      removeSurchargeDraftById(surchargeId);
 
       showStatus(`✓ Usunięto dopłatę "${surchargeLabel}".`);
       updateDraftIndicator();
@@ -6734,6 +6842,7 @@ export const UstawieniaView: View = {
       renderTable();
       refreshDeleteSurchargeSelect();
       refreshSurchargeMismatchWarning();
+      refreshSurchargeList();
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
     });
 
@@ -7211,6 +7320,9 @@ export const UstawieniaView: View = {
             showFetchRemoteAction(false);
             showRetryRevisionAction(false);
             _draftVariantDefs = [];
+            // Pełny sukces = dopłaty są już w arkuszu; trwały draft zbędny.
+            clearSurchargeDrafts();
+            refreshSurchargeList();
             const backfillNote = _subgroupOrderBackfillPending
               ? " Kolejność podgrup została zapisana w arkuszu."
               : "";
@@ -7380,15 +7492,26 @@ export const UstawieniaView: View = {
         renderTabs();
         renderTable();
         syncAddCategorySelection();
-        _draftVariantDefs = [];
-        clearConfigDirty();
+        // Niezapisane dopłaty NIE giną po „Pobierz": applyCatalogState zachował
+        // je (re-projekcja z surchargeDrafts), więc rehydratujemy draft zamiast
+        // ślepego zerowania. Jeśli zostały niezapisane dopłaty, znacznik dirty
+        // ZOSTAJE — klientka ma je dopiero wysłać przez „Zapisz cennik".
+        const remainingDrafts = getSurchargeDrafts();
+        _draftVariantDefs = remainingDrafts.map((d) => d.variant);
+        if (remainingDrafts.length === 0) clearConfigDirty();
         showFetchRemoteAction(false);
-        renderPricesSync("synced");
+        renderPricesSync(remainingDrafts.length === 0 ? "synced" : "unsynced");
+        refreshDeleteSurchargeSelect();
+        refreshSurchargeMismatchWarning();
+        refreshSurchargeList();
         updateDraftIndicator();
         ctx?.emit?.("prices-updated", { timestamp: Date.now() });
         showStatus(
-          `✓ Pobrano aktualny cennik z arkusza (wersja ${effective.revision ?? "?"}). ` +
-            "Twoje poprzednie niezsynchronizowane zmiany zostały zastąpione.",
+          remainingDrafts.length === 0
+            ? `✓ Pobrano aktualny cennik z arkusza (wersja ${effective.revision ?? "?"}). ` +
+                "Twoje poprzednie niezsynchronizowane zmiany zostały zastąpione."
+            : `✓ Pobrano cennik z arkusza (wersja ${effective.revision ?? "?"}). ` +
+                `Zachowano ${remainingDrafts.length} niezapisaną/-e dopłatę/-y — kliknij „Zapisz cennik", aby wysłać je do arkusza.`,
           "success",
           true
         );
@@ -7586,6 +7709,8 @@ export const UstawieniaView: View = {
       }
 
       _draftVariantDefs = [];
+      // „Przywróć" odrzuca WSZYSTKIE niezapisane zmiany — w tym niezapisane dopłaty.
+      clearSurchargeDrafts();
       resetPrices();
       prices = loadPrices();
       // Odrzucenie niezapisanych zmian też musi dojść do cache’u odczytu.
@@ -7601,6 +7726,9 @@ export const UstawieniaView: View = {
       renderTabs();
       renderTable();
       syncAddCategorySelection();
+      refreshDeleteSurchargeSelect();
+      refreshSurchargeMismatchWarning();
+      refreshSurchargeList();
       updateDraftIndicator();
       showStatus("✓ Przywrócono ostatnio zapisany stan cennika.");
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
