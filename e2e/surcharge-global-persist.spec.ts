@@ -66,14 +66,9 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     localStorage.setItem("razdwa_catalog_revision", "5");
     sessionStorage.setItem("razdwa_pin_auth", "1");
     sessionStorage.setItem("adminSessionToken", "e2e-test-token");
-    // Przypnij sesję panelu. Realny GAS utrzymuje sesję, ale mock nie obsługuje
-    // odświeżania PIN/tokenu i coś w przepływie „Zapisz" + „Pobierz" wywoływało
-    // clearAdminSession (usuwa OBA klucze: adminSessionToken i razdwa_pin_auth)
-    // — na runnerze CI przed DRUGIM zapisem. Skutek: isAdminSession()=false →
-    // strażnik routera przekierowuje na stronę główną, a „Zapisz cennik" idzie
-    // ścieżką noToken, bez POST catalog.save (payload bez wariantu dopłaty →
-    // test padał tylko na CI). Blokujemy usunięcie OBU kluczy sesji; reszta
-    // sessionStorage działa normalnie.
+    // Przypnij sesję panelu. Realny GAS utrzymuje sesję; mock również
+    // odpowiada poprawnym tokenem na verifyPin (poniżej). Ochrona zapobiega
+    // przypadkowemu czyszczeniu sesji przez kod UI podczas testu.
     const _pinnedSessionKeys = new Set(["adminSessionToken", "razdwa_pin_auth"]);
     const _origRemoveItem = Storage.prototype.removeItem;
     Storage.prototype.removeItem = function (key: string): void {
@@ -118,15 +113,29 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
       }),
     })
   );
-  await page.route(/script\.google\.com\/macros\/s\/e2e-surcharge\/exec$/, (route) => {
+  // APP_ENV=client może ignorować URL z localStorage i użyć URL GAS z buildu.
+  // Przechwytuj wszystkie POST-y do Apps Script, nie tylko e2e-surcharge, by
+  // nigdy nie wysyłać żądań testowych do prawdziwego backendu.
+  await page.route(/script\.google\.com/, (route) => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
-    let body: { type?: string; variants?: unknown; prices?: unknown } | null = null;
+    let body: { type?: string; action?: string; variants?: unknown; prices?: unknown } | null = null;
     try {
       body = JSON.parse(req.postData() ?? "null");
     } catch {
       body = null;
     }
+
+    // Obsługa odświeżenia PIN-u, jeśli aplikacja w trakcie testu zweryfikuje
+    // sesję. Odpowiedź bez tokenu powodowałaby fałszywe noToken i redirect na #/.
+    if (body?.action === "verifyPin") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, token: "e2e-test-token" }),
+      });
+    }
+
     state.postLog.push({
       type: body?.type,
       variantKeys: Array.isArray(body?.variants)
@@ -166,11 +175,6 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   });
 }
 
-// Zwraca wariant __surcharge__ z ostatniego payloadu catalog.save albo
-// undefined, gdy POST jeszcze nie dotarł. Używane z expect.poll — odczyt jest
-// ponawiany, więc nie ma ani wyścigu (dawny waitForTimeout), ani zawieszenia na
-// 40 s (twarde page.waitForResponse, które na wolnym runnerze CI wisiało, gdy
-// POST nie przychodził w oczekiwanej formie).
 function sentSurchargeVariant(
   state: GasState
 ): { key?: string; appliesToCategoryIds?: unknown } | undefined {
@@ -183,13 +187,11 @@ function sentSurchargeVariant(
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
   await page.fill("#new-surcharge-name", "Dwustronne");
   await page.fill("#new-surcharge-percent", "40");
-  await page.evaluate(() => {
-    document
-      .querySelector<HTMLDetailsElement>("#new-surcharge-category-picker")
-      ?.setAttribute("open", "");
+  await page.locator("#new-surcharge-category-picker").evaluate((el) => {
+    (el as HTMLDetailsElement).open = true;
   });
   for (const id of categoryIds) {
-    await page.check(`.new-surcharge-category[value="${id}"]`, { force: true });
+    await page.check(`.new-surcharge-category[value="${id}"]`);
   }
   await page.click("#btn-add-surcharge");
 }
@@ -207,68 +209,46 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   const listRow = page.locator("#surcharge-list .surcharge-list-row", { hasText: "Dwustronne" });
   const badge = listRow.locator(".surcharge-badge-unsynced");
+  const saveButton = page.locator("#btn-save");
 
-  // Po dodaniu: na liście, z badge „niezapisana", z kategoriami.
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
   await expect(badge).toHaveCount(1);
 
-  // Nieudany zapis (server_error) — definicja zostaje lokalnie. Nie czekamy
-  // twardo na POST (na CI potrafił nie dojść w oczekiwanej formie i zawieszał
-  // test); asercje poniżej mają własny retry i kodują realny warunek: definicja
-  // i badge „niezapisana" zostają.
-  await page.click("#btn-save");
+  // Nieudany zapis: upewnij się, że odpowiedź mocka została obsłużona, zanim
+  // przejdziesz do kolejnego etapu scenariusza.
+  await saveButton.click();
+  await expect.poll(() => state.lastSavePayload).not.toBeNull();
+  await expect(saveButton).toBeEnabled();
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
 
-  // Ręczne „Pobierz ceny z arkusza": arkusz na nowszej rewizji, rejestr
-  // wariantów podmieniany na zdalny (bez tej dopłaty). NIE może jej zgubić.
+  // Pobranie nowszego katalogu zachowuje lokalną, niezapisaną dopłatę.
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
-  await page.evaluate(() => {
-    document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
-  });
-
+  await page.locator("#btn-fetch-remote").click();
+  await expect.poll(() => Number(localStorageRevision(page))).toBe(9);
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
-  await expect(badge).toHaveCount(1); // nadal niezapisana w arkuszu
+  await expect(badge).toHaveCount(1);
 
-  // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
+  // Udany zapis — czekamy na efekt, nie na stały sleep.
   state.saveMode = "ok";
   state.lastSavePayload = null;
-  const postCountBeforeSave2 = state.postLog.length;
-  await page.click("#btn-save");
-  const hashRightAfterClick = await page.evaluate(() => location.hash);
-  await page.waitForTimeout(5000);
-  const diag = await page.evaluate(() => ({
-    hash: location.hash,
-    token: sessionStorage.getItem("adminSessionToken"),
-    pinAuth: sessionStorage.getItem("razdwa_pin_auth"),
-    appliedRev: localStorage.getItem("razdwa_catalog_revision"),
-  }));
-  const save2Posts = state.postLog.slice(postCountBeforeSave2);
-  expect(
-    sentSurchargeVariant(state)?.key,
-    `DIAG hashAfterClick=${hashRightAfterClick} hash5s=${diag.hash} token=${diag.token} ` +
-      `pinAuth=${diag.pinAuth} appliedRev=${diag.appliedRev} ` +
-      `save2Posts=${JSON.stringify(save2Posts)} allPosts=${JSON.stringify(state.postLog)} ` +
-      `errors=${JSON.stringify(errors)}`
-  ).toBe(VARIANT_KEY);
+  await saveButton.click();
+  await expect.poll(() => sentSurchargeVariant(state)?.key).toBe(VARIANT_KEY);
 
-  const sent = sentSurchargeVariant(state);
-  expect((sent as { appliesToCategoryIds?: unknown }).appliesToCategoryIds).toEqual([
-    "laminowanie",
-    "wlepki",
-  ]);
-  // Arkusz (mock) ma teraz wiersz; badge „niezapisana" znika.
-  expect((state.variants as Array<{ key?: string }>).some((v) => v?.key === VARIANT_KEY)).toBe(
-    true
-  );
+  const sent = sentSurchargeVariant(state)!;
+  expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
+  expect((state.variants as Array<{ key?: string }>).some((v) => v?.key === VARIANT_KEY)).toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
-
   expect(errors).toEqual([]);
 });
+
+async function localStorageRevision(page: Page): Promise<string | null> {
+  return page.evaluate(() => localStorage.getItem("razdwa_catalog_revision"));
+}
 
 test("niezapisana dopłata przeżywa zwykłe przeładowanie strony", async ({ page }) => {
   const state = makeGasState();
@@ -277,15 +257,13 @@ test("niezapisana dopłata przeżywa zwykłe przeładowanie strony", async ({ pa
 
   await page.goto("/#/ustawienia");
   await addSurchargeViaUi(page, ["laminowanie"]);
-  await expect(
-    page.locator("#surcharge-list .surcharge-list-row", { hasText: "Dwustronne" })
-  ).toHaveCount(1);
+  const listRow = page.locator("#surcharge-list .surcharge-list-row", { hasText: "Dwustronne" });
+  await expect(listRow).toHaveCount(1);
 
   // Przeładowanie BEZ zapisu — draft jest trwały (surchargeDrafts).
   await page.reload();
   await page.goto("/#/ustawienia");
 
-  const listRow = page.locator("#surcharge-list .surcharge-list-row", { hasText: "Dwustronne" });
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
   await expect(listRow.locator(".surcharge-badge-unsynced")).toHaveCount(1);
