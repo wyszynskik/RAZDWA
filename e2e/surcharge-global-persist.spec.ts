@@ -171,9 +171,7 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     // Sukces: zapisz variants verbatim (z kolumną Q), bumpnij rewizję.
     state.variants = Array.isArray(body.variants) ? body.variants : [];
     state.prices =
-      body.prices && typeof body.prices === "object"
-        ? (body.prices as Record<string, number>)
-        : {};
+      body.prices && typeof body.prices === "object" ? (body.prices as Record<string, number>) : {};
     state.revision += 1;
     state.updatedAt = new Date().toISOString();
     return route.fulfill({
