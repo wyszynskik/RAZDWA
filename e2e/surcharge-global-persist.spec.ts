@@ -214,11 +214,24 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
   state.lastSavePayload = null;
-  await page.click("#btn-save");
-  // Udany zapis MUSI wypchnąć POST catalog.save. expect.poll ponawia odczyt
-  // state.lastSavePayload, więc nie ma wyścigu (dawny waitForTimeout) ani
-  // zawieszenia (twarde waitForResponse): gdy wariant się pojawi, idziemy dalej.
-  await expect.poll(() => sentSurchargeVariant(state)?.key, { timeout: 15_000 }).toBe(VARIANT_KEY);
+  // Udany zapis MUSI wypchnąć POST catalog.save z wariantem dopłaty. Pierwszy
+  // klik „Zapisz cennik" na nieustalonej rewizji potrafi tylko ustalić wersję i
+  // zwrócić bez wysyłki (handler btn-save: return po ensureAppliedRevision), więc
+  // klikamy do skutku. expect.poll ponawia odczyt state.lastSavePayload (bez
+  // wyścigu dawnego waitForTimeout i bez zawieszenia twardego waitForResponse);
+  // guard na !disabled chroni przed klikaniem w trakcie trwającego zapisu.
+  await expect
+    .poll(
+      async () => {
+        if (!sentSurchargeVariant(state)) {
+          const btn = page.locator("#btn-save");
+          if (!(await btn.isDisabled())) await btn.click();
+        }
+        return sentSurchargeVariant(state)?.key;
+      },
+      { timeout: 20_000, intervals: [200, 400, 800, 1200] }
+    )
+    .toBe(VARIANT_KEY);
 
   const sent = sentSurchargeVariant(state);
   expect((sent as { appliesToCategoryIds?: unknown }).appliesToCategoryIds).toEqual([
