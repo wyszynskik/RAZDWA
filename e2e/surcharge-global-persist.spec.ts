@@ -25,6 +25,7 @@ interface GasState {
   variants: unknown[];
   saveMode: "ok" | "server_error";
   lastSavePayload: { variants?: unknown } | null;
+  postLog: Array<{ type?: string; variantKeys: (string | undefined)[] | null }>;
 }
 
 function makeGasState(): GasState {
@@ -52,6 +53,7 @@ function makeGasState(): GasState {
     ],
     saveMode: "server_error",
     lastSavePayload: null,
+    postLog: [],
   };
 }
 
@@ -125,6 +127,12 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     } catch {
       body = null;
     }
+    state.postLog.push({
+      type: body?.type,
+      variantKeys: Array.isArray(body?.variants)
+        ? (body!.variants as Array<{ key?: string }>).map((v) => v?.key)
+        : null,
+    });
     if (!body || body.type !== "catalog.save") {
       return route.fulfill({
         status: 200,
@@ -228,24 +236,23 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
   state.lastSavePayload = null;
+  const postCountBeforeSave2 = state.postLog.length;
   await page.click("#btn-save");
-  // DIAGNOSTYKA CI: zapis padał tylko na runnerze. Dajemy mu czas, potem zrzucamy
-  // pełny stan w komunikacie asercji, by jednoznacznie rozróżnić: brak POST
-  // (lastSavePayload=null, np. noToken/redirect) vs POST bez wariantu
-  // (payloadVariantKeys bez klucza, np. draft zgubiony).
+  const hashRightAfterClick = await page.evaluate(() => location.hash);
   await page.waitForTimeout(5000);
   const diag = await page.evaluate(() => ({
     hash: location.hash,
     token: sessionStorage.getItem("adminSessionToken"),
     pinAuth: sessionStorage.getItem("razdwa_pin_auth"),
+    appliedRev: localStorage.getItem("razdwa_catalog_revision"),
   }));
-  const payloadVariantKeys = Array.isArray(state.lastSavePayload?.variants)
-    ? (state.lastSavePayload!.variants as Array<{ key?: string }>).map((v) => v?.key)
-    : null;
+  const save2Posts = state.postLog.slice(postCountBeforeSave2);
   expect(
     sentSurchargeVariant(state)?.key,
-    `DIAG hash=${diag.hash} token=${diag.token} pinAuth=${diag.pinAuth} ` +
-      `payloadVariantKeys=${JSON.stringify(payloadVariantKeys)} errors=${JSON.stringify(errors)}`
+    `DIAG hashAfterClick=${hashRightAfterClick} hash5s=${diag.hash} token=${diag.token} ` +
+      `pinAuth=${diag.pinAuth} appliedRev=${diag.appliedRev} ` +
+      `save2Posts=${JSON.stringify(save2Posts)} allPosts=${JSON.stringify(state.postLog)} ` +
+      `errors=${JSON.stringify(errors)}`
   ).toBe(VARIANT_KEY);
 
   const sent = sentSurchargeVariant(state);
