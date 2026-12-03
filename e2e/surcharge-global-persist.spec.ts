@@ -2,16 +2,11 @@ import { test, expect, type Page } from "@playwright/test";
 
 /**
  * REGRESJA: dopłata globalna dodana w Ustawieniach nie może zginąć po cichu.
- * Scenariusz (v) z diagnozy — zapis do arkusza zawodzi, potem ręczne „Pobierz
- * ceny z arkusza" (które podmienia rejestr wariantów na zdalny). Przed naprawą
- * definicja znikała, a stawka modifier-dyn-* zostawała osierocona.
+ * Scenariusz: GAS odrzuca zapis z powodu konfliktu rewizji, admin ręcznie pobiera
+ * nowszy katalog, a niezapisana dopłata ma przetrwać i trafić do kolejnego zapisu.
  *
- * Asercje na poziomie ZACHOWANIA (nie konkretnego klucza localStorage):
- *  - po nieudanym zapisie dopłata jest na liście „Istniejące dopłaty"
- *    z procentem, kategoriami i badge „niezapisana w arkuszu",
- *  - po ręcznym „Pobierz ceny z arkusza" nadal tam jest (nie zginęła po cichu),
- *  - kolejny — tym razem udany — zapis wypycha ją do arkusza (payload
- *    catalog.save zawiera wariant __surcharge__ z appliesToCategoryIds).
+ * Asercje dotyczą zachowania UI: draft pozostaje widoczny po konflikcie i pobraniu,
+ * a kolejny udany catalog.save zawiera dopłatę wraz z kategoriami.
  */
 
 const GAS_URL = "https://script.google.com/macros/s/e2e-surcharge/exec";
@@ -30,9 +25,8 @@ interface GasState {
   updatedAt: string;
   prices: Record<string, number>;
   variants: unknown[];
-  saveMode: "ok" | "server_error";
+  saveMode: "ok" | "revision_conflict";
   lastSavePayload: { variants?: unknown } | null;
-  postLog: Array<{ type?: string; variantKeys: (string | undefined)[] | null }>;
 }
 
 function makeGasState(): GasState {
@@ -40,8 +34,7 @@ function makeGasState(): GasState {
     revision: 5,
     updatedAt: "2026-01-01T00:00:00.000Z",
     prices: { "banner-powlekany-1-25": 53 },
-    // Arkusz ma inny wariant → remote.variants.length > 0, czyli ścieżka pełnej
-    // podmiany rejestru, dokładnie jak w produkcji.
+    // Inny wariant wymusza pełną podmianę rejestru przy pobieraniu remote.
     variants: [
       {
         key: "banner-inny",
@@ -58,9 +51,8 @@ function makeGasState(): GasState {
         appliesToCategoryIds: [],
       },
     ],
-    saveMode: "server_error",
+    saveMode: "revision_conflict",
     lastSavePayload: null,
-    postLog: [],
   };
 }
 
@@ -73,9 +65,6 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     localStorage.setItem("razdwa_catalog_revision", "5");
     sessionStorage.setItem("razdwa_pin_auth", "1");
     sessionStorage.setItem("adminSessionToken", "e2e-test-token");
-    // Przypnij sesję panelu. Realny GAS utrzymuje sesję; mock również
-    // odpowiada poprawnym tokenem na verifyPin (poniżej). Ochrona zapobiega
-    // przypadkowemu czyszczeniu sesji przez kod UI podczas testu.
     const pinnedSessionKeys = new Set(["adminSessionToken", "razdwa_pin_auth"]);
     const originalRemoveItem = Storage.prototype.removeItem;
     Storage.prototype.removeItem = function (key: string): void {
@@ -120,9 +109,8 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
       }),
     })
   );
-  // APP_ENV=client może ignorować URL z localStorage i użyć URL GAS z buildu.
-  // Przechwytuj wszystkie POST-y do Apps Script, nie tylko e2e-surcharge, by
-  // nigdy nie wysyłać żądań testowych do prawdziwego backendu.
+  // Przechwytuj wszystkie Apps Script POST-y, również przy RAZDWA_ENV=client,
+  // aby test nigdy nie wysłał żądania do prawdziwego backendu.
   await page.route(/script\.google\.com/, (route) => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
@@ -134,8 +122,6 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
       body = null;
     }
 
-    // Obsługa odświeżenia PIN-u, jeśli aplikacja w trakcie testu zweryfikuje
-    // sesję. Odpowiedź bez tokenu powodowałaby fałszywe noToken i redirect na #/.
     if (body?.action === "verifyPin") {
       return route.fulfill({
         status: 200,
@@ -143,13 +129,6 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
         body: JSON.stringify({ ok: true, token: "e2e-test-token" }),
       });
     }
-
-    state.postLog.push({
-      type: body?.type,
-      variantKeys: Array.isArray(body?.variants)
-        ? (body.variants as Array<{ key?: string }>).map((variant) => variant?.key)
-        : null,
-    });
 
     if (!body || body.type !== "catalog.save") {
       return route.fulfill({
@@ -160,18 +139,29 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     }
 
     state.lastSavePayload = body;
-    if (state.saveMode === "server_error") {
+    if (state.saveMode === "revision_conflict") {
+      // Symuluj zapis konkurencyjny po wstępnym sprawdzeniu rewizji przez klienta.
+      // Konflikt powinien ujawnić „Pobierz ceny z arkusza” w UI.
+      state.revision = 9;
+      state.updatedAt = new Date().toISOString();
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ ok: false, error: "server_error", message: "e2e: server_error" }),
+        body: JSON.stringify({
+          ok: false,
+          error: "revision_conflict",
+          catalogRevision: state.revision,
+          catalogUpdatedAt: state.updatedAt,
+          message: "e2e: revision conflict",
+        }),
       });
     }
 
-    // Sukces: zapisz variants verbatim (z kolumną Q), bumpnij rewizję.
     state.variants = Array.isArray(body.variants) ? body.variants : [];
     state.prices =
-      body.prices && typeof body.prices === "object" ? (body.prices as Record<string, number>) : {};
+      body.prices && typeof body.prices === "object"
+        ? (body.prices as Record<string, number>)
+        : {};
     state.revision += 1;
     state.updatedAt = new Date().toISOString();
     return route.fulfill({
@@ -210,7 +200,11 @@ async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<voi
   await page.click("#btn-add-surcharge");
 }
 
-test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”", async ({ page }) => {
+async function localStorageRevision(page: Page): Promise<string | null> {
+  return page.evaluate(() => localStorage.getItem("razdwa_catalog_revision"));
+}
+
+test("dopłata przeżywa konflikt zapisu i ręczne „Pobierz ceny z arkusza”", async ({ page }) => {
   const state = makeGasState();
   await installGasMock(page, state);
   page.on("dialog", (dialog) => dialog.accept());
@@ -224,29 +218,28 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   const listRow = page.locator("#surcharge-list .surcharge-list-row", { hasText: "Dwustronne" });
   const badge = listRow.locator(".surcharge-badge-unsynced");
   const saveButton = page.locator("#btn-save");
+  const fetchRemoteButton = page.locator("#btn-fetch-remote");
 
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
   await expect(badge).toHaveCount(1);
 
-  // Nieudany zapis: upewnij się, że odpowiedź mocka została obsłużona, zanim
-  // przejdziesz do kolejnego etapu scenariusza.
+  // Zapis przegrywa wyścig rewizji. UI powinno pokazać ręczne pobranie remote.
   await saveButton.click();
   await expect.poll(() => state.lastSavePayload).not.toBeNull();
   await expect(saveButton).toBeEnabled();
+  await expect(fetchRemoteButton).toBeVisible();
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
 
-  // Pobranie nowszego katalogu zachowuje lokalną, niezapisaną dopłatę.
-  state.revision = 9;
-  state.updatedAt = new Date().toISOString();
-  await page.locator("#btn-fetch-remote").click();
+  // Ręczne pobranie nowszego katalogu zachowuje lokalną, niezapisaną dopłatę.
+  await fetchRemoteButton.click();
   await expect.poll(async () => await localStorageRevision(page)).toBe("9");
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
   await expect(badge).toHaveCount(1);
 
-  // Udany zapis — czekamy na efekt, nie na stały sleep.
+  // Kolejny zapis jest już na rewizji 9 i powinien wysłać zachowany draft.
   state.saveMode = "ok";
   state.lastSavePayload = null;
   await saveButton.click();
@@ -254,17 +247,12 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   const sent = sentSurchargeVariant(state)!;
   expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
-  expect(
-    (state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY)
-  ).toBe(true);
+  expect((state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY))
+    .toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
   expect(errors).toEqual([]);
 });
-
-async function localStorageRevision(page: Page): Promise<string | null> {
-  return page.evaluate(() => localStorage.getItem("razdwa_catalog_revision"));
-}
 
 test("niezapisana dopłata przeżywa zwykłe przeładowanie strony", async ({ page }) => {
   const state = makeGasState();
