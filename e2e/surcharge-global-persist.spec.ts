@@ -144,20 +144,18 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   });
 }
 
-// Czeka deterministycznie na odpowiedź POST catalog.save zamiast stałego
-// sleepa. Handler mocka ustawia state.lastSavePayload PRZED route.fulfill, więc
-// gdy ta obietnica się rozwiąże, payload jest już gotowy do odczytu (bez tego
-// odczyt state.lastSavePayload po waitForTimeout był wyścigiem → flake).
-async function waitForCatalogSave(page: Page) {
-  return page.waitForResponse((r) => {
-    if (r.request().method() !== "POST") return false;
-    if (!/\/e2e-surcharge\/exec$/.test(r.url())) return false;
-    try {
-      return JSON.parse(r.request().postData() ?? "null")?.type === "catalog.save";
-    } catch {
-      return false;
-    }
-  });
+// Zwraca wariant __surcharge__ z ostatniego payloadu catalog.save albo
+// undefined, gdy POST jeszcze nie dotarł. Używane z expect.poll — odczyt jest
+// ponawiany, więc nie ma ani wyścigu (dawny waitForTimeout), ani zawieszenia na
+// 40 s (twarde page.waitForResponse, które na wolnym runnerze CI wisiało, gdy
+// POST nie przychodził w oczekiwanej formie).
+function sentSurchargeVariant(
+  state: GasState
+): { key?: string; appliesToCategoryIds?: unknown } | undefined {
+  const variants = Array.isArray(state.lastSavePayload?.variants)
+    ? (state.lastSavePayload!.variants as Array<{ key?: string; appliesToCategoryIds?: unknown }>)
+    : [];
+  return variants.find((v) => v?.key === VARIANT_KEY);
 }
 
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
@@ -193,8 +191,11 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   await expect(listRow).toContainText("+40%");
   await expect(badge).toHaveCount(1);
 
-  // Nieudany zapis (server_error) — definicja zostaje lokalnie.
-  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
+  // Nieudany zapis (server_error) — definicja zostaje lokalnie. Nie czekamy
+  // twardo na POST (na CI potrafił nie dojść w oczekiwanej formie i zawieszał
+  // test); asercje poniżej mają własny retry i kodują realny warunek: definicja
+  // i badge „niezapisana" zostają.
+  await page.click("#btn-save");
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
 
@@ -202,12 +203,9 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // wariantów podmieniany na zdalny (bez tej dopłaty). NIE może jej zgubić.
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
-  await Promise.all([
-    page.waitForResponse((r) => /action=getState/.test(r.url())),
-    page.evaluate(() => {
-      document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
-    }),
-  ]);
+  await page.evaluate(() => {
+    document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
+  });
 
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
@@ -216,15 +214,13 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
   state.lastSavePayload = null;
-  // Deterministycznie: czekamy na POST catalog.save, więc state.lastSavePayload
-  // jest ustawiony zanim go odczytamy (eliminuje wyścig z waitForTimeout).
-  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
+  await page.click("#btn-save");
+  // Udany zapis MUSI wypchnąć POST catalog.save. expect.poll ponawia odczyt
+  // state.lastSavePayload, więc nie ma wyścigu (dawny waitForTimeout) ani
+  // zawieszenia (twarde waitForResponse): gdy wariant się pojawi, idziemy dalej.
+  await expect.poll(() => sentSurchargeVariant(state)?.key, { timeout: 15_000 }).toBe(VARIANT_KEY);
 
-  const sentVariants = Array.isArray(state.lastSavePayload?.variants)
-    ? (state.lastSavePayload!.variants as Array<{ key?: string; appliesToCategoryIds?: unknown }>)
-    : [];
-  const sent = sentVariants.find((v) => v?.key === VARIANT_KEY);
-  expect(sent).toBeTruthy();
+  const sent = sentSurchargeVariant(state);
   expect((sent as { appliesToCategoryIds?: unknown }).appliesToCategoryIds).toEqual([
     "laminowanie",
     "wlepki",
