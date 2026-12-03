@@ -64,16 +64,18 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     localStorage.setItem("razdwa_catalog_revision", "5");
     sessionStorage.setItem("razdwa_pin_auth", "1");
     sessionStorage.setItem("adminSessionToken", "e2e-test-token");
-    // Przypnij token sesji panelu. Realny GAS utrzymuje sesję, ale mock nie
-    // obsługuje odświeżania PIN/tokenu i coś w przepływie „Zapisz" + „Pobierz"
-    // wywoływało clearAdminSession (sessionStorage.removeItem) — na runnerze CI
-    // token znikał przed DRUGIM zapisem, kierując „Zapisz cennik" na ścieżkę
-    // noToken (wyrzut na stronę główną, bez POST catalog.save; payload bez
-    // wariantu dopłaty → test padał tylko na CI). Blokujemy usunięcie TEGO
-    // jednego klucza; reszta sessionStorage działa normalnie.
+    // Przypnij sesję panelu. Realny GAS utrzymuje sesję, ale mock nie obsługuje
+    // odświeżania PIN/tokenu i coś w przepływie „Zapisz" + „Pobierz" wywoływało
+    // clearAdminSession (usuwa OBA klucze: adminSessionToken i razdwa_pin_auth)
+    // — na runnerze CI przed DRUGIM zapisem. Skutek: isAdminSession()=false →
+    // strażnik routera przekierowuje na stronę główną, a „Zapisz cennik" idzie
+    // ścieżką noToken, bez POST catalog.save (payload bez wariantu dopłaty →
+    // test padał tylko na CI). Blokujemy usunięcie OBU kluczy sesji; reszta
+    // sessionStorage działa normalnie.
+    const _pinnedSessionKeys = new Set(["adminSessionToken", "razdwa_pin_auth"]);
     const _origRemoveItem = Storage.prototype.removeItem;
     Storage.prototype.removeItem = function (key: string): void {
-      if (key === "adminSessionToken") return;
+      if (_pinnedSessionKeys.has(key)) return;
       _origRemoveItem.call(this, key);
     };
     if ("serviceWorker" in navigator) {
