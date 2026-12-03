@@ -158,6 +158,17 @@ function sentSurchargeVariant(
   return variants.find((v) => v?.key === VARIANT_KEY);
 }
 
+// Odtwarza token sesji panelu w sessionStorage tuż przed operacją zależną od
+// niego. Mock GAS nie obsługuje odświeżania PIN/tokenu — odpowiada generycznym
+// {ok:true} na POST verifyPin, co klient bierze za „no_token" i czyści sesję.
+// Na runnerze CI ten refresh trafiał MIĘDZY „Pobierz ceny" a drugim zapisem,
+// więc „Zapisz cennik" szło ścieżką noToken: wyrzut na stronę główną, bez POST
+// catalog.save (lokalnie refresh nie wypadał w tym oknie → zielono). Realny GAS
+// zwraca poprawny token, więc to artefakt mocka, nie zachowanie aplikacji.
+async function ensureAdminToken(page: Page): Promise<void> {
+  await page.evaluate(() => sessionStorage.setItem("adminSessionToken", "e2e-test-token"));
+}
+
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
   await page.fill("#new-surcharge-name", "Dwustronne");
   await page.fill("#new-surcharge-percent", "40");
@@ -195,6 +206,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // twardo na POST (na CI potrafił nie dojść w oczekiwanej formie i zawieszał
   // test); asercje poniżej mają własny retry i kodują realny warunek: definicja
   // i badge „niezapisana" zostają.
+  await ensureAdminToken(page);
   await page.click("#btn-save");
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
@@ -203,6 +215,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // wariantów podmieniany na zdalny (bez tej dopłaty). NIE może jej zgubić.
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
+  await ensureAdminToken(page);
   await page.evaluate(() => {
     document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
   });
@@ -214,24 +227,15 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
   state.lastSavePayload = null;
-  // Udany zapis MUSI wypchnąć POST catalog.save z wariantem dopłaty. Pierwszy
-  // klik „Zapisz cennik" na nieustalonej rewizji potrafi tylko ustalić wersję i
-  // zwrócić bez wysyłki (handler btn-save: return po ensureAppliedRevision), więc
-  // klikamy do skutku. expect.poll ponawia odczyt state.lastSavePayload (bez
-  // wyścigu dawnego waitForTimeout i bez zawieszenia twardego waitForResponse);
-  // guard na !disabled chroni przed klikaniem w trakcie trwającego zapisu.
-  await expect
-    .poll(
-      async () => {
-        if (!sentSurchargeVariant(state)) {
-          const btn = page.locator("#btn-save");
-          if (!(await btn.isDisabled())) await btn.click();
-        }
-        return sentSurchargeVariant(state)?.key;
-      },
-      { timeout: 20_000, intervals: [200, 400, 800, 1200] }
-    )
-    .toBe(VARIANT_KEY);
+  // Token sesji musi być obecny TUŻ przed zapisem — bez tego „Zapisz cennik"
+  // idzie ścieżką noToken (wyrzut na stronę główną, bez catalog.save). To była
+  // właściwa przyczyna CI-only: refresh PIN w mocku czyścił sesję po „Pobierz".
+  await ensureAdminToken(page);
+  await page.click("#btn-save");
+  // Udany zapis MUSI wypchnąć POST catalog.save z wariantem dopłaty. expect.poll
+  // ponawia odczyt state.lastSavePayload — bez wyścigu (dawny waitForTimeout) i
+  // bez zawieszenia (twarde waitForResponse).
+  await expect.poll(() => sentSurchargeVariant(state)?.key, { timeout: 15_000 }).toBe(VARIANT_KEY);
 
   const sent = sentSurchargeVariant(state);
   expect((sent as { appliesToCategoryIds?: unknown }).appliesToCategoryIds).toEqual([
