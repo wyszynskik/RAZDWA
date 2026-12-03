@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
+  # Per-ref: deploy maina pozostaje zserializowany, ale buildy PR mają własne
+  # grupy i nie kolejkują się za „pages".
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -66,6 +70,9 @@ jobs:
 
   deploy:
     needs: build
+    # Smoke/bramki lecą na każdym PR do main, ale wdrożenie na GitHub Pages
+    # tylko przy realnym push na main — PR nie publikuje.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

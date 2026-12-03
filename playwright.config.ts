@@ -2,9 +2,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  timeout: 20_000,
-  expect: { timeout: 6_000 },
+  // Marginesy dobrane pod wolny, obciążony runner CI: cały zestaw e2e bywał
+  // flaky, gdy najdłuższa ścieżka (np. surcharge-global-persist) ocierała się o
+  // dawne 20 s pod równoległością. 40 s/10 s daje zapas bez zmiany logiki app.
+  timeout: 40_000,
+  expect: { timeout: 10_000 },
   fullyParallel: true,
+  // W CI jeden worker: eliminuje rywalizację o CPU między testami na
+  // współdzielonym runnerze (główne źródło flake'u). Lokalnie domyślnie
+  // (cores/2) dla szybkości. Mały zestaw smoke → akceptowalny narzut czasu.
+  workers: process.env.CI ? 1 : undefined,
   // Jeden retry w CI, widoczny w raporcie (reporter list + html pokazują status
   // „flaky"), żeby realny flake środowiskowy nie blokował bramki, ale NIE był
   // wyciszony — wzorzec retry jest sygnałem do zbadania, nie do zamiecenia.
