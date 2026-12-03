@@ -119,7 +119,9 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   await page.route(/script\.google\.com/, (route) => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
-    let body: { type?: string; action?: string; variants?: unknown; prices?: unknown } | null = null;
+    let body:
+      | { type?: string; action?: string; variants?: unknown; prices?: unknown }
+      | null = null;
     try {
       body = JSON.parse(req.postData() ?? "null");
     } catch {
@@ -160,7 +162,9 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     // Sukces: zapisz variants verbatim (z kolumną Q), bumpnij rewizję.
     state.variants = Array.isArray(body.variants) ? (body.variants as unknown[]) : [];
     state.prices =
-      body.prices && typeof body.prices === "object" ? (body.prices as Record<string, number>) : {};
+      body.prices && typeof body.prices === "object"
+        ? (body.prices as Record<string, number>)
+        : {};
     state.revision += 1;
     state.updatedAt = new Date().toISOString();
     return route.fulfill({
@@ -240,7 +244,9 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   const sent = sentSurchargeVariant(state)!;
   expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
-  expect((state.variants as Array<{ key?: string }>).some((v) => v?.key === VARIANT_KEY)).toBe(true);
+  expect(
+    (state.variants as Array<{ key?: string }>).some((v) => v?.key === VARIANT_KEY)
+  ).toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
   expect(errors).toEqual([]);
