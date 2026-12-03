@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
+  # Per-ref: deploy maina pozostaje zserializowany, ale buildy PR mają własne
+  # grupy i nie kolejkują się za „pages".
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -60,12 +64,28 @@ jobs:
       - name: Smoke tests
         run: npm run test:smoke
 
+      # Przy czerwonym smoke: wrzuć raport Playwright + test-results (zawierają
+      # error-context.md z page snapshotem w momencie awarii) — bez tego awarie
+      # CI-only były nieodtwarzalne lokalnie i diagnozowane po omacku.
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs/
 
   deploy:
     needs: build
+    # Smoke/bramki lecą na każdym PR do main, ale wdrożenie na GitHub Pages
+    # tylko przy realnym push na main — PR nie publikuje.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
