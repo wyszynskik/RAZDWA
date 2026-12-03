@@ -18,6 +18,13 @@ const GAS_URL = "https://script.google.com/macros/s/e2e-surcharge/exec";
 const SURCHARGE_ID = "dwustronne";
 const VARIANT_KEY = `__surcharge__${SURCHARGE_ID}`;
 
+type GasPostBody = {
+  type?: string;
+  action?: string;
+  variants?: unknown;
+  prices?: unknown;
+};
+
 interface GasState {
   revision: number;
   updatedAt: string;
@@ -69,11 +76,11 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     // Przypnij sesję panelu. Realny GAS utrzymuje sesję; mock również
     // odpowiada poprawnym tokenem na verifyPin (poniżej). Ochrona zapobiega
     // przypadkowemu czyszczeniu sesji przez kod UI podczas testu.
-    const _pinnedSessionKeys = new Set(["adminSessionToken", "razdwa_pin_auth"]);
-    const _origRemoveItem = Storage.prototype.removeItem;
+    const pinnedSessionKeys = new Set(["adminSessionToken", "razdwa_pin_auth"]);
+    const originalRemoveItem = Storage.prototype.removeItem;
     Storage.prototype.removeItem = function (key: string): void {
-      if (_pinnedSessionKeys.has(key)) return;
-      _origRemoveItem.call(this, key);
+      if (pinnedSessionKeys.has(key)) return;
+      originalRemoveItem.call(this, key);
     };
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register = () =>
@@ -119,9 +126,8 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   await page.route(/script\.google\.com/, (route) => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
-    let body:
-      | { type?: string; action?: string; variants?: unknown; prices?: unknown }
-      | null = null;
+
+    let body: GasPostBody | null = null;
     try {
       body = JSON.parse(req.postData() ?? "null");
     } catch {
@@ -141,9 +147,10 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     state.postLog.push({
       type: body?.type,
       variantKeys: Array.isArray(body?.variants)
-        ? (body!.variants as Array<{ key?: string }>).map((v) => v?.key)
+        ? (body.variants as Array<{ key?: string }>).map((variant) => variant?.key)
         : null,
     });
+
     if (!body || body.type !== "catalog.save") {
       return route.fulfill({
         status: 200,
@@ -151,6 +158,7 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
         body: JSON.stringify({ ok: true, processed: [], syncedAt: new Date().toISOString() }),
       });
     }
+
     state.lastSavePayload = body;
     if (state.saveMode === "server_error") {
       return route.fulfill({
@@ -159,8 +167,9 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
         body: JSON.stringify({ ok: false, error: "server_error", message: "e2e: server_error" }),
       });
     }
+
     // Sukces: zapisz variants verbatim (z kolumną Q), bumpnij rewizję.
-    state.variants = Array.isArray(body.variants) ? (body.variants as unknown[]) : [];
+    state.variants = Array.isArray(body.variants) ? body.variants : [];
     state.prices =
       body.prices && typeof body.prices === "object"
         ? (body.prices as Record<string, number>)
@@ -183,16 +192,19 @@ function sentSurchargeVariant(
   state: GasState
 ): { key?: string; appliesToCategoryIds?: unknown } | undefined {
   const variants = Array.isArray(state.lastSavePayload?.variants)
-    ? (state.lastSavePayload!.variants as Array<{ key?: string; appliesToCategoryIds?: unknown }>)
+    ? (state.lastSavePayload.variants as Array<{
+        key?: string;
+        appliesToCategoryIds?: unknown;
+      }>)
     : [];
-  return variants.find((v) => v?.key === VARIANT_KEY);
+  return variants.find((variant) => variant?.key === VARIANT_KEY);
 }
 
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
   await page.fill("#new-surcharge-name", "Dwustronne");
   await page.fill("#new-surcharge-percent", "40");
-  await page.locator("#new-surcharge-category-picker").evaluate((el) => {
-    (el as HTMLDetailsElement).open = true;
+  await page.locator("#new-surcharge-category-picker").evaluate((element) => {
+    (element as HTMLDetailsElement).open = true;
   });
   for (const id of categoryIds) {
     await page.check(`.new-surcharge-category[value="${id}"]`);
@@ -203,10 +215,10 @@ async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<voi
 test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”", async ({ page }) => {
   const state = makeGasState();
   await installGasMock(page, state);
-  page.on("dialog", (d) => d.accept());
+  page.on("dialog", (dialog) => dialog.accept());
 
   const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/#/ustawienia");
   await addSurchargeViaUi(page, ["laminowanie", "wlepki"]);
@@ -231,7 +243,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
   await page.locator("#btn-fetch-remote").click();
-  await expect.poll(() => Number(localStorageRevision(page))).toBe(9);
+  await expect.poll(async () => await localStorageRevision(page)).toBe("9");
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
   await expect(badge).toHaveCount(1);
@@ -244,9 +256,8 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   const sent = sentSurchargeVariant(state)!;
   expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
-  expect(
-    (state.variants as Array<{ key?: string }>).some((v) => v?.key === VARIANT_KEY)
-  ).toBe(true);
+  expect((state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY))
+    .toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
   expect(errors).toEqual([]);
@@ -259,7 +270,7 @@ async function localStorageRevision(page: Page): Promise<string | null> {
 test("niezapisana dopłata przeżywa zwykłe przeładowanie strony", async ({ page }) => {
   const state = makeGasState();
   await installGasMock(page, state);
-  page.on("dialog", (d) => d.accept());
+  page.on("dialog", (dialog) => dialog.accept());
 
   await page.goto("/#/ustawienia");
   await addSurchargeViaUi(page, ["laminowanie"]);
