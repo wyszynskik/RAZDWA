@@ -229,10 +229,24 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   state.saveMode = "ok";
   state.lastSavePayload = null;
   await page.click("#btn-save");
-  // Udany zapis MUSI wypchnąć POST catalog.save z wariantem dopłaty. expect.poll
-  // ponawia odczyt state.lastSavePayload — bez wyścigu (dawny waitForTimeout) i
-  // bez zawieszenia (twarde waitForResponse).
-  await expect.poll(() => sentSurchargeVariant(state)?.key, { timeout: 15_000 }).toBe(VARIANT_KEY);
+  // DIAGNOSTYKA CI: zapis padał tylko na runnerze. Dajemy mu czas, potem zrzucamy
+  // pełny stan w komunikacie asercji, by jednoznacznie rozróżnić: brak POST
+  // (lastSavePayload=null, np. noToken/redirect) vs POST bez wariantu
+  // (payloadVariantKeys bez klucza, np. draft zgubiony).
+  await page.waitForTimeout(5000);
+  const diag = await page.evaluate(() => ({
+    hash: location.hash,
+    token: sessionStorage.getItem("adminSessionToken"),
+    pinAuth: sessionStorage.getItem("razdwa_pin_auth"),
+  }));
+  const payloadVariantKeys = Array.isArray(state.lastSavePayload?.variants)
+    ? (state.lastSavePayload!.variants as Array<{ key?: string }>).map((v) => v?.key)
+    : null;
+  expect(
+    sentSurchargeVariant(state)?.key,
+    `DIAG hash=${diag.hash} token=${diag.token} pinAuth=${diag.pinAuth} ` +
+      `payloadVariantKeys=${JSON.stringify(payloadVariantKeys)} errors=${JSON.stringify(errors)}`
+  ).toBe(VARIANT_KEY);
 
   const sent = sentSurchargeVariant(state);
   expect((sent as { appliesToCategoryIds?: unknown }).appliesToCategoryIds).toEqual([
