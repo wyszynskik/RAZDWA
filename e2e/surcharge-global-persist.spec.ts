@@ -256,8 +256,9 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   const sent = sentSurchargeVariant(state)!;
   expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
-  expect((state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY))
-    .toBe(true);
+  expect(
+    (state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY)
+  ).toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
   expect(errors).toEqual([]);
