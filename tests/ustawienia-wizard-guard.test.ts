@@ -9,8 +9,14 @@ describe("Kreator — strażnik kategorii bez podgrup (R1 / 2C)", () => {
   const guarded = getWizardGuardedCategoryIds();
 
   it("obejmuje kategorie powierzchniowe z pustą listą podgrup i bez custom", () => {
-    expect(guarded).toContain("wlepki");
     expect(guarded).toContain("wycinanie-folii");
+  });
+
+  // Naprawa: wlepki ma teraz custom subgroups (dodatki qty, np. "laminowanie
+  // wielkoformatowe"), więc nie jest już "bez podgrup w kreatorze" — patrz
+  // CUSTOM_SUBGROUP_CATEGORIES.
+  it("NIE obejmuje wlepki (ma custom subgroups dla dodatków qty)", () => {
+    expect(guarded).not.toContain("wlepki");
   });
 
   it("NIE obejmuje kategorii ilościowych (ulotki, dyplomy)", () => {
@@ -27,8 +33,8 @@ describe("Kreator — strażnik kategorii bez podgrup (R1 / 2C)", () => {
     expect(guarded).not.toContain("rollup");
   });
 
-  it("zawiera dokładnie wlepki i wycinanie-folii", () => {
-    expect([...guarded].sort()).toEqual(["wlepki", "wycinanie-folii"]);
+  it("zawiera dokładnie wycinanie-folii", () => {
+    expect([...guarded].sort()).toEqual(["wycinanie-folii"]);
   });
 });
 
