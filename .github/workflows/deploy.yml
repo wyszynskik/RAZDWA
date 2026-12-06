@@ -3,6 +3,10 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # Smoke (job build) jako bramka PR — żeby czerwone testy łapać PRZED merge,
+  # a nie dopiero przy deployu z main. Publikacja (job deploy) zostaje na push.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -66,6 +70,8 @@ jobs:
 
   deploy:
     needs: build
+    # Na pull_request uruchamiamy tylko bramkę (build+smoke); nie publikujemy.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
