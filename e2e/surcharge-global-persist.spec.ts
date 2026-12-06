@@ -159,9 +159,7 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
 
     state.variants = Array.isArray(body.variants) ? body.variants : [];
     state.prices =
-      body.prices && typeof body.prices === "object"
-        ? (body.prices as Record<string, number>)
-        : {};
+      body.prices && typeof body.prices === "object" ? (body.prices as Record<string, number>) : {};
     state.revision += 1;
     state.updatedAt = new Date().toISOString();
     return route.fulfill({
@@ -247,8 +245,9 @@ test("dopłata przeżywa konflikt zapisu i ręczne „Pobierz ceny z arkusza”"
 
   const sent = sentSurchargeVariant(state)!;
   expect(sent.appliesToCategoryIds).toEqual(["laminowanie", "wlepki"]);
-  expect((state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY))
-    .toBe(true);
+  expect(
+    (state.variants as Array<{ key?: string }>).some((variant) => variant?.key === VARIANT_KEY)
+  ).toBe(true);
   await expect(badge).toHaveCount(0);
   await expect(listRow).toHaveCount(1);
   expect(errors).toEqual([]);
