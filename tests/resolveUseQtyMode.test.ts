@@ -133,17 +133,20 @@ describe("categorySupportsCustomSubgroups", () => {
   });
 
   it("excludes area/length categories the generic qty→price card can't reproduce", () => {
-    for (const id of [
-      "banner",
-      "folia",
-      "wycinanie-folii",
-      "canvas",
-      "wlepki",
-      "druk-cad",
-      "rollup",
-    ]) {
+    for (const id of ["banner", "folia", "wycinanie-folii", "canvas", "druk-cad", "rollup"]) {
       expect(categorySupportsCustomSubgroups(id)).toBe(false);
     }
+  });
+
+  // Naprawa: wlepki jest m²-cenioną kategorią (grupy/tabele z
+  // getCombinedMaterials), ALE to nie wyklucza qty-cenionych DODATKÓW (np.
+  // "laminowanie wielkoformatowe") jako osobnego, addytywnego custom
+  // subgroup — identyczny wzorzec co "solwent" powyżej. Router montuje
+  // generyczny renderer dla wlepki bezwarunkowo (nie jest w
+  // NATIVE_SUBGROUP_RENDERER_CATEGORIES ani VIEW_SELF_MOUNTS_SUBGROUPS), więc
+  // nowy custom subgroup nie staje się osieroconym kluczem.
+  it("wlepki wspiera custom subgroups (dodatki qty, np. laminowanie wielkoformatowe)", () => {
+    expect(categorySupportsCustomSubgroups("wlepki")).toBe(true);
   });
 
   it("excludes the modifiers pseudo-category", () => {

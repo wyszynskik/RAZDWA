@@ -869,10 +869,10 @@ function getCategorySectionTitle(category: PriceCategory, key: string): string {
  *     broszury-katalogi: nakład / próg ilościowy — a qty→price card is the
  *     right shape (the declared calcScheme drives rendering, see
  *     classifyVariantsIntoProducts / resolveFormCalcScheme).
- * Excluded on purpose: area/length categories (banner, folia, solwent,
- * wycinanie-folii, canvas, wlepki, druk-cad, roll-up) price by m²/mb/wymiar,
- * which the generic card cannot reproduce; and "modifiers" (global surcharges,
- * not a product list).
+ * Excluded on purpose: area/length categories (banner, folia, wycinanie-folii,
+ * canvas, druk-cad, roll-up) price by m²/mb/wymiar for their OWN native
+ * materials, which the generic card cannot reproduce; and "modifiers" (global
+ * surcharges, not a product list).
  */
 const CUSTOM_SUBGROUP_CATEGORIES: ReadonlySet<string> = new Set([
   "plakaty-a4-a3",
@@ -893,6 +893,14 @@ const CUSTOM_SUBGROUP_CATEGORIES: ReadonlySet<string> = new Set([
   // #/solwent-plakaty → "solwent" (patrz ROUTE_TO_PRICE_CATEGORY_ID).
   "plakaty-wf",
   "solwent",
+  // Wlepki: materiały m²/tabele szt (getCombinedMaterials, "Nowy materiał")
+  // nadal NIE idą przez custom subgroup — ten przełącznik dotyczy tylko
+  // DODATKÓW cenionych za sztukę (np. "laminowanie wielkoformatowe"), które
+  // nie mają własnego, natywnego prefiksu w getAddablePrefixOptions. Router
+  // montuje dla "wlepki" generyczny renderer bezwarunkowo (nie jest w
+  // NATIVE_SUBGROUP_RENDERER_CATEGORIES ani VIEW_SELF_MOUNTS_SUBGROUPS), więc
+  // nowy custom subgroup trafia do klienta, nie staje się osieroconym kluczem.
+  "wlepki",
 ]);
 
 /**

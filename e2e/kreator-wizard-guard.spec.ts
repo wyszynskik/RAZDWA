@@ -3,10 +3,16 @@ import { test, expect, type Page } from "@playwright/test";
 /**
  * Etap 1a kreatora „Dodaj wariant" (plan-kreator-wariantow.md, sekcja 2 R1 /
  * opcja 2C). Dowodzi:
- *  - Wlepki (kategoria powierzchniowa bez podgrup w kreatorze): komunikat
- *    strażnika widoczny, „Dodaj" nieaktywny, a nawet po wymuszonym kliknięciu
- *    handler robi wczesny return — localStorage cen i wariantów bez zmian.
+ *  - Wycinanie z folii (kategoria powierzchniowa bez podgrup w kreatorze):
+ *    komunikat strażnika widoczny, „Dodaj" nieaktywny, a nawet po wymuszonym
+ *    kliknięciu handler robi wczesny return — localStorage cen i wariantów
+ *    bez zmian.
  *  - Ulotki (kategoria ilościowa): dodanie wariantu działa jak dotąd.
+ *
+ * Wlepki NIE jest tu już użyte: naprawa „odblokuj custom subgroups dla
+ * wlepki (dodatki qty)" dodała tę kategorię do CUSTOM_SUBGROUP_CATEGORIES,
+ * więc strażnik anty-osieroconego-klucza już jej nie blokuje (patrz
+ * ustawienia-wizard-guard.test.ts).
  *
  * GAS zastubowany — test nie dotyka arkusza klientki.
  */
@@ -58,13 +64,13 @@ test.describe("Kreator — strażnik Etap 1a", () => {
     page.on("dialog", (dialog) => dialog.accept());
   });
 
-  test("Wlepki: komunikat + przycisk nieaktywny, brak zapisu po próbie dodania", async ({
+  test("Wycinanie z folii: komunikat + przycisk nieaktywny, brak zapisu po próbie dodania", async ({
     page,
   }) => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
 
-    await selectCategory(page, "wlepki");
+    await selectCategory(page, "wycinanie-folii");
 
     await expect(page.locator("#wizard-guard-msg")).toBeVisible();
     await expect(page.locator("#btn-add-row")).toBeDisabled();
