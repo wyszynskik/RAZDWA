@@ -1108,7 +1108,10 @@ body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
   display: grid;
   gap: 16px;
   overflow: auto;
-  max-height: calc(100vh - 220px);
+  /* Okno cen sięga niemal pełnej wysokości widoku, równając do bocznej kolumny
+     akcji. Faktycznym scrollerem jest .main-content-card (overflow-y:auto), więc
+     mniejszy odstęp nie powoduje przycięcia — nadmiar przejmuje karta. */
+  max-height: calc(100vh - 140px);
   padding-right: 4px;
 }
 
@@ -3763,12 +3766,58 @@ a.employee-mode-btn {
 .settings-wizard-header--collapsible::after {
   content: "▸";
   margin-left: auto;
-  color: #64748b;
+  /* Wyraźny, większy trójkącik z obszarem kliknięcia min. 24×24 px. */
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  color: #2563eb;
   transition: transform 0.15s ease;
 }
 
 details[open] > .settings-wizard-header--collapsible::after {
   transform: rotate(90deg);
+}
+
+/* Modal błędu kreatorów Ustawień (walidacja/kolizja) — zob. showAddErrorModal. */
+.settings-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.settings-modal {
+  max-width: min(440px, 100%);
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--text-primary, #0f2035);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.32);
+}
+
+.settings-modal-msg {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.settings-modal-ok {
+  justify-self: end;
+  min-width: 96px;
 }
 
 .settings-pending-badge {

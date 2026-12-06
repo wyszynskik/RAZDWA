@@ -61,6 +61,17 @@ async function stubAppsScript(page: Page): Promise<void> {
 async function openSettings(page: Page): Promise<void> {
   await page.goto("/#/ustawienia");
   await expect(page.locator("#new-price-category")).toBeVisible();
+  // Kreatory „Dodaj …" startują zwinięte (Zadanie H) — rozwijamy je, żeby pola
+  // formularzy były widoczne dla akcji Playwrighta (to samo, co zrobiłby admin).
+  await page.evaluate(() => {
+    document
+      .querySelectorAll<HTMLDetailsElement>(
+        "#add-material-group, #add-cad-format-group, #add-surcharge-group, #add-bulk-paper-group, .settings-backup-group"
+      )
+      .forEach((d) => {
+        d.open = true;
+      });
+  });
 }
 
 async function addSubgroupWithTier(page: Page, name: string): Promise<void> {
@@ -343,7 +354,10 @@ test.describe("Dodaj materiał — przypisanie do wielu kategorii", () => {
     await secondRow.locator(".tier-price").fill("20");
     await page.click("#btn-add-material");
 
-    await expect(page.locator("#save-msg")).toContainText("już istnieje");
+    // Kolizja pokazuje się teraz jako modal (Zadanie H p.3), nie tekst pod tabelą.
+    const modal = page.locator('[role="alertdialog"]');
+    await expect(modal).toBeVisible();
+    await expect(modal).toContainText("już istnieje");
   });
 
   test("materiał dodany relatywnie (+20% od innego materiału) mirroruje jego progi i niesie żywą formułę, nie zwykłe ceny", async ({

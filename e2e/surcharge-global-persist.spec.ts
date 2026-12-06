@@ -161,6 +161,10 @@ async function waitForCatalogSave(page: Page) {
 }
 
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
+  // Kreator „Dodaj dopłatę globalną" startuje zwinięty (Zadanie H) — rozwijamy.
+  await page.evaluate(() => {
+    document.querySelector<HTMLDetailsElement>("#add-surcharge-group")?.setAttribute("open", "");
+  });
   await page.fill("#new-surcharge-name", "Dwustronne");
   await page.fill("#new-surcharge-percent", "40");
   await page.evaluate(() => {

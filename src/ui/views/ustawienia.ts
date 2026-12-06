@@ -1966,9 +1966,33 @@ function humanizeSegment(value: string): string {
     .join(" ");
 }
 
-function getPriceLabel(key: string): string {
-  if (customPriceLabels[key]) return customPriceLabels[key];
+/**
+ * Czy zapisana etykieta klucza modifier-dyn jest starą, AUTOMATYCZNĄ wartością
+ * (dawny fallback getAutoPriceLabel = key.replace(/-/g," ") → "modifier dyn …"),
+ * a nie etykietą wpisaną ręcznie. Taką traktujemy jak auto i zastępujemy nowym
+ * formatem „Dopłata globalna: …". Dokładne dopasowanie do dawnego generatora,
+ * żeby nie skasować ręcznej etykiety, która przypadkiem zaczyna się podobnie.
+ *
+ * Exported for unit tests only.
+ */
+export function isLegacyModifierDynLabel(key: string, label: string): boolean {
+  return key.startsWith("modifier-dyn-") && label === key.replace(/-/g, " ");
+}
+
+/**
+ * Rozstrzyga etykietę wiersza: ręczna (customPriceLabels) wygrywa, chyba że jest
+ * to stara auto-etykieta dopłaty globalnej — wtedy wraca do świeżego auto.
+ * Czysta (bez DOM/mapy) — wywoływana przez getPriceLabel z customPriceLabels[key].
+ *
+ * Exported for unit tests only.
+ */
+export function resolvePriceLabelFor(key: string, customLabel: string | undefined): string {
+  if (customLabel && !isLegacyModifierDynLabel(key, customLabel)) return customLabel;
   return getAutoPriceLabel(key);
+}
+
+function getPriceLabel(key: string): string {
+  return resolvePriceLabelFor(key, customPriceLabels[key]);
 }
 
 /** Treść potwierdzenia usunięcia pozycji w Ustawieniach. Wspólna dla wszystkich
@@ -2000,6 +2024,61 @@ export function tombstoneConfirmMessage(label: string): string {
 /** Natywny confirm przed TRWAŁYM usunięciem wbudowanej pozycji (znacznik). */
 function confirmTombstone(label: string): boolean {
   return window.confirm(tombstoneConfirmMessage(label));
+}
+
+/**
+ * Modal błędu (walidacja/kolizja) dla kreatorów Ustawień: zamiast ulotnego
+ * tekstu pod tabelą (showStatus "error") pokazuje okno, którego nie da się
+ * przeoczyć. Dostępność: role="alertdialog", aria-modal, fokus na „OK",
+ * zamknięcie Esc lub kliknięciem w tło. Po zamknięciu fokus wraca na podany
+ * element (np. pole z błędem) albo na poprzednio aktywny. Brak zależności od
+ * stanu widoku — korzysta tylko z document, więc może żyć w zasięgu modułu.
+ */
+function showAddErrorModal(message: string, focusAfter?: HTMLElement | null): void {
+  const prevActive = (document.activeElement as HTMLElement | null) ?? null;
+
+  const overlay = document.createElement("div");
+  overlay.className = "settings-modal-overlay";
+
+  const dialog = document.createElement("div");
+  dialog.className = "settings-modal";
+  dialog.setAttribute("role", "alertdialog");
+  dialog.setAttribute("aria-modal", "true");
+
+  const msg = document.createElement("p");
+  msg.className = "settings-modal-msg";
+  msg.id = `settings-modal-msg-${Date.now()}`;
+  msg.textContent = message;
+  dialog.setAttribute("aria-labelledby", msg.id);
+
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.className = "btn-primary settings-modal-ok";
+  okBtn.textContent = "OK";
+
+  dialog.appendChild(msg);
+  dialog.appendChild(okBtn);
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+
+  function close(): void {
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    (focusAfter ?? prevActive)?.focus?.();
+  }
+  function onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    }
+  }
+
+  okBtn.addEventListener("click", close);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+  });
+  document.addEventListener("keydown", onKey, true);
+  okBtn.focus();
 }
 
 /** Etykieta wyliczona z klucza, bez nadpisania z customPriceLabels — baseline
@@ -2083,7 +2162,34 @@ export function getAutoPriceLabel(key: string): string {
     return `Koperta ${key.replace("koperty-", "").toUpperCase()}`;
   }
 
+  // Dopłata globalna (admin-defined): płaski klucz ceny modifier-dyn-{id}.
+  // Etykieta czytelna z definicji wariantu; fallback = id z myślnikami i
+  // podkreśleniami zamienionymi na spacje (gdy definicja jeszcze niewczytana).
+  if (key.startsWith("modifier-dyn-")) {
+    const id = key.slice("modifier-dyn-".length);
+    const def = getSurchargeDefinitions().find((s) => s.id === id);
+    const name = def?.label || id.replace(/[-_]/g, " ");
+    return `Dopłata globalna: ${name}`;
+  }
+
   return key.replace(/-/g, " ");
+}
+
+/**
+ * Tekst „Kategorie: A, B" (tylko odczyt) dla wiersza dopłaty globalnej. Zwraca
+ * null dla kluczy, które nie są dopłatą (modifier-dyn-*). Przy braku przypisania
+ * — komunikat „brak przypisanej kategorii". Czyta getSurchargeDefinitions (stan
+ * zapisany/zaaplikowany), więc świeżo dodana, niezapisana dopłata pokaże „brak"
+ * aż do „Zapisz cennik" — zgodnie z wymaganiem (źródło = getSurchargeDefinitions).
+ */
+function getSurchargeRowCategoriesText(key: string): string | null {
+  if (!key.startsWith("modifier-dyn-")) return null;
+  const id = key.slice("modifier-dyn-".length);
+  const def = getSurchargeDefinitions().find((s) => s.id === id);
+  const ids = def?.categoryIds ?? [];
+  if (ids.length === 0) return "brak przypisanej kategorii";
+  const labels = ids.map((cid) => BASE_PRICE_CATEGORIES.find((c) => c.id === cid)?.label ?? cid);
+  return `Kategorie: ${labels.join(", ")}`;
 }
 
 function getProductGroupLabel(label: string): string {
@@ -4067,6 +4173,12 @@ export const UstawieniaView: View = {
                 : `<input type="text" data-field="label" value="${escapeHtml(label)}" title="Etykieta generowana automatycznie — edytuj, aby nadpisać. Wyczyść pole, żeby wrócić do automatycznej." class="settings-input settings-input--label settings-product-label${useAltLabel ? " settings-product-label--alt" : ""}">`
             }
             ${materialSizeText ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;">${escapeHtml(materialSizeText)}</span>` : ""}
+            ${(() => {
+              const catsText = getSurchargeRowCategoriesText(key);
+              return catsText
+                ? `<span class="settings-product-surcharge-cats" style="display:block; font-size:0.8em; color:#7a8a9a;">${escapeHtml(catsText)}</span>`
+                : "";
+            })()}
             ${isPriceToComplete ? `<span class="settings-product-todo" title="Cena nie jest wpisana — pozycja nie trafi do koszyka, dopóki nie podasz ceny">⚠️ do uzupełnienia</span>` : ""}
             ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value}%` : `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value} zł`} od bazowego</span>` : ""}
           </td>
@@ -4787,7 +4899,7 @@ export const UstawieniaView: View = {
                   </button>
                 </div>
 
-              <details class="settings-add-group" id="add-material-group" style="margin-top:12px;" open>
+              <details class="settings-add-group" id="add-material-group" style="margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj materiał</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Dodaje materiał (np. nowy papier) od razu do wybranych kategorii — pojawi się
@@ -4860,7 +4972,7 @@ export const UstawieniaView: View = {
                 </div>
               </details>
 
-              <details class="settings-add-group" id="add-cad-format-group" style="margin-top:12px;" open>
+              <details class="settings-add-group" id="add-cad-format-group" style="margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj format CAD</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Dodaje nowy format CAD (np. inny rozmiar rolki) — pojawi się od razu w
@@ -4913,7 +5025,7 @@ export const UstawieniaView: View = {
                 </div>
               </details>
 
-              <details class="settings-add-group" id="add-surcharge-group" style="margin-top:12px;" open>
+              <details class="settings-add-group" id="add-surcharge-group" style="margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj dopłatę globalną</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Nowa dopłata procentowa (np. "Dwustronne +40%") — pojawi się jako checkbox w
@@ -4976,7 +5088,7 @@ export const UstawieniaView: View = {
                 <div id="surcharge-mismatch-warning" class="settings-warning" style="display:none; margin-top:10px; padding:8px 10px; border-radius:6px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; font-size:13px;"></div>
               </details>
 
-              <details class="settings-add-group" id="add-bulk-paper-group" style="display:none; margin-top:12px;" open>
+              <details class="settings-add-group" id="add-bulk-paper-group" style="display:none; margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj papier do kilku kategorii naraz</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Tworzy nową, niezależną podkategorię o tej samej nazwie w każdej zaznaczonej
@@ -5026,15 +5138,15 @@ export const UstawieniaView: View = {
 
               <hr class="settings-divider">
 
-              <div class="settings-backup-group">
-                <div class="settings-action-label">Kopia zapasowa i konserwacja</div>
+              <details class="settings-add-group settings-backup-group">
+                <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Kopia zapasowa i konserwacja</span></summary>
                 <button id="btn-config-export" type="button" class="btn-secondary settings-action-btn">⬇ Pobierz kopię konfiguracji</button>
                 <button id="btn-config-import" type="button" class="btn-secondary settings-action-btn">⬆ Wczytaj kopię konfiguracji</button>
                 <button id="btn-subgroup-backfill" type="button" class="btn-secondary settings-action-btn">↕ Uzupełnij kolejność podgrup</button>
                 <input id="config-import-file" type="file" accept="application/json,.json" style="display:none">
                 <p class="settings-action-hint">Kopia zawiera wyłącznie cennik, warianty i podgrupy — bez PIN-u, tokenów i zamówień. Wczytanie kopii zapisuje dane lokalnie; do arkusza trafiają dopiero po „Zapisz cennik”.</p>
                 <p class="settings-action-hint">Do importu wskaż wcześniej pobrany plik kopii konfiguracji. Po potwierdzeniu aplikacja automatycznie pobierze dodatkową kopię bezpieczeństwa bieżącego stanu z dopiskiem „-przed-importem” — nie musisz jej wybierać ani porównywać z importowanym plikiem; służy wyłącznie do ewentualnego cofnięcia tego importu w przyszłości.</p>
-              </div>
+              </details>
 
               <div id="prices-sync" class="prices-sync" style="display:none">
                 <div class="prices-sync-state"><span class="prices-sync-icon"></span><span class="prices-sync-label"></span></div>
@@ -6132,18 +6244,16 @@ export const UstawieniaView: View = {
     container.querySelector("#btn-add-material")?.addEventListener("click", () => {
       const name = (materialNameInput?.value ?? "").trim();
       if (!name) {
-        showStatus("⚠️ Wpisz nazwę materiału.", "error");
-        materialNameInput?.focus();
+        showAddErrorModal("⚠️ Wpisz nazwę materiału.", materialNameInput);
         return;
       }
 
       const materialId = slugifyKeySegment(name);
       if (!materialId) {
-        showStatus(
+        showAddErrorModal(
           "⚠️ Nazwa materiału musi zawierać przynajmniej jedną literę lub cyfrę.",
-          "error"
+          materialNameInput
         );
-        materialNameInput?.focus();
         return;
       }
 
@@ -6151,7 +6261,7 @@ export const UstawieniaView: View = {
         container.querySelectorAll<HTMLInputElement>(".new-material-category:checked")
       ).map((cb) => cb.value as DynamicMaterialCategoryId);
       if (checkedCategories.length === 0) {
-        showStatus("⚠️ Zaznacz przynajmniej jedną kategorię.", "error");
+        showAddErrorModal("⚠️ Zaznacz przynajmniej jedną kategorię.");
         return;
       }
 
@@ -6164,11 +6274,10 @@ export const UstawieniaView: View = {
         (c) => c === "dyplomyA4" || c === "dyplomyA5"
       );
       if (needsKredaPattern && !/^kreda-\d+$/.test(materialId)) {
-        showStatus(
+        showAddErrorModal(
           `⚠️ Dla Dyplomów A4/A5 nazwa materiału musi być dokładnie w formacie "kreda-250" lub "kreda-350" (sama liczba, bez "g" ani innych znaków). Wpisano: "${name}" → "${materialId}".`,
-          "error"
+          materialNameInput
         );
-        materialNameInput?.focus();
         return;
       }
 
@@ -6184,12 +6293,14 @@ export const UstawieniaView: View = {
         const rawValue = (materialRelativeValueInput?.value ?? "").replace(",", ".");
         const value = Number.parseFloat(rawValue);
         if (!baseMaterialId) {
-          showStatus("⚠️ Wybierz materiał bazowy.", "error");
+          showAddErrorModal("⚠️ Wybierz materiał bazowy.");
           return;
         }
         if (!Number.isFinite(value)) {
-          showStatus("⚠️ Wpisz poprawną wartość ceny relatywnej.", "error");
-          materialRelativeValueInput?.focus();
+          showAddErrorModal(
+            "⚠️ Wpisz poprawną wartość ceny relatywnej.",
+            materialRelativeValueInput
+          );
           return;
         }
         materialPriceFormula = { baseMaterialId, op: opValue, value };
@@ -6213,7 +6324,7 @@ export const UstawieniaView: View = {
         }
 
         if (tiers.length === 0) {
-          showStatus("⚠️ Dodaj przynajmniej jeden poprawny próg cenowy (od / cena).", "error");
+          showAddErrorModal("⚠️ Dodaj przynajmniej jeden poprawny próg cenowy (od / cena).");
           return;
         }
       }
@@ -6235,10 +6346,9 @@ export const UstawieniaView: View = {
           )
       );
       if (collisions.length > 0) {
-        showStatus(
+        showAddErrorModal(
           `⚠️ Materiał o takiej nazwie już istnieje/jest w niezapisanym drafcie w: ${collisions.join(", ")}. ` +
-            "Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”, jeśli chcesz poprawić ceny.",
-          "error"
+            "Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”, jeśli chcesz poprawić ceny."
         );
         return;
       }
@@ -6263,9 +6373,8 @@ export const UstawieniaView: View = {
 
         const materialValidation = variantSchema.safeParse(variantDef);
         if (!materialValidation.success) {
-          showStatus(
-            `⚠️ Nieprawidłowe dane materiału: ${materialValidation.error.issues[0]?.message ?? "nieznany błąd"}`,
-            "error"
+          showAddErrorModal(
+            `⚠️ Nieprawidłowe dane materiału: ${materialValidation.error.issues[0]?.message ?? "nieznany błąd"}`
           );
           return;
         }
@@ -6315,23 +6424,23 @@ export const UstawieniaView: View = {
 
       const name = (nameInput?.value ?? "").trim();
       if (!name) {
-        showStatus("⚠️ Wpisz nazwę formatu.", "error");
-        nameInput?.focus();
+        showAddErrorModal("⚠️ Wpisz nazwę formatu.", nameInput);
         return;
       }
 
       const formatId = slugifyKeySegment(name);
       if (!formatId) {
-        showStatus("⚠️ Nazwa formatu musi zawierać przynajmniej jedną literę lub cyfrę.", "error");
-        nameInput?.focus();
+        showAddErrorModal(
+          "⚠️ Nazwa formatu musi zawierać przynajmniej jedną literę lub cyfrę.",
+          nameInput
+        );
         return;
       }
 
       const baseLengthRaw = (baseLengthInput?.value ?? "").replace(",", ".");
       const baseLengthMm = Number.parseFloat(baseLengthRaw);
       if (!Number.isFinite(baseLengthMm) || baseLengthMm <= 0) {
-        showStatus("⚠️ Podaj poprawną długość bazową (mm).", "error");
-        baseLengthInput?.focus();
+        showAddErrorModal("⚠️ Podaj poprawną długość bazową (mm).", baseLengthInput);
         return;
       }
 
@@ -6348,7 +6457,7 @@ export const UstawieniaView: View = {
       const colorMb = parseRate(colorMbInput);
 
       if (bwFmt === null && bwMb === null && colorFmt === null && colorMb === null) {
-        showStatus("⚠️ Wypełnij przynajmniej jedną stawkę (Cz-B lub kolor).", "error");
+        showAddErrorModal("⚠️ Wypełnij przynajmniej jedną stawkę (Cz-B lub kolor).");
         return;
       }
 
@@ -6358,9 +6467,8 @@ export const UstawieniaView: View = {
         getDynamicCadFormats().some((f) => f.id === formatId) ||
         _draftVariantDefs.some((d) => d.categoryId === "druk-cad" && d.key === variantKey);
       if (isStaticCollision || isDynamicCollision) {
-        showStatus(
-          "⚠️ Format o takiej nazwie już istnieje/jest w niezapisanym drafcie. Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”.",
-          "error"
+        showAddErrorModal(
+          "⚠️ Format o takiej nazwie już istnieje/jest w niezapisanym drafcie. Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”."
         );
         return;
       }
@@ -6369,9 +6477,8 @@ export const UstawieniaView: View = {
 
       const cadFormatValidation = variantSchema.safeParse(variantDef);
       if (!cadFormatValidation.success) {
-        showStatus(
-          `⚠️ Nieprawidłowe dane formatu CAD: ${cadFormatValidation.error.issues[0]?.message ?? "nieznany błąd"}`,
-          "error"
+        showAddErrorModal(
+          `⚠️ Nieprawidłowe dane formatu CAD: ${cadFormatValidation.error.issues[0]?.message ?? "nieznany błąd"}`
         );
         return;
       }
@@ -6738,23 +6845,26 @@ export const UstawieniaView: View = {
     container.querySelector("#btn-add-surcharge")?.addEventListener("click", () => {
       const name = (surchargeNameInput?.value ?? "").trim();
       if (!name) {
-        showStatus("⚠️ Wpisz nazwę dopłaty.", "error");
-        surchargeNameInput?.focus();
+        showAddErrorModal("⚠️ Wpisz nazwę dopłaty.", surchargeNameInput);
         return;
       }
 
       const surchargeId = slugifyKeySegment(name);
       if (!surchargeId) {
-        showStatus("⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.", "error");
-        surchargeNameInput?.focus();
+        showAddErrorModal(
+          "⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.",
+          surchargeNameInput
+        );
         return;
       }
 
       const percentRaw = (surchargePercentInput?.value ?? "").replace(",", ".");
       const percentValue = Number.parseFloat(percentRaw);
       if (!Number.isFinite(percentValue) || percentValue <= 0) {
-        showStatus("⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.", "error");
-        surchargePercentInput?.focus();
+        showAddErrorModal(
+          "⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.",
+          surchargePercentInput
+        );
         return;
       }
 
@@ -6762,7 +6872,7 @@ export const UstawieniaView: View = {
         container.querySelectorAll<HTMLInputElement>(".new-surcharge-category:checked")
       ).map((cb) => cb.value);
       if (checkedCategories.length === 0) {
-        showStatus("⚠️ Zaznacz przynajmniej jedną kategorię.", "error");
+        showAddErrorModal("⚠️ Zaznacz przynajmniej jedną kategorię.");
         return;
       }
 
@@ -6771,9 +6881,8 @@ export const UstawieniaView: View = {
         getSurchargeDefinitions().some((s) => s.id === surchargeId) ||
         _draftVariantDefs.some((d) => d.key === assignmentKey);
       if (isCollision) {
-        showStatus(
-          "⚠️ Dopłata o takiej nazwie już istnieje/jest w niezapisanym drafcie. Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”.",
-          "error"
+        showAddErrorModal(
+          "⚠️ Dopłata o takiej nazwie już istnieje/jest w niezapisanym drafcie. Wybierz inną nazwę albo najpierw kliknij „Zapisz cennik”."
         );
         return;
       }
@@ -6781,9 +6890,8 @@ export const UstawieniaView: View = {
       const variantDef = buildSurchargeVariant(surchargeId, name, checkedCategories);
       const surchargeValidation = variantSchema.safeParse(variantDef);
       if (!surchargeValidation.success) {
-        showStatus(
-          `⚠️ Nieprawidłowe dane dopłaty: ${surchargeValidation.error.issues[0]?.message ?? "nieznany błąd"}`,
-          "error"
+        showAddErrorModal(
+          `⚠️ Nieprawidłowe dane dopłaty: ${surchargeValidation.error.issues[0]?.message ?? "nieznany błąd"}`
         );
         return;
       }
