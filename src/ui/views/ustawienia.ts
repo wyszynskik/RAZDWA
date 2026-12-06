@@ -2179,14 +2179,19 @@ export function getAutoPriceLabel(key: string): string {
  * Tekst „Kategorie: A, B" (tylko odczyt) dla wiersza dopłaty globalnej. Zwraca
  * null dla kluczy, które nie są dopłatą (modifier-dyn-*). Przy braku przypisania
  * — komunikat „brak przypisanej kategorii". Czyta getSurchargeDefinitions (stan
- * zapisany/zaaplikowany), więc świeżo dodana, niezapisana dopłata pokaże „brak"
- * aż do „Zapisz cennik" — zgodnie z wymaganiem (źródło = getSurchargeDefinitions).
+ * zapisany/zaaplikowany) i dodatkowo surchargeDrafts (stan niezapisany), żeby
+ * świeżo dodana dopłata — zanim trafi do arkusza przez „Zapisz cennik" — też
+ * pokazywała swoje kategorie, zamiast „brak przypisanej kategorii" (ten sam
+ * fallback co w collectSurchargeRows na liście dopłat, linia ~6711).
  */
-function getSurchargeRowCategoriesText(key: string): string | null {
+export function getSurchargeRowCategoriesText(key: string): string | null {
   if (!key.startsWith("modifier-dyn-")) return null;
   const id = key.slice("modifier-dyn-".length);
   const def = getSurchargeDefinitions().find((s) => s.id === id);
-  const ids = def?.categoryIds ?? [];
+  const ids =
+    def?.categoryIds ??
+    getSurchargeDrafts().find((d) => d.id === id)?.variant.appliesToCategoryIds ??
+    [];
   if (ids.length === 0) return "brak przypisanej kategorii";
   const labels = ids.map((cid) => BASE_PRICE_CATEGORIES.find((c) => c.id === cid)?.label ?? cid);
   return `Kategorie: ${labels.join(", ")}`;
