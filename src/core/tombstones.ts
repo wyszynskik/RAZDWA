@@ -41,7 +41,12 @@ export const TOMBSTONE_PREFIX = "__deleted__";
  * zwykłego delete. Celowo wąska lista — dla pozostałych kategorii zachowanie
  * ✕ jest niezmienione.
  */
-export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = ["zaproszenia", "ulotki"];
+export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
+  "zaproszenia",
+  "ulotki",
+  "dyplomy",
+  "dyplomy-eko",
+];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
   return TOMBSTONE_ALLOWED_CATEGORIES.includes(categoryId);
