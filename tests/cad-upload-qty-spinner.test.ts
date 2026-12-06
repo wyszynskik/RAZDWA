@@ -17,4 +17,18 @@ describe("CAD Upload — natywne strzałki ilości w wierszu pliku", () => {
     expect(qtyInputTag).toContain('min="1"');
     expect(qtyInputTag).toContain('step="1"');
   });
+
+  it("CSS nie ukrywa natywnych strzałek i zostawia miejsce na spinner", () => {
+    const html = readFileSync(
+      join(__dirname, "..", "docs", "categories", "cad-upload.html"),
+      "utf-8"
+    );
+    const qtyRule = html.match(/td\.col-qty input\[type="number"\] \{[^}]*\}/);
+    expect(qtyRule).not.toBeNull();
+    expect(qtyRule![0]).not.toContain("textfield");
+    expect(html).not.toMatch(/col-qty input\[type="number"\]::-webkit-(?:outer|inner)-spin-button/);
+    const width = Number(qtyRule![0].match(/width:\s*(\d+)px/)?.[1]);
+    expect(width).toBeGreaterThanOrEqual(52);
+    expect(html).toMatch(/\.results-table \.col-qty\s*\{ width: 72px; min-width: 72px; \}/);
+  });
 });

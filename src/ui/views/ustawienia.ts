@@ -121,6 +121,7 @@ import {
   isTombstoneKey,
   isTombstoned,
   isTombstoneAllowedForCategory,
+  isTombstoneSuppressedKey,
   stripTombstonedOriginals,
 } from "../../core/tombstones";
 import {
@@ -4229,7 +4230,8 @@ export const UstawieniaView: View = {
           // trwałego usunięcia zamiast zwykłego delete — bez tego fabryczny klucz
           // wraca po scaleniu z fabryką/arkuszem. Dla WSZYSTKICH innych kategorii
           // zachowanie ✕ jest niezmienione.
-          const useTombstone = isTombstoneAllowedForCategory(active.id);
+          const useTombstone =
+            isTombstoneAllowedForCategory(active.id) && isTombstoneSuppressedKey(active.id, key);
           if (useTombstone ? !confirmTombstone(label) : !confirmDelete(label)) return;
           delete prices[key];
           delete customPriceLabels[key];

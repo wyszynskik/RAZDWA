@@ -52,6 +52,23 @@ export function isTombstoneAllowedForCategory(categoryId: string): boolean {
   return TOMBSTONE_ALLOWED_CATEGORIES.includes(categoryId);
 }
 
+const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
+  zaproszenia: /^zaproszenia-/,
+  ulotki: /^ulotki-(?:jed|dwu)-[a-z0-9]+-\d+$/i,
+  dyplomy: /^dyplomy-qty-\d+$/,
+  "dyplomy-eko": /^dyplomy-eko-[A-Za-z0-9]+-qty-\d+$/,
+};
+
+/**
+ * Czy dla tego klucza istnieje tłumienie w warstwie odczytu. Tylko wtedy ✕
+ * zapisuje znacznik i obiecuje trwałość; inne klucze tych samych kategorii
+ * dostają zwykłe usunięcie.
+ */
+export function isTombstoneSuppressedKey(categoryId: string, key: string): boolean {
+  const family = SUPPRESSED_KEY_FAMILIES[categoryId];
+  return family ? family.test(key) : false;
+}
+
 export function buildTombstoneKey(originalKey: string): string {
   return `${TOMBSTONE_PREFIX}${originalKey}`;
 }
