@@ -3,7 +3,7 @@ import { calculatePrice } from "../core/pricing";
 import { formatPLN } from "../core/money";
 import { getPrice } from "../services/priceService";
 import { PriceTable } from "../core/types";
-import { resolveStoredPrice, getInterpolatedPrice } from "../core/compat";
+import { resolveStoredPrice, getInterpolatedPrice, tombstonedQuantities } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
 const fullData: any = getPrice("plakaty") as any;
@@ -434,20 +434,39 @@ export function resolveDuzyCanonTierPrice(
   return Number.isFinite(stored) && stored > 0 ? stored : defaultPrice;
 }
 
+/** Parsuje ilość z klucza o znanym prefiksie `{prefix}{qty}` — bez tego nie da się użyć tombstonedQuantities z compat.ts. */
+function parseQtyAfterPrefix(prefix: string): (key: string) => number | null {
+  return (key: string) => {
+    if (!key.startsWith(prefix)) return null;
+    const rest = key.slice(prefix.length);
+    return /^\d+$/.test(rest) ? Number.parseInt(rest, 10) : null;
+  };
+}
+
 /**
  * Progi danego wariantu z cenami rozwiązanymi z magazynu (fallback do wartości
  * domyślnych). Wspólne źródło dla kalkulatora i legendy — zwraca nową tablicę,
  * nie mutuje DUZY_CANON_TABLE.
+ *
+ * Trwałe usunięcie: próg znacznikowany __deleted__ jest wycięty PRZED
+ * rozwiązaniem ceny — resolveDuzyCanonTierPrice/resolveStoredPrice sam z siebie
+ * wraca do ceny domyślnej dla tombstonowanego klucza (D-102 dla zwykłego
+ * nadpisania), więc filtr musi być tutaj, inaczej usunięty próg wróciłby z
+ * fabryczną ceną zamiast zniknąć.
  */
 export function getDuzyCanonEffectiveTiers(
   variantId: string
 ): Array<{ qty: number; price: number }> {
   const variant = DUZY_CANON_TABLE.variants.find((v: any) => v.id === variantId);
   if (!variant) return [];
-  return variant.tiers.map((t: any) => ({
-    qty: t.qty,
-    price: resolveDuzyCanonTierPrice(variantId, t.qty, t.price),
-  }));
+  const prefix = `plakaty-duzy-canon-${variantId}-`;
+  const removedQuantities = tombstonedQuantities(prefix, parseQtyAfterPrefix(prefix));
+  return variant.tiers
+    .filter((t: any) => !removedQuantities.has(t.qty))
+    .map((t: any) => ({
+      qty: t.qty,
+      price: resolveDuzyCanonTierPrice(variantId, t.qty, t.price),
+    }));
 }
 
 export interface PlakatyDuzyCanonInput {
@@ -599,9 +618,17 @@ export function calculatePlakatyDuzyCanon(input: PlakatyDuzyCanonInput): Plakaty
   const variant = DUZY_CANON_TABLE.variants.find((v: any) => v.id === input.variantId);
   if (!variant) throw new Error(`Unknown duży canon variant: ${input.variantId}`);
 
+  const effectiveTiers = getDuzyCanonEffectiveTiers(input.variantId);
+  // D-102: wszystkie progi wariantu trwale usunięte → brak cennika, zamiast
+  // crashu w interpolacji/breakdownie. Łapane przez istniejący try/catch w
+  // widoku (plakaty-a4-a3.ts recalculate) → „—" + blokada koszyka.
+  if (effectiveTiers.length === 0) {
+    throw new Error(`Brak progu cenowego dla wariantu: ${variant.name}`);
+  }
+
   return assembleDuzyCanonResult({
     variantName: variant.name,
-    effectiveTiers: getDuzyCanonEffectiveTiers(input.variantId),
+    effectiveTiers,
     qty: input.qty,
     express: input.express,
     checkedSurchargeIds: input.checkedSurchargeIds,
@@ -662,32 +689,46 @@ export function duzyCanonSatynaVariantId(format: PlakatySatynaFormat): string {
 }
 
 /**
- * Wszystkie 11 progów satyny 200 g danego formatu rozwiązane z magazynu
- * (D-105): wartość z Ustawień albo domyślna (tylko A4). A3 bez domyślnych →
- * punkty niewypełnione mają NaN. Zwraca KOMPLET 11 progów (nie filtruje) —
- * kompletność sprawdza `isDuzyCanonSatynaPriceable`.
+ * Wszystkie progi satyny 200 g danego formatu rozwiązane z magazynu (D-105):
+ * wartość z Ustawień albo domyślna (tylko A4). A3 bez domyślnych → punkty
+ * niewypełnione mają NaN. Trwale usunięty próg jest wycięty z listy (inaczej
+ * resolveStoredPrice wróciłby do ceny domyślnej dla tombstonowanego klucza —
+ * próg "wróciłby" zamiast zniknąć); kompletność POZOSTAŁYCH progów sprawdza
+ * `isDuzyCanonSatynaPriceable`.
  */
 export function getDuzyCanonSatynaResolvedTiers(
   format: PlakatySatynaFormat
 ): Array<{ qty: number; price: number }> {
   const variantId = duzyCanonSatynaVariantId(format);
+  const prefix = `plakaty-duzy-canon-${variantId}-`;
+  const removedQuantities = tombstonedQuantities(prefix, parseQtyAfterPrefix(prefix));
   const defaults = format === "a4" ? DUZY_CANON_SATYNA_200.defaultsA4 : {};
-  return DUZY_CANON_SATYNA_200.qtys.map((qty) => ({
-    qty,
-    price: resolveStoredPrice(`plakaty-duzy-canon-${variantId}-${qty}`, defaults[qty] ?? NaN),
-  }));
+  return DUZY_CANON_SATYNA_200.qtys
+    .filter((qty) => !removedQuantities.has(qty))
+    .map((qty) => ({
+      qty,
+      price: resolveStoredPrice(`${prefix}${qty}`, defaults[qty] ?? NaN),
+    }));
 }
 
 /**
- * D-102 all-or-nothing per format: satyna wyceniana tylko gdy WSZYSTKIE progi
- * formatu są dodatnie. Jeden pusty/0 próg → cały format niewycenialny (blokada,
- * „—"), nigdy interpolacja z pustym progiem (dałaby dodatnią śmieciową cenę).
+ * D-102 all-or-nothing per format: satyna wyceniana tylko gdy WSZYSTKIE
+ * (pozostałe, nie trwale usunięte) progi formatu są dodatnie. Jeden pusty/0
+ * próg → cały format niewycenialny (blokada, „—"), nigdy interpolacja z
+ * pustym progiem (dałaby dodatnią śmieciową cenę). Trwałe usunięcie
+ * WSZYSTKICH progów też blokuje (requiredCount<=0 → false), zamiast fałszywie
+ * zaliczyć pustą listę jako "komplet".
  */
 export function isDuzyCanonSatynaPriceable(format: PlakatySatynaFormat): boolean {
+  const variantId = duzyCanonSatynaVariantId(format);
+  const prefix = `plakaty-duzy-canon-${variantId}-`;
+  const removedQuantities = tombstonedQuantities(prefix, parseQtyAfterPrefix(prefix));
+  const requiredCount = DUZY_CANON_SATYNA_200.qtys.length - removedQuantities.size;
+  if (requiredCount <= 0) return false;
+
   const tiers = getDuzyCanonSatynaResolvedTiers(format);
   return (
-    tiers.length === DUZY_CANON_SATYNA_200.qtys.length &&
-    tiers.every((t) => Number.isFinite(t.price) && t.price > 0)
+    tiers.length === requiredCount && tiers.every((t) => Number.isFinite(t.price) && t.price > 0)
   );
 }
 

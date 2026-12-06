@@ -46,6 +46,8 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "ulotki",
   "dyplomy",
   "dyplomy-eko",
+  "plakaty-a4-a3",
+  "wizytowki",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -57,6 +59,16 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   ulotki: /^ulotki-(?:jed|dwu)-[a-z0-9]+-\d+$/i,
   dyplomy: /^dyplomy-qty-\d+$/,
   "dyplomy-eko": /^dyplomy-eko-[A-Za-z0-9]+-qty-\d+$/,
+  // Duży Canon: kreda (4 warianty) + satyna 200g (2 formaty), klucz
+  // `plakaty-duzy-canon-{variantId}-{qty}`. Solwent m2/format (inny baseId:
+  // "solwent"/"plakaty-wf") nie wchodzi — poza zakresem tej kategorii.
+  "plakaty-a4-a3":
+    /^plakaty-duzy-canon-(?:a4|a3)-(?:170-kreda-130-170|200-kreda-200|200-satyna-200)-\d+$/,
+  // Standard (85x55/90x50 × none/matt_gloss/softtouch) + DELUXE (uv3d_softtouch,
+  // uv3d_gold_softtouch) — obie rodziny idą przez mergeStoredQuantityTable,
+  // więc jedna ✕ ma jednolite zachowanie w całej zakładce „Wizytówki".
+  wizytowki:
+    /^wizytowki-(?:(?:85x55|90x50)-(?:none|matt_gloss|softtouch)|deluxe_(?:uv3d_softtouch|uv3d_gold_softtouch))-\d+szt$/,
 };
 
 /**

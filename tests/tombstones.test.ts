@@ -97,21 +97,23 @@ describe("tombstones — stripTombstonedOriginals", () => {
 });
 
 describe("tombstones — zakres kategorii", () => {
-  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko", () => {
+  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko, plakaty-a4-a3, wizytowki", () => {
     expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual([
       "zaproszenia",
       "ulotki",
       "dyplomy",
       "dyplomy-eko",
+      "plakaty-a4-a3",
+      "wizytowki",
     ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
     expect(isTombstoneAllowedForCategory("dyplomy")).toBe(true);
     expect(isTombstoneAllowedForCategory("dyplomy-eko")).toBe(true);
+    expect(isTombstoneAllowedForCategory("plakaty-a4-a3")).toBe(true);
+    expect(isTombstoneAllowedForCategory("wizytowki")).toBe(true);
     expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
-    expect(isTombstoneAllowedForCategory("plakaty-a4-a3")).toBe(false);
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
-    expect(isTombstoneAllowedForCategory("wizytowki")).toBe(false);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
     expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
   });
@@ -136,5 +138,38 @@ describe("tombstones — tylko rodziny kluczy z tłumieniem", () => {
     expect(isTombstoneSuppressedKey("zaproszenia", "zaproszenia-a6-single-normal-50")).toBe(true);
     expect(isTombstoneSuppressedKey("solwent", "solwent-150g-1")).toBe(false);
     expect(isTombstoneSuppressedKey("modifiers", "modifier-modigliani")).toBe(false);
+  });
+
+  it("Plakaty A4-A3: Duży Canon (kreda + satyna) tak, solwent/format nie", () => {
+    expect(
+      isTombstoneSuppressedKey("plakaty-a4-a3", "plakaty-duzy-canon-a4-170-kreda-130-170-50")
+    ).toBe(true);
+    expect(
+      isTombstoneSuppressedKey("plakaty-a4-a3", "plakaty-duzy-canon-a3-200-kreda-200-100")
+    ).toBe(true);
+    expect(
+      isTombstoneSuppressedKey("plakaty-a4-a3", "plakaty-duzy-canon-a4-200-satyna-200-250")
+    ).toBe(true);
+    expect(isTombstoneSuppressedKey("plakaty-a4-a3", "solwent-150g-1-50")).toBe(false);
+    expect(isTombstoneSuppressedKey("plakaty-a4-a3", "plakaty-format-120g-formatowe-594x841")).toBe(
+      false
+    );
+    expect(isTombstoneSuppressedKey("plakaty-a4-a3", "plakaty-maly-canon-margin-170-A4-10")).toBe(
+      false
+    );
+  });
+
+  it("Wizytówki: standard + softtouch + deluxe tak, modyfikatory nie (D-105)", () => {
+    expect(isTombstoneSuppressedKey("wizytowki", "wizytowki-85x55-none-50szt")).toBe(true);
+    expect(isTombstoneSuppressedKey("wizytowki", "wizytowki-90x50-matt_gloss-100szt")).toBe(true);
+    expect(isTombstoneSuppressedKey("wizytowki", "wizytowki-85x55-softtouch-250szt")).toBe(true);
+    expect(isTombstoneSuppressedKey("wizytowki", "wizytowki-deluxe_uv3d_softtouch-50szt")).toBe(
+      true
+    );
+    expect(
+      isTombstoneSuppressedKey("wizytowki", "wizytowki-deluxe_uv3d_gold_softtouch-50szt")
+    ).toBe(true);
+    expect(isTombstoneSuppressedKey("wizytowki", "modifier-satyna")).toBe(false);
+    expect(isTombstoneSuppressedKey("wizytowki", "modifier-express")).toBe(false);
   });
 });

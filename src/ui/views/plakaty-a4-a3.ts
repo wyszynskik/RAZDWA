@@ -181,11 +181,23 @@ export const PlakatyA4A3View: View = {
         return tier ? formatPLN(tier.price) : fallback;
       };
 
-      const duzyQuantities = getDuzyCanonEffectiveTiers("a4-170-kreda-130-170").map(
-        (tier) => tier.qty
-      );
+      // Unia ilości obu kolumn (nie tylko A4) — pojedynczo usunięty próg jednego
+      // wariantu (np. A4 170g, 50 szt) nie chowa wiersza dla A3, który może mieć
+      // tę ilość dalej wycenioną. getDuzyPrice i tak da „-" tam, gdzie progu nie ma.
+      const duzyQuantities170 = [
+        ...new Set([
+          ...getDuzyCanonEffectiveTiers("a4-170-kreda-130-170").map((tier) => tier.qty),
+          ...getDuzyCanonEffectiveTiers("a3-170-kreda-130-170").map((tier) => tier.qty),
+        ]),
+      ].sort((a, b) => a - b);
+      const duzyQuantities200 = [
+        ...new Set([
+          ...getDuzyCanonEffectiveTiers("a4-200-kreda-200").map((tier) => tier.qty),
+          ...getDuzyCanonEffectiveTiers("a3-200-kreda-200").map((tier) => tier.qty),
+        ]),
+      ].sort((a, b) => a - b);
 
-      const duzy170Rows = duzyQuantities
+      const duzy170Rows = duzyQuantities170
         .map(
           (qty) => `
           <tr>
@@ -197,7 +209,7 @@ export const PlakatyA4A3View: View = {
         )
         .join("");
 
-      const duzy200Rows = duzyQuantities
+      const duzy200Rows = duzyQuantities200
         .map(
           (qty) => `
           <tr>
