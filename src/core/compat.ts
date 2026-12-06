@@ -440,8 +440,12 @@ export function overrideTiersWithStoredPrices(
  * Trwałe usunięcie: zbiór ilości wycinanych z `tiers` PRZED scaleniem z
  * nadpisaniami, rekonstruowany z iteracji po znacznikach (filtr startsWith
  * prefiksu + istniejące parseQuantityFromKey) — bez nowego buildera klucza.
+ *
+ * Eksportowana też dla kategorii, które same budują tablicę progów (bypass
+ * mergeStoredNumericTiers) — np. dyplomy.ts — żeby filtrowały tombstonowane
+ * ilości tym samym mechanizmem, bez duplikowania logiki znacznika.
  */
-function tombstonedQuantities(
+export function tombstonedQuantities(
   prefix: string,
   parseQuantityFromKey: (key: string) => number | null
 ): Set<number> {

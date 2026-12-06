@@ -96,11 +96,19 @@ describe("tombstones — stripTombstonedOriginals", () => {
 });
 
 describe("tombstones — zakres kategorii", () => {
-  it("dozwolone: zaproszenia i ulotki", () => {
-    expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual(["zaproszenia", "ulotki"]);
+  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko", () => {
+    expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual([
+      "zaproszenia",
+      "ulotki",
+      "dyplomy",
+      "dyplomy-eko",
+    ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
+    expect(isTombstoneAllowedForCategory("dyplomy")).toBe(true);
+    expect(isTombstoneAllowedForCategory("dyplomy-eko")).toBe(true);
     expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
+    expect(isTombstoneAllowedForCategory("plakaty-a4-a3")).toBe(false);
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
     expect(isTombstoneAllowedForCategory("wizytowki")).toBe(false);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
