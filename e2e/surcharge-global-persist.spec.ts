@@ -144,20 +144,32 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
   });
 }
 
-// Czeka deterministycznie na odpowiedź POST catalog.save zamiast stałego
-// sleepa. Handler mocka ustawia state.lastSavePayload PRZED route.fulfill, więc
-// gdy ta obietnica się rozwiąże, payload jest już gotowy do odczytu (bez tego
-// odczyt state.lastSavePayload po waitForTimeout był wyścigiem → flake).
-async function waitForCatalogSave(page: Page) {
-  return page.waitForResponse((r) => {
-    if (r.request().method() !== "POST") return false;
-    if (!/\/e2e-surcharge\/exec$/.test(r.url())) return false;
-    try {
-      return JSON.parse(r.request().postData() ?? "null")?.type === "catalog.save";
-    } catch {
-      return false;
-    }
+// Klika „Zapisz cennik" i czeka na zapis przez OBSERWACJĘ stanu mocka
+// (state.lastSavePayload), nie przez page.waitForResponse. W CI predykat
+// waitForResponse oparty na request.postData() nie dopasowywał przechwyconego
+// POST-a (body przechwyconego żądania bywa niedostępne), więc obietnica nigdy
+// się nie rozwiązywała → timeout, choć POST docierał do handlera. Handler mocka
+// ustawia lastSavePayload synchronicznie przed route.fulfill, więc odczyt jest
+// deterministyczny. Reset na null przed klikiem gwarantuje, że czekamy na NOWY
+// zapis, a nie widzimy payloadu z poprzedniego.
+async function clickSaveAndWait(page: Page, state: GasState): Promise<void> {
+  state.lastSavePayload = null;
+  await page.click("#btn-save");
+  await expect.poll(() => state.lastSavePayload).not.toBeNull();
+}
+
+// Klika „Pobierz ceny z arkusza" i czeka, aż katalog zostanie pobrany. Klik
+// przez evaluate (a nie locator.click), bo w CI przycisk bywa w DOM, lecz
+// niewidoczny — locator.click czekałby na widoczność do timeoutu. Zakończenie
+// pobrania obserwujemy po rewizji w localStorage (mock zwraca ją w getState),
+// znów bez waitForResponse.
+async function clickFetchRemoteAndWait(page: Page, revision: number): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
   });
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("razdwa_catalog_revision")))
+    .toBe(String(revision));
 }
 
 async function addSurchargeViaUi(page: Page, categoryIds: string[]): Promise<void> {
@@ -194,7 +206,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   await expect(badge).toHaveCount(1);
 
   // Nieudany zapis (server_error) — definicja zostaje lokalnie.
-  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
+  await clickSaveAndWait(page, state);
   await expect(listRow).toHaveCount(1);
   await expect(badge).toHaveCount(1);
 
@@ -202,12 +214,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
   // wariantów podmieniany na zdalny (bez tej dopłaty). NIE może jej zgubić.
   state.revision = 9;
   state.updatedAt = new Date().toISOString();
-  await Promise.all([
-    page.waitForResponse((r) => /action=getState/.test(r.url())),
-    page.evaluate(() => {
-      document.querySelector<HTMLButtonElement>("#btn-fetch-remote")?.click();
-    }),
-  ]);
+  await clickFetchRemoteAndWait(page, state.revision);
 
   await expect(listRow).toHaveCount(1);
   await expect(listRow).toContainText("+40%");
@@ -215,10 +222,7 @@ test("dopłata przeżywa nieudany zapis i ręczne „Pobierz ceny z arkusza”",
 
   // Kolejny zapis — tym razem udany — wypycha dopłatę do arkusza.
   state.saveMode = "ok";
-  state.lastSavePayload = null;
-  // Deterministycznie: czekamy na POST catalog.save, więc state.lastSavePayload
-  // jest ustawiony zanim go odczytamy (eliminuje wyścig z waitForTimeout).
-  await Promise.all([waitForCatalogSave(page), page.click("#btn-save")]);
+  await clickSaveAndWait(page, state);
 
   const sentVariants = Array.isArray(state.lastSavePayload?.variants)
     ? (state.lastSavePayload!.variants as Array<{ key?: string; appliesToCategoryIds?: unknown }>)
