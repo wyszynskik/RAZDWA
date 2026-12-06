@@ -78,8 +78,9 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     window.location.reload = () => {};
   }, GAS_URL);
 
-  await page.route(/script\.google\.com.*action=getRevision/, (route) =>
-    route.fulfill({
+  await page.route(/script\.google\.com.*action=getRevision/, (route) => {
+    console.log("[DIAG] getRevision hit, state.revision=", state.revision);
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
@@ -87,8 +88,8 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
         catalogRevision: state.revision,
         catalogUpdatedAt: state.updatedAt,
       }),
-    })
-  );
+    });
+  });
   await page.route(/script\.google\.com.*action=getState/, (route) =>
     route.fulfill({
       status: 200,
@@ -111,6 +112,12 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
     } catch {
       body = null;
     }
+    console.log(
+      "[DIAG] exec POST hit, type=",
+      body?.type,
+      "postDataLen=",
+      (req.postData() ?? "").length
+    );
     if (!body || body.type !== "catalog.save") {
       return route.fulfill({
         status: 200,
@@ -155,7 +162,19 @@ async function installGasMock(page: Page, state: GasState): Promise<void> {
 async function clickSaveAndWait(page: Page, state: GasState): Promise<void> {
   state.lastSavePayload = null;
   await page.click("#btn-save");
-  await expect.poll(() => state.lastSavePayload).not.toBeNull();
+  try {
+    await expect.poll(() => state.lastSavePayload, { timeout: 8000 }).not.toBeNull();
+  } catch (e) {
+    const diag = await page.evaluate(() => ({
+      saveMsg: document.querySelector("#save-msg")?.textContent ?? "(brak #save-msg)",
+      rev: localStorage.getItem("razdwa_catalog_revision"),
+      dirty: localStorage.getItem("razdwa_config_dirty_at"),
+      fetchBtn: !!document.querySelector("#btn-fetch-remote"),
+      saveBtnDisabled: (document.querySelector("#btn-save") as HTMLButtonElement | null)?.disabled,
+    }));
+    console.log("[DIAG] clickSaveAndWait TIMEOUT, state:", JSON.stringify(diag));
+    throw e;
+  }
 }
 
 // Klika „Pobierz ceny z arkusza" i czeka, aż katalog zostanie pobrany. Klik
