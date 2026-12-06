@@ -97,7 +97,7 @@ describe("tombstones — stripTombstonedOriginals", () => {
 });
 
 describe("tombstones — zakres kategorii", () => {
-  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko, plakaty-a4-a3, wizytowki", () => {
+  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko, plakaty-a4-a3, wizytowki, canvas, wycinanie-folii", () => {
     expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual([
       "zaproszenia",
       "ulotki",
@@ -105,6 +105,8 @@ describe("tombstones — zakres kategorii", () => {
       "dyplomy-eko",
       "plakaty-a4-a3",
       "wizytowki",
+      "canvas",
+      "wycinanie-folii",
     ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
@@ -112,8 +114,17 @@ describe("tombstones — zakres kategorii", () => {
     expect(isTombstoneAllowedForCategory("dyplomy-eko")).toBe(true);
     expect(isTombstoneAllowedForCategory("plakaty-a4-a3")).toBe(true);
     expect(isTombstoneAllowedForCategory("wizytowki")).toBe(true);
+    expect(isTombstoneAllowedForCategory("canvas")).toBe(true);
+    expect(isTombstoneAllowedForCategory("wycinanie-folii")).toBe(true);
     expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
+    // Progi-tablice (overrideTiersWithStoredPrices/mergeStoredNumericTiers) bez
+    // zweryfikowanego D-102 guarda na puste tiers w widoku — poza zakresem tej
+    // rundy (patrz raport PR): banner, rollup, folia, wlepki.
+    expect(isTombstoneAllowedForCategory("banner")).toBe(false);
+    expect(isTombstoneAllowedForCategory("rollup")).toBe(false);
+    expect(isTombstoneAllowedForCategory("folia")).toBe(false);
+    expect(isTombstoneAllowedForCategory("wlepki")).toBe(false);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
     expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
   });
@@ -171,5 +182,30 @@ describe("tombstones — tylko rodziny kluczy z tłumieniem", () => {
     ).toBe(true);
     expect(isTombstoneSuppressedKey("wizytowki", "modifier-satyna")).toBe(false);
     expect(isTombstoneSuppressedKey("wizytowki", "modifier-express")).toBe(false);
+  });
+
+  it("Canvas: formaty z/bez oprawy + m² + własny rozmiar tak, EXPRESS nie", () => {
+    expect(isTombstoneSuppressedKey("canvas", "canvas-framed-50x30")).toBe(true);
+    expect(isTombstoneSuppressedKey("canvas", "canvas-unframed-120x80")).toBe(true);
+    expect(isTombstoneSuppressedKey("canvas", "canvas-m2-unframed")).toBe(true);
+    expect(isTombstoneSuppressedKey("canvas", "canvas-framed-custom-m2")).toBe(true);
+    expect(isTombstoneSuppressedKey("canvas", "canvas-framed-custom-border")).toBe(true);
+    expect(isTombstoneSuppressedKey("canvas", "canvas-unframed-custom-m2")).toBe(true);
+    // Nie istnieje w kodzie (ramka liczona tylko dla "z oprawą") — regex nie
+    // powinien przypadkiem dopasować nic szerszego.
+    expect(isTombstoneSuppressedKey("canvas", "canvas-unframed-custom-border")).toBe(false);
+    expect(isTombstoneSuppressedKey("canvas", "modifier-express")).toBe(false);
+  });
+
+  it("Wycinanie z folii: kolorowa/złoto-srebro (≥1m² i <1m²) tak, inne nie", () => {
+    expect(isTombstoneSuppressedKey("wycinanie-folii", "wycinanie-folii-kolorowa")).toBe(true);
+    expect(isTombstoneSuppressedKey("wycinanie-folii", "wycinanie-folii-kolorowa-ponizej")).toBe(
+      true
+    );
+    expect(isTombstoneSuppressedKey("wycinanie-folii", "wycinanie-folii-zloto-srebro")).toBe(true);
+    expect(
+      isTombstoneSuppressedKey("wycinanie-folii", "wycinanie-folii-zloto-srebro-ponizej")
+    ).toBe(true);
+    expect(isTombstoneSuppressedKey("wycinanie-folii", "modifier-express")).toBe(false);
   });
 });

@@ -48,6 +48,8 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "dyplomy-eko",
   "plakaty-a4-a3",
   "wizytowki",
+  "canvas",
+  "wycinanie-folii",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -69,6 +71,19 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   // więc jedna ✕ ma jednolite zachowanie w całej zakładce „Wizytówki".
   wizytowki:
     /^wizytowki-(?:(?:85x55|90x50)-(?:none|matt_gloss|softtouch)|deluxe_(?:uv3d_softtouch|uv3d_gold_softtouch))-\d+szt$/,
+  // Canvas: KAŻDY próg jest płaskim kluczem przez resolveStoredPrice (nie
+  // tablicą tiers) — tombstone nigdy nie pustoszy tablicy, tylko ignoruje
+  // nadpisanie i wraca do ceny fabrycznej z kodu (D-102 nieaplikowalne: brak
+  // stanu "bez ceny"). Formaty z oprawą/bez oprawy (5 rozmiarów × 2 tryby),
+  // "Sam wydruk" za m², i 3 stawki "Własny rozmiar" (ramka liczona tylko dla
+  // "z oprawą" — nie ma "canvas-unframed-custom-border").
+  canvas:
+    /^canvas-(?:framed|unframed)-\d+x\d+$|^canvas-m2-unframed$|^canvas-framed-custom-(?:m2|border)$|^canvas-unframed-custom-m2$/,
+  // Wycinanie z folii: 2 statyczne materiały (kolorowa, złoto/srebro), każdy
+  // z 2 płaskimi kluczami próg "<1m²"/"≥1m²" przez resolveStoredPrice — ten
+  // sam brak ryzyka D-102 co Canvas. Nowe (dynamicznie dodane) materiały nie
+  // mają klucza legacy i nie wchodzą w tę rodzinę.
+  "wycinanie-folii": /^wycinanie-folii-(?:kolorowa|zloto-srebro)(?:-ponizej)?$/,
 };
 
 /**
