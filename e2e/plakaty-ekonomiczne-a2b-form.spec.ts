@@ -277,6 +277,14 @@ test.describe("Plakaty ekonomiczne A4 (B) — nowa podgrupa przez formularz Usta
 
     // Export/import zachowuje oba progi.
     await openSettings(page);
+    // Sekcja „Kopia zapasowa i konserwacja" jest domyślnie zwinięta (details) —
+    // rozwiń ją, inaczej #btn-config-export jest w DOM, lecz niewidoczny i klik
+    // czeka na widoczność do timeoutu.
+    await page.evaluate(() => {
+      document
+        .querySelector<HTMLDetailsElement>(".settings-backup-group")
+        ?.setAttribute("open", "");
+    });
     const downloadPromise = page.waitForEvent("download");
     await page.click("#btn-config-export");
     const download = await downloadPromise;
