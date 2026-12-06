@@ -6,6 +6,7 @@ import {
   PRICES_STORAGE_KEY,
 } from "../services/priceService";
 import { priceStore } from "../services/priceStore";
+import { collectTombstonedKeys, originalKeyFromTombstone } from "./tombstones";
 
 export function money(n: any) {
   return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
@@ -334,6 +335,26 @@ export function hasCachedPrices(): boolean {
 }
 
 /**
+ * Zbiór ORYGINALNYCH kluczy oznaczonych znacznikiem trwałego usunięcia
+ * (core/tombstones.ts), z tego samego źródła co resolveStoredPrice — IDB
+ * cache najpierw (ścieżka IDB-primary), localStorage jako fallback (Node/
+ * testy/prywatne okno bez IDB). Znaczniki przechodzą przez reconcilePriceStore
+ * jak zwykłe rekordy (priceStoreSync.ts), więc po warmPriceCache() są w
+ * _priceCache pod kluczem `__deleted__<oryginał>`.
+ */
+function getTombstonedKeys(): Set<string> {
+  if (_priceCache !== null) {
+    const out = new Set<string>();
+    for (const key of _priceCache.keys()) {
+      const original = originalKeyFromTombstone(key);
+      if (original) out.add(original);
+    }
+    return out;
+  }
+  return collectTombstonedKeys(readStoredPrices());
+}
+
+/**
  * Resolve a single price — IDB first, localStorage fallback, then defaultValue.
  *
  * Ścieżki odczytu (w kolejności):
@@ -341,8 +362,15 @@ export function hasCachedPrices(): boolean {
  *   2. localStorage razdwa_prices — legacy override
  *   3. alias localStorage — obsługa wariantów 610x841 ↔ 594x841
  *   4. defaultValue — hardkodowana wartość z kodu kalkulatora
+ *
+ * Trwałe usunięcie (znacznik __deleted__<key>): nadpisanie jest ignorowane,
+ * funkcja zwraca defaultValue — jak gdyby nigdy nie było override'u. Samo
+ * "zniknięcie" pozycji z tablicy progów to zadanie mergeStoredNumericTiers/
+ * mergeStoredQuantityTable/overrideTiersWithStoredPrices, nie tej funkcji.
  */
 export function resolveStoredPrice(key: string, defaultValue: number): number {
+  if (getTombstonedKeys().has(key)) return defaultValue;
+
   // 1. IDB cache (primary)
   if (_priceCache !== null) {
     const cached = _priceCache.get(key);
@@ -382,22 +410,48 @@ export function resolveStoredPrice(key: string, defaultValue: number): number {
   return defaultValue;
 }
 
+function tierSuffix(tier: { min: number; max: number | null }): string {
+  return tier.max === null || tier.max > 50000 ? `${tier.min}+` : `${tier.min}-${tier.max}`;
+}
+
 /**
  * Override tier prices from localStorage using the naming convention
  *   `{prefix}-{min}-{max}` or `{prefix}-{min}+` for open-ended tiers.
  * Returns a new array with overridden prices; original is not mutated.
+ *
+ * Trwałe usunięcie: próg, którego klucz (`{prefix}-{suffix}`) niesie znacznik
+ * __deleted__, jest wycinany z wyniku — nie tylko tracą nadpisanie ceny.
  */
 export function overrideTiersWithStoredPrices(
   prefix: string,
   tiers: Array<{ min: number; max: number | null; price: number }>
 ): Array<{ min: number; max: number | null; price: number }> {
   const stored = readStoredPrices();
-  return tiers.map((tier) => {
-    const suffix =
-      tier.max === null || tier.max > 50000 ? `${tier.min}+` : `${tier.min}-${tier.max}`;
-    const key = `${prefix}-${suffix}`;
-    return typeof stored[key] === "number" ? { ...tier, price: stored[key] } : tier;
-  });
+  const tombstoned = getTombstonedKeys();
+  return tiers
+    .filter((tier) => !tombstoned.has(`${prefix}-${tierSuffix(tier)}`))
+    .map((tier) => {
+      const key = `${prefix}-${tierSuffix(tier)}`;
+      return typeof stored[key] === "number" ? { ...tier, price: stored[key] } : tier;
+    });
+}
+
+/**
+ * Trwałe usunięcie: zbiór ilości wycinanych z `tiers` PRZED scaleniem z
+ * nadpisaniami, rekonstruowany z iteracji po znacznikach (filtr startsWith
+ * prefiksu + istniejące parseQuantityFromKey) — bez nowego buildera klucza.
+ */
+function tombstonedQuantities(
+  prefix: string,
+  parseQuantityFromKey: (key: string) => number | null
+): Set<number> {
+  const out = new Set<number>();
+  for (const key of getTombstonedKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    const quantity = parseQuantityFromKey(key);
+    if (quantity !== null && Number.isFinite(quantity)) out.add(quantity);
+  }
+  return out;
 }
 
 export function mergeStoredNumericTiers<T extends { price: number }>(
@@ -408,7 +462,10 @@ export function mergeStoredNumericTiers<T extends { price: number }>(
   createTier: (quantity: number, price: number) => T
 ): T[] {
   const stored = readStoredPrices();
-  const merged = tiers.map((tier) => ({ ...tier }));
+  const removedQuantities = tombstonedQuantities(prefix, parseQuantityFromKey);
+  const merged = tiers
+    .filter((tier) => !removedQuantities.has(getQuantity(tier)))
+    .map((tier) => ({ ...tier }));
 
   for (const [key, value] of Object.entries(stored)) {
     if (!key.startsWith(prefix)) continue;
@@ -416,6 +473,7 @@ export function mergeStoredNumericTiers<T extends { price: number }>(
 
     const quantity = parseQuantityFromKey(key);
     if (quantity === null || !Number.isFinite(quantity)) continue;
+    if (removedQuantities.has(quantity)) continue;
 
     const existingIndex = merged.findIndex((tier) => getQuantity(tier) === quantity);
     if (existingIndex >= 0) {
@@ -434,7 +492,12 @@ export function mergeStoredQuantityTable(
   parseQuantityFromKey: (key: string) => number | null
 ): Record<number, number> {
   const stored = readStoredPrices();
-  const merged: Record<number, number> = { ...table };
+  const removedQuantities = tombstonedQuantities(prefix, parseQuantityFromKey);
+  const merged: Record<number, number> = {};
+  for (const [qtyKey, price] of Object.entries(table)) {
+    if (removedQuantities.has(Number(qtyKey))) continue;
+    merged[Number(qtyKey)] = price;
+  }
 
   for (const [key, value] of Object.entries(stored)) {
     if (!key.startsWith(prefix)) continue;
@@ -444,6 +507,7 @@ export function mergeStoredQuantityTable(
 
     const quantity = parseQuantityFromKey(key);
     if (quantity === null || !Number.isFinite(quantity)) continue;
+    if (removedQuantities.has(quantity)) continue;
     merged[quantity] = value;
   }
 
