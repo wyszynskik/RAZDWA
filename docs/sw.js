@@ -1,4 +1,4 @@
-var CACHE_VERSION = 'razdwa-v202612021717';
+var CACHE_VERSION = 'razdwa-v202612061817';
 
 self.addEventListener('install', function (event) {
   event.waitUntil(

@@ -3,6 +3,7 @@ import {
   TOMBSTONE_PREFIX,
   TOMBSTONE_ALLOWED_CATEGORIES,
   isTombstoneAllowedForCategory,
+  isTombstoneSuppressedKey,
   buildTombstoneKey,
   isTombstoneKey,
   originalKeyFromTombstone,
@@ -96,14 +97,44 @@ describe("tombstones — stripTombstonedOriginals", () => {
 });
 
 describe("tombstones — zakres kategorii", () => {
-  it("dozwolone: zaproszenia i ulotki", () => {
-    expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual(["zaproszenia", "ulotki"]);
+  it("dozwolone: zaproszenia, ulotki, dyplomy, dyplomy-eko", () => {
+    expect(TOMBSTONE_ALLOWED_CATEGORIES).toEqual([
+      "zaproszenia",
+      "ulotki",
+      "dyplomy",
+      "dyplomy-eko",
+    ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
+    expect(isTombstoneAllowedForCategory("dyplomy")).toBe(true);
+    expect(isTombstoneAllowedForCategory("dyplomy-eko")).toBe(true);
     expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
+    expect(isTombstoneAllowedForCategory("plakaty-a4-a3")).toBe(false);
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
     expect(isTombstoneAllowedForCategory("wizytowki")).toBe(false);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
     expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
+  });
+});
+
+describe("tombstones — tylko rodziny kluczy z tłumieniem", () => {
+  it("Ulotki: progi ilości tak, inne klucze nie", () => {
+    expect(isTombstoneSuppressedKey("ulotki", "ulotki-jed-a6-100")).toBe(true);
+    expect(isTombstoneSuppressedKey("ulotki", "ulotki-dwu-a4-1500")).toBe(true);
+    expect(isTombstoneSuppressedKey("ulotki", "ulotki-papier-ekstra")).toBe(false);
+    expect(isTombstoneSuppressedKey("ulotki", "modifier-dyn-abc")).toBe(false);
+  });
+
+  it("Dyplomy i Dyplomy Eko: tylko progi qty", () => {
+    expect(isTombstoneSuppressedKey("dyplomy", "dyplomy-qty-10")).toBe(true);
+    expect(isTombstoneSuppressedKey("dyplomy", "dyplomy-papier-kreda-a4")).toBe(false);
+    expect(isTombstoneSuppressedKey("dyplomy-eko", "dyplomy-eko-A4-qty-50")).toBe(true);
+    expect(isTombstoneSuppressedKey("dyplomy-eko", "dyplomy-eko-A4-papier")).toBe(false);
+  });
+
+  it("Zaproszenia: cała rodzina; inne kategorie: nigdy", () => {
+    expect(isTombstoneSuppressedKey("zaproszenia", "zaproszenia-a6-single-normal-50")).toBe(true);
+    expect(isTombstoneSuppressedKey("solwent", "solwent-150g-1")).toBe(false);
+    expect(isTombstoneSuppressedKey("modifiers", "modifier-modigliani")).toBe(false);
   });
 });

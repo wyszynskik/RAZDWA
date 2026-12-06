@@ -380,26 +380,16 @@
   .results-table td.col-qty {
     text-align: left;
   }
-  /* Bez natywnych strzałek spinnera — przy lewej kolumnie ~250-400px (obok
-     koszyka na stałe widocznego w app-grid) 60px z widocznym spinnerem nie
-     mieściło się razem z pozostałymi 6 kolumnami. Zwykłe pole liczbowe,
-     wpisywalne ręcznie lub strzałkami klawiatury. */
   .results-table td.col-qty input[type="number"] {
     box-sizing: border-box;
     display: block;
-    width: 32px;
+    width: 56px;
     height: 26px;
     padding: 2px 2px 2px 4px;
     border: 1px solid var(--border);
     border-radius: 4px;
     font-size: 0.78rem;
     text-align: left;
-    -moz-appearance: textfield;
-  }
-  .results-table td.col-qty input[type="number"]::-webkit-outer-spin-button,
-  .results-table td.col-qty input[type="number"]::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
   }
 
   .results-table th.col-fold,
@@ -460,7 +450,7 @@
   .results-table .col-size   { width: 15%; white-space: nowrap; }
   .results-table .col-fold   { width: 12%; min-width: 52px; }
   .results-table .col-scan   { width: 12%; min-width: 52px; }
-  .results-table .col-qty    { width: 50px; min-width: 50px; }
+  .results-table .col-qty    { width: 72px; min-width: 72px; }
   .results-table .col-price  { width: 21%; }
   .results-table .col-remove { width: 5%; min-width: 30px; }
 
@@ -935,7 +925,7 @@
               <input type="checkbox" id="scanAllCheck" aria-label="Zaznacz skanowanie dla wszystkich plików" title="Zaznacz wszystkie: skanowanie">
             </div>
           </th>
-          <th class="col-qty" style="width:50px;min-width:50px;">Ilość</th>
+          <th class="col-qty" style="width:72px;min-width:72px;">Ilość</th>
           <th class="col-price" style="width:21%;min-width:70px;">
             <div class="cad-price-header">
               <span>Rodzaj</span>

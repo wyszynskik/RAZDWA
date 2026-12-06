@@ -6,6 +6,7 @@ import {
   getStoredPriceLabel,
   getInterpolatedPrice,
   resolveStoredPrice,
+  tombstonedQuantities,
 } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import {
@@ -21,11 +22,21 @@ import {
 
 type DyplomyTier = { qty: number; price: number };
 
+function parseDyplomyQtyKey(key: string): number | null {
+  const m = key.match(/^dyplomy-qty-(\d+)$/);
+  return m ? Number.parseInt(m[1], 10) : null;
+}
+
 export function getResolvedDyplomyTiers(): DyplomyTier[] {
   const baseTiers = (getPrice("dyplomy") as DyplomyTier[] | undefined) ?? [];
+  // Trwałe usunięcie (D-xxx, generalizacja z Zaproszeń/Ulotek): próg znacznikowany
+  // __deleted__ wycinamy PRZED zbudowaniem tablicy — ani fabryczny punkt, ani
+  // jego nadpisanie z defaultPrices nie wracają.
+  const removedQuantities = tombstonedQuantities("dyplomy-qty-", parseDyplomyQtyKey);
   const tiersByQty = new Map<number, DyplomyTier>();
 
   for (const tier of baseTiers) {
+    if (removedQuantities.has(tier.qty)) continue;
     tiersByQty.set(tier.qty, {
       qty: tier.qty,
       price: resolveStoredPrice(`dyplomy-qty-${tier.qty}`, tier.price),
@@ -38,7 +49,7 @@ export function getResolvedDyplomyTiers(): DyplomyTier[] {
 
     const label = getStoredPriceLabel(key);
     const quantity = extractQuantityFromText(label) ?? extractQuantityFromText(key);
-    if (!quantity) continue;
+    if (!quantity || removedQuantities.has(quantity)) continue;
 
     tiersByQty.set(quantity, { qty: quantity, price: priceValue });
   }
@@ -354,23 +365,30 @@ export interface DyplomyEkoOptions {
 export function getResolvedDyplomyEkoTiers(format: DyplomyEkoFormat): DyplomyTier[] {
   const ekoData = getPrice("dyplomy-eko") as Record<string, DyplomyTier[]> | undefined;
   const baseTiers = ekoData?.[format] ?? [];
+  const keyPrefix = `dyplomy-eko-${format}-qty-`;
+  // Trwałe usunięcie (patrz getResolvedDyplomyTiers powyżej) — ten sam mechanizm,
+  // osobny prefiks per format (A5/A4/A3 mają niezależne drabiny progów).
+  const removedQuantities = tombstonedQuantities(keyPrefix, (key) => {
+    const m = key.match(/^dyplomy-eko-[A-Za-z0-9]+-qty-(\d+)$/);
+    return m ? Number.parseInt(m[1], 10) : null;
+  });
   const tiersByQty = new Map<number, DyplomyTier>();
 
   for (const tier of baseTiers) {
+    if (removedQuantities.has(tier.qty)) continue;
     tiersByQty.set(tier.qty, {
       qty: tier.qty,
-      price: resolveStoredPrice(`dyplomy-eko-${format}-qty-${tier.qty}`, tier.price),
+      price: resolveStoredPrice(`${keyPrefix}${tier.qty}`, tier.price),
     });
   }
 
-  const keyPrefix = `dyplomy-eko-${format}-qty-`;
   const storedPrices = getDefaultPricesMap();
   for (const [key, priceValue] of Object.entries(storedPrices)) {
     if (typeof priceValue !== "number" || !key.startsWith(keyPrefix)) continue;
 
     const label = getStoredPriceLabel(key);
     const quantity = extractQuantityFromText(label) ?? extractQuantityFromText(key);
-    if (!quantity) continue;
+    if (!quantity || removedQuantities.has(quantity)) continue;
 
     tiersByQty.set(quantity, { qty: quantity, price: priceValue });
   }
