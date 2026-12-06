@@ -20,6 +20,10 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
   use: {
     baseURL: "http://localhost:8081",
+    // Trace tylko przy ponowieniu po niepowodzeniu — bez kosztu CPU na zielonych
+    // testach, a przy czerwonym daje pełny zapis sieci/DOM do analizy (artefakt
+    // wgrywany w CI w kroku „Upload Playwright artifacts").
+    trace: "on-first-retry",
   },
   projects: [
     {
