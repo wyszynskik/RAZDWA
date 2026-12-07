@@ -4987,6 +4987,42 @@ export const UstawieniaView: View = {
                 </div>
               </details>
 
+              <details class="settings-add-group" id="add-canvas-size-group" style="margin-top:12px;">
+                <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Canvas — dodaj rozmiar</span></summary>
+                <div class="hint" style="margin-bottom:8px;">
+                  Dodaje nowy rozmiar do listy wyboru klienta w Canvas. Można dodać tylko do
+                  jednej grupy (z oprawą / bez oprawy) albo do obu naraz — z inną ceną w każdej.
+                  Rozmiar bez ceny w danym trybie pojawi się tam jako wyszarzona pozycja
+                  „— (brak ceny)", niewybieralna (D-102).
+                </div>
+
+                <label class="settings-field">
+                  <span class="settings-action-label">Nazwa rozmiaru</span>
+                  <input id="new-canvas-size-name" type="text" class="settings-input" placeholder="np. 60x40">
+                </label>
+
+                <label class="settings-field">
+                  <span class="settings-action-label">Grupa</span>
+                  <select id="new-canvas-size-mode" class="settings-input">
+                    <option value="framed">Tylko z oprawą</option>
+                    <option value="unframed">Tylko bez oprawy</option>
+                    <option value="both">Obie (różne ceny)</option>
+                  </select>
+                </label>
+
+                <label id="new-canvas-size-framed-wrapper" class="settings-field">
+                  <span class="settings-action-label">Cena z oprawą (zł)</span>
+                  <input id="new-canvas-size-framed-price" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 89.00">
+                </label>
+
+                <label id="new-canvas-size-unframed-wrapper" class="settings-field">
+                  <span class="settings-action-label">Cena bez oprawy (zł)</span>
+                  <input id="new-canvas-size-unframed-price" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 49.00">
+                </label>
+
+                <button id="btn-add-canvas-size" type="button" class="btn-success settings-action-btn">+ Dodaj rozmiar</button>
+              </details>
+
               <details class="settings-add-group" id="add-cad-format-group" style="margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj format CAD</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
@@ -6616,6 +6652,172 @@ export const UstawieniaView: View = {
       renderTable();
       refreshDeleteMaterialSelect();
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+    });
+
+    // ── Canvas — dodaj rozmiar: dedykowany, prostszy wariant formularza
+    // "Dodaj materiał" powyżej, bo Canvas nie ma koncepcji progów
+    // ilościowych (resolveCanvasUnitPrice czyta tylko tiers[0]) — jedna cena
+    // na grupę, bez tabeli progów. Usuwanie dodanego rozmiaru odbywa się
+    // przez istniejącą sekcję "Usuń dodany materiał" (kategorie "Canvas – z
+    // oprawą"/"Canvas – bez oprawy" już tam są, patrz MATERIAL_CATEGORY_OPTIONS).
+    const canvasSizeNameInput = container.querySelector<HTMLInputElement>("#new-canvas-size-name");
+    const canvasSizeModeSelect =
+      container.querySelector<HTMLSelectElement>("#new-canvas-size-mode");
+    const canvasSizeFramedWrapper = container.querySelector<HTMLElement>(
+      "#new-canvas-size-framed-wrapper"
+    );
+    const canvasSizeUnframedWrapper = container.querySelector<HTMLElement>(
+      "#new-canvas-size-unframed-wrapper"
+    );
+    const canvasSizeFramedPriceInput = container.querySelector<HTMLInputElement>(
+      "#new-canvas-size-framed-price"
+    );
+    const canvasSizeUnframedPriceInput = container.querySelector<HTMLInputElement>(
+      "#new-canvas-size-unframed-price"
+    );
+
+    function refreshCanvasSizeModeVisibility(): void {
+      if (!canvasSizeModeSelect || !canvasSizeFramedWrapper || !canvasSizeUnframedWrapper) return;
+      const mode = canvasSizeModeSelect.value;
+      canvasSizeFramedWrapper.style.display = mode === "unframed" ? "none" : "";
+      canvasSizeUnframedWrapper.style.display = mode === "framed" ? "none" : "";
+    }
+    canvasSizeModeSelect?.addEventListener("change", refreshCanvasSizeModeVisibility);
+    refreshCanvasSizeModeVisibility();
+
+    function resetCanvasSizeForm(): void {
+      if (canvasSizeNameInput) canvasSizeNameInput.value = "";
+      if (canvasSizeModeSelect) canvasSizeModeSelect.value = "framed";
+      if (canvasSizeFramedPriceInput) canvasSizeFramedPriceInput.value = "";
+      if (canvasSizeUnframedPriceInput) canvasSizeUnframedPriceInput.value = "";
+      refreshCanvasSizeModeVisibility();
+    }
+
+    container.querySelector("#btn-add-canvas-size")?.addEventListener("click", () => {
+      const name = (canvasSizeNameInput?.value ?? "").trim();
+      if (!name) {
+        showAddErrorModal("⚠️ Wpisz nazwę rozmiaru.", canvasSizeNameInput);
+        return;
+      }
+      const sizeId = slugifyKeySegment(name);
+      if (!sizeId) {
+        showAddErrorModal(
+          "⚠️ Nazwa rozmiaru musi zawierać przynajmniej jedną literę lub cyfrę.",
+          canvasSizeNameInput
+        );
+        return;
+      }
+
+      const mode = canvasSizeModeSelect?.value ?? "framed";
+      const wantsFramed = mode === "framed" || mode === "both";
+      const wantsUnframed = mode === "unframed" || mode === "both";
+
+      const parsePrice = (raw: string): number | null => {
+        const trimmed = raw.trim().replace(",", ".");
+        if (trimmed === "") return null;
+        const value = Number.parseFloat(trimmed);
+        return Number.isFinite(value) && value >= 0 ? value : NaN;
+      };
+
+      const framedPrice = wantsFramed ? parsePrice(canvasSizeFramedPriceInput?.value ?? "") : null;
+      const unframedPrice = wantsUnframed
+        ? parsePrice(canvasSizeUnframedPriceInput?.value ?? "")
+        : null;
+
+      if (wantsFramed && (framedPrice === null || Number.isNaN(framedPrice))) {
+        showAddErrorModal(
+          "⚠️ Wpisz poprawną cenę „z oprawą” (liczba ≥ 0).",
+          canvasSizeFramedPriceInput
+        );
+        return;
+      }
+      if (wantsUnframed && (unframedPrice === null || Number.isNaN(unframedPrice))) {
+        showAddErrorModal(
+          "⚠️ Wpisz poprawną cenę „bez oprawy” (liczba ≥ 0).",
+          canvasSizeUnframedPriceInput
+        );
+        return;
+      }
+
+      const targets: { categoryId: DynamicMaterialCategoryId; price: number }[] = [];
+      if (wantsFramed && framedPrice !== null) {
+        targets.push({ categoryId: "canvasFramed", price: framedPrice });
+      }
+      if (wantsUnframed && unframedPrice !== null) {
+        targets.push({ categoryId: "canvasUnframed", price: unframedPrice });
+      }
+
+      const categoryLabel = (categoryId: DynamicMaterialCategoryId) =>
+        categoryId === "canvasFramed" ? "Canvas – z oprawą" : "Canvas – bez oprawy";
+
+      const collisions = targets.filter(
+        (t) =>
+          getCombinedMaterials(t.categoryId).some((m) => m.id === sizeId) ||
+          _draftVariantDefs.some(
+            (d) =>
+              d.categoryId === t.categoryId &&
+              d.key === buildMaterialAssignmentKey(t.categoryId, sizeId)
+          )
+      );
+      if (collisions.length > 0) {
+        showAddErrorModal(
+          `⚠️ Rozmiar o takiej nazwie już istnieje/jest w niezapisanym drafcie w: ${collisions
+            .map((t) => categoryLabel(t.categoryId))
+            .join(", ")}.`
+        );
+        return;
+      }
+
+      const now = new Date().toISOString();
+      for (const target of targets) {
+        const key = buildMaterialAssignmentKey(target.categoryId, sizeId);
+        const variantDef: VariantDefinition = {
+          key,
+          categoryId: target.categoryId,
+          subcategoryPrefix: MATERIAL_ASSIGNMENT_PREFIX,
+          subgroupLabel: "",
+          label: name,
+          legend: "",
+          visibleInSettings: true,
+          visibleInCalculator: true,
+          sortOrder: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        const validation = variantSchema.safeParse(variantDef);
+        if (!validation.success) {
+          showAddErrorModal(
+            `⚠️ Nieprawidłowe dane rozmiaru: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`
+          );
+          return;
+        }
+
+        _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key).concat(variantDef);
+
+        const tierKey = `${materialTierKeyPrefix(target.categoryId, sizeId)}${buildTierSuffix(1, null)}`;
+        prices[tierKey] = target.price;
+        delete prices[buildTombstoneKey(tierKey)];
+      }
+
+      logVariantOperation({
+        action: "add",
+        key: buildMaterialAssignmentKey(targets[0].categoryId, sizeId),
+        categoryId: targets.map((t) => t.categoryId).join(","),
+        prefix: MATERIAL_ASSIGNMENT_PREFIX,
+        label: name,
+        qty: "",
+        price: targets[0]?.price ?? null,
+        timestamp: now,
+      });
+
+      showStatus(
+        `✓ Dodano rozmiar Canvas (niezapisany): "${name}" w ${targets.length} ${targets.length === 1 ? "grupie" : "grupach"}`
+      );
+      updateDraftIndicator();
+      renderTable();
+      ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+      resetCanvasSizeForm();
     });
 
     // ── Usuń format CAD (M1b) — analogicznie: sentinel __cad_format__{id}
