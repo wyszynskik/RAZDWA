@@ -69,9 +69,10 @@ export interface CanvasFormatOption {
 
 /**
  * Unia rozmiarów z OBU grup (framed + unframed) dla jednego trybu — rozmiar
- * dodany tylko do jednej grupy (przez kreator „Canvas — dodaj rozmiar") ma
- * się pojawić w drugim trybie też, ale jako wyszarzona, niewybieralna pozycja
- * „— (brak ceny)" (D-102), zamiast po cichu zniknąć z listy.
+ * dodany tylko do jednej grupy (przez formularz „Dodaj materiał", checkbox
+ * „Canvas – z oprawą"/„Canvas – bez oprawy") ma się pojawić w drugim trybie
+ * też, ale jako wyszarzona, niewybieralna pozycja „— (brak ceny)" (D-102),
+ * zamiast po cichu zniknąć z listy.
  */
 export function getCanvasFormatOptions(
   currentModeId: CanvasFormatModeId,

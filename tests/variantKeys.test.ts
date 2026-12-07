@@ -12,6 +12,8 @@ import {
   MATERIAL_ASSIGNMENT_PREFIX,
   buildTierSuffix,
   parseTierSuffix,
+  hasDuplicatedCategoryPrefixSegment,
+  isEmptySubgroupSegment,
 } from "../src/core/variantKeys";
 
 describe("slugifyKeySegment", () => {
@@ -305,5 +307,53 @@ describe("buildTierSuffix / parseTierSuffix — round-trip", () => {
     const generated = buildUniqueSubgroupPrefix("banner-", "Nowy Materiał", {});
     expect(generated).not.toBe(MATERIAL_ASSIGNMENT_PREFIX);
     expect(generated.includes("_")).toBe(false);
+  });
+});
+
+describe("hasDuplicatedCategoryPrefixSegment", () => {
+  it("wykrywa nazwę podgrupy zaczynającą się od nazwy kategorii (incydent zaproszenia-zaproszenia-...)", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "Zaproszenia Kreda 350g")).toBe(true);
+    // Reprodukcja realnego klucza z incydentu: buildUniqueSubgroupPrefix
+    // dokłada basePrefix (kategoria+"-") do już-zdublowanej nazwy.
+    const base = normalizePricePrefix("zaproszenia");
+    const built = buildUniqueSubgroupPrefix(base, "Zaproszenia Kreda 350g", {});
+    expect(built).toBe("zaproszenia-zaproszenia-kreda-350g-");
+  });
+
+  it("wykrywa nazwę podgrupy identyczną z nazwą kategorii", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "Zaproszenia")).toBe(true);
+  });
+
+  it("nie zglasza nazwy, ktora tylko dzieli litery z kategoria (brak granicy segmentu)", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "Zaproszeniowe koperty")).toBe(false);
+  });
+
+  it("nie zglasza niepowiazanej nazwy podgrupy", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "Kreda 350g")).toBe(false);
+  });
+
+  it("obsluguje wieloczlonowy categoryId (plakaty-a4-a3)", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("plakaty-a4-a3", "Plakaty A4 A3 Ekonomiczne")).toBe(
+      true
+    );
+    expect(hasDuplicatedCategoryPrefixSegment("plakaty-a4-a3", "Ekonomiczne A4")).toBe(false);
+  });
+
+  it("zwraca false dla pustej nazwy podgrupy lub pustego categoryId", () => {
+    expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "")).toBe(false);
+    expect(hasDuplicatedCategoryPrefixSegment("", "Zaproszenia Kreda")).toBe(false);
+  });
+});
+
+describe("isEmptySubgroupSegment", () => {
+  it("zwraca true, gdy po slugify nie zostaje zaden znak", () => {
+    expect(isEmptySubgroupSegment("!!!")).toBe(true);
+    expect(isEmptySubgroupSegment("   ")).toBe(true);
+    expect(isEmptySubgroupSegment("---")).toBe(true);
+  });
+
+  it("zwraca false dla nazwy z przynajmniej jedna litera lub cyfra", () => {
+    expect(isEmptySubgroupSegment("Kreda 350g")).toBe(false);
+    expect(isEmptySubgroupSegment("A4")).toBe(false);
   });
 });

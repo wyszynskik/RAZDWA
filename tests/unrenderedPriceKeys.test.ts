@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { computeUnrenderedDeletableKeys } from "../src/core/unrenderedPriceKeys";
 import { getFactoryDefaultPriceKeys } from "../src/core/orphanedPriceKeys";
 import { filterPlakatyA4A3SettingsKeys, sortCadCategoryKeys } from "../src/ui/views/ustawienia";
+import { buildSurchargeAssignmentKey } from "../src/core/dynamicSurcharges";
 
 const MALY_CANON_GENERIC = "plakaty-maly-canon-margin-170-ekonomiczne-a4-130g-10-szt";
 const MALY_CANON_FORMAT = "plakaty-maly-canon-margin-170-A4-130g-10";
@@ -100,6 +101,24 @@ describe("computeUnrenderedDeletableKeys", () => {
     const out = computeUnrenderedDeletableKeys(keys, [], new Set(), new Set());
     expect(out).toEqual(["a-key", "b-key", "c-key"]);
     expect(computeUnrenderedDeletableKeys(keys, [], new Set(), new Set())).toEqual(out);
+  });
+
+  it("dopłata globalna (__surcharge__*) bez wpisu w `rendered` fałszywie wygląda na nierenderowaną", () => {
+    // Reprodukcja bugu: __surcharge__{id} to wariant BEZ odpowiadającego
+    // wpisu w `prices` (sama stawka żyje osobno pod modifier-dyn-{id}), więc
+    // getCategoryKeys() (skanujące wyłącznie Object.keys(prices)) nigdy go
+    // nie dodaje do `rendered` — mimo że dopłata ma własną, osiągalną sekcję
+    // zarządzania w Ustawieniach ("Dopłaty globalne").
+    const surchargeKey = buildSurchargeAssignmentKey("dwustronne");
+    const out = computeUnrenderedDeletableKeys([], [surchargeKey], new Set(), new Set());
+    expect(out).toEqual([surchargeKey]);
+  });
+
+  it("dopłata globalna NIE jest flagowana, gdy renderUnrenderedSection dolicza __surcharge__* do `rendered` (fix)", () => {
+    const surchargeKey = buildSurchargeAssignmentKey("dwustronne");
+    const rendered = new Set<string>([surchargeKey]);
+    const out = computeUnrenderedDeletableKeys([], [surchargeKey], rendered, new Set());
+    expect(out).toEqual([]);
   });
 });
 

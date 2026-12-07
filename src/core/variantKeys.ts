@@ -264,3 +264,38 @@ export function buildUniqueSubgroupPrefix(
   }
   return candidate;
 }
+
+/**
+ * True when the slugified subgroup label carries no usable segment at all
+ * (e.g. "!!!", only diacritics-as-combining-marks) — buildUniqueSubgroupPrefix
+ * would silently fall back to the generic "podkategoria" segment instead of
+ * surfacing this to the admin, so callers must check this BEFORE building the
+ * prefix and block with an explicit message.
+ */
+export function isEmptySubgroupSegment(subgroupLabel: string): boolean {
+  return slugifyKeySegment(subgroupLabel) === "";
+}
+
+/**
+ * True when creating a new custom subgroup named `subgroupLabel` under
+ * `categoryId` would make buildUniqueSubgroupPrefix() produce a prefix with
+ * the category segment duplicated — basePrefix is always
+ * normalizePricePrefix(categoryId) (see resolveNewSubgroupBasePrefix in
+ * ustawienia.ts), so an admin typing a subgroup name that itself starts with
+ * the category's own name (e.g. category "zaproszenia" + subgroup name
+ * "Zaproszenia Kreda 350g") produces `zaproszenia-` + `zaproszenia-kreda-350g`
+ * = `zaproszenia-zaproszenia-kreda-350g-` instead of the intended
+ * `zaproszenia-kreda-350g-`. Exact-segment comparison (categorySlug itself,
+ * or categorySlug followed by a hyphen) — never a bare substring check, so a
+ * name that merely shares a prefix of letters (e.g. "Zaproszeniowe koperty"
+ * for category "zaprosz") is not wrongly flagged.
+ */
+export function hasDuplicatedCategoryPrefixSegment(
+  categoryId: string,
+  subgroupLabel: string
+): boolean {
+  const categorySlug = slugifyKeySegment(categoryId);
+  const subgroupSlug = slugifyKeySegment(subgroupLabel);
+  if (!categorySlug || !subgroupSlug) return false;
+  return subgroupSlug === categorySlug || subgroupSlug.startsWith(`${categorySlug}-`);
+}
