@@ -1,0 +1,172 @@
+{
+  "format": "razdwa-configuration",
+  "version": 1,
+  "exportedAt": "2026-12-01T00:00:00.000Z",
+  "data": {
+    "prices": {
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-1": 10,
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-2": 18,
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-5": 35,
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-7": 45,
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-10": 58,
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-13": 70,
+      "plakaty-a4-a3-inny-kontrolny-produkt-1": 15,
+      "maly-canon-kontrolny-produkt-1": 20,
+      "uslugi-kontrolna-uslugą-1": 5
+    },
+    "priceLabels": {
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-1": "1 szt.",
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-2": "2 szt.",
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-5": "5 szt.",
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-7": "7 szt.",
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-10": "10 szt.",
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-13": "13 szt.",
+      "plakaty-a4-a3-inny-kontrolny-produkt-1": "Kontrolny produkt plakatowy",
+      "maly-canon-kontrolny-produkt-1": "Kontrolny produkt Mały Canon",
+      "uslugi-kontrolna-uslugą-1": "Kontrolna usługa"
+    },
+    "variants": [
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-1",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "EKONOMICZNE z marginesem (A4) 130g",
+        "label": "1 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 0,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-2",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "",
+        "label": "2 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 1,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-5",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "",
+        "label": "5 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 2,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-7",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "",
+        "label": "7 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 3,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-10",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "",
+        "label": "10 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 4,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-13",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-",
+        "subgroupLabel": "",
+        "label": "13 szt.",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 5,
+        "createdAt": "2026-09-10T00:00:00.000Z",
+        "updatedAt": "2026-09-10T00:00:00.000Z",
+        "materialSizeOptions": [{ "material": "130", "size": "A4" }]
+      },
+      {
+        "key": "plakaty-a4-a3-inny-kontrolny-produkt-1",
+        "categoryId": "plakaty-a4-a3",
+        "subcategoryPrefix": "plakaty-a4-a3-inny-kontrolny-produkt-",
+        "subgroupLabel": "Inny kontrolny produkt plakatowy",
+        "label": "Kontrolny produkt plakatowy",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "updatedAt": "2000-01-01T00:00:00.000Z"
+      },
+      {
+        "key": "maly-canon-kontrolny-produkt-1",
+        "categoryId": "maly-canon",
+        "subcategoryPrefix": "maly-canon-kontrolny-produkt-",
+        "subgroupLabel": "Kontrolna podgrupa Mały Canon",
+        "label": "Kontrolny produkt Mały Canon",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "updatedAt": "2000-01-01T00:00:00.000Z"
+      },
+      {
+        "key": "uslugi-kontrolna-uslugą-1",
+        "categoryId": "uslugi",
+        "subcategoryPrefix": "uslugi-kontrolna-uslugą-",
+        "subgroupLabel": "Kontrolna podgrupa usług",
+        "label": "Kontrolna usługa",
+        "legend": "",
+        "visibleInSettings": true,
+        "visibleInCalculator": true,
+        "sortOrder": 0,
+        "createdAt": "2000-01-01T00:00:00.000Z",
+        "updatedAt": "2000-01-01T00:00:00.000Z"
+      }
+    ],
+    "subgroups": {
+      "plakaty-a4-a3": {
+        "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-": {
+          "label": "EKONOMICZNE z marginesem (A4) 130g",
+          "sortOrder": 0
+        },
+        "plakaty-a4-a3-inny-kontrolny-produkt-": {
+          "label": "Inny kontrolny produkt plakatowy",
+          "sortOrder": 1
+        }
+      },
+      "maly-canon": {
+        "maly-canon-kontrolny-produkt-": {
+          "label": "Kontrolna podgrupa Mały Canon",
+          "sortOrder": 0
+        }
+      }
+    }
+  }
+}

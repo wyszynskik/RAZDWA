@@ -41,6 +41,7 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
     guardReason: null,
     mode: "qty" as const,
     isCustomSubgroup: false,
+    categoryId: "zaproszenia",
     subgroupNameRaw: "",
     duplicateSubgroup: false,
     qtyRaw: "100",
@@ -77,6 +78,25 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
     expect(
       computeAddDisabledReason({ ...custom, subgroupNameRaw: "Folia", duplicateSubgroup: true })
     ).toMatch(/już istnieje/);
+  });
+
+  it("nazwa podgrupy bez liter/cyfr po slugify blokuje (pusty segment)", () => {
+    const custom = { ...valid, isCustomSubgroup: true };
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "!!!" })).toMatch(
+      /literę lub cyfrę/
+    );
+  });
+
+  it("nazwa podgrupy zaczynająca się od nazwy kategorii blokuje zdublowany prefiks (incydent zaproszenia-zaproszenia-...)", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "zaproszenia" };
+    expect(
+      computeAddDisabledReason({ ...custom, subgroupNameRaw: "Zaproszenia Kreda 350g" })
+    ).toMatch(/nie może zaczynać się od nazwy kategorii/);
+  });
+
+  it("nazwa podgrupy niepowiązana z kategorią nie blokuje (przy reszcie pól poprawnych)", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "zaproszenia" };
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Kreda 350g" })).toBeNull();
   });
 
   it("strażnik 1a ma pierwszeństwo — Wlepki zablokowane niezależnie od wypełnienia pól", () => {
