@@ -60,6 +60,46 @@ export function resolveCanvasUnitPrice(
     : flatPrice;
 }
 
+export interface CanvasFormatOption {
+  id: string;
+  name: string;
+  /** false = rozmiar istnieje tylko w DRUGIEJ grupie (brak ceny w tym trybie). */
+  available: boolean;
+}
+
+/**
+ * Unia rozmiarów z OBU grup (framed + unframed) dla jednego trybu — rozmiar
+ * dodany tylko do jednej grupy (przez kreator „Canvas — dodaj rozmiar") ma
+ * się pojawić w drugim trybie też, ale jako wyszarzona, niewybieralna pozycja
+ * „— (brak ceny)" (D-102), zamiast po cichu zniknąć z listy.
+ */
+export function getCanvasFormatOptions(
+  currentModeId: CanvasFormatModeId,
+  data: any
+): CanvasFormatOption[] {
+  const otherModeId: CanvasFormatModeId = currentModeId === "framed" ? "unframed" : "framed";
+  const currentMode = data?.modes?.find((m: any) => m.id === currentModeId);
+  const otherMode = data?.modes?.find((m: any) => m.id === otherModeId);
+
+  const currentMaterials = currentMode ? getCanvasMaterials(currentModeId, currentMode) : [];
+  const otherMaterials = otherMode ? getCanvasMaterials(otherModeId, otherMode) : [];
+
+  const currentIds = new Set(currentMaterials.map((m) => m.id));
+  const options: CanvasFormatOption[] = currentMaterials.map((m) => ({
+    id: m.id,
+    name: m.name,
+    available: true,
+  }));
+
+  for (const m of otherMaterials) {
+    if (!currentIds.has(m.id)) {
+      options.push({ id: m.id, name: m.name, available: false });
+    }
+  }
+
+  return options;
+}
+
 export type CanvasResult = CalculationResult & {
   isCustom: boolean;
   modeLabel: string;

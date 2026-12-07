@@ -4,6 +4,7 @@ import {
   calculateCanvas,
   CanvasOptions,
   CanvasResult,
+  getCanvasFormatOptions,
   getCanvasMaterials,
   resolveCanvasUnitPrice,
   type CanvasFormatModeId,
@@ -154,11 +155,16 @@ export const CanvasView: View = {
         placeholderOpt.text = "— wybierz format —";
         formatSel.appendChild(placeholderOpt);
 
-        const materials = getCanvasMaterials(modeId as CanvasFormatModeId, mode);
-        materials.forEach((m) => {
+        const formatOptions = getCanvasFormatOptions(modeId as CanvasFormatModeId, data);
+        formatOptions.forEach((f) => {
           const opt = document.createElement("option");
-          opt.value = m.id;
-          opt.text = m.name;
+          opt.value = f.id;
+          if (f.available) {
+            opt.text = f.name;
+          } else {
+            opt.text = `${f.name} — (brak ceny)`;
+            opt.disabled = true;
+          }
           formatSel.appendChild(opt);
         });
         const customEntries = (mode.formats ?? []).filter(
