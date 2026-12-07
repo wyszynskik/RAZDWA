@@ -17,7 +17,8 @@ export function setFieldHint(hintEl: HTMLElement | null, reason: string | null):
  * domyślnie „— (do uzupełnienia)" dla pozostałych widoków.
  */
 export function renderPriceResult(opts: {
-  totalPrice: number;
+  /** `null` = brak ceny (D-102, np. luka poza zakresem progów) — jak NaN/≤0, nigdy 0 zł. */
+  totalPrice: number | null;
   totalEl: HTMLElement | null;
   button: HTMLButtonElement | null;
   unitPrice?: number;
@@ -27,9 +28,12 @@ export function renderPriceResult(opts: {
   placeholder?: string;
 }): boolean {
   const placeholder = opts.placeholder ?? "— (do uzupełnienia)";
-  const valid = Number.isFinite(opts.totalPrice) && opts.totalPrice > 0;
+  const valid = opts.totalPrice !== null && Number.isFinite(opts.totalPrice) && opts.totalPrice > 0;
 
-  if (opts.totalEl) opts.totalEl.textContent = valid ? formatPLN(opts.totalPrice) : placeholder;
+  if (opts.totalEl) {
+    opts.totalEl.textContent =
+      valid && opts.totalPrice !== null ? formatPLN(opts.totalPrice) : placeholder;
+  }
   if (opts.unitEl) {
     const u = opts.unitPrice;
     const unitValid = u !== undefined && Number.isFinite(u) && u > 0;
