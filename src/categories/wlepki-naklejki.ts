@@ -1,13 +1,35 @@
 import { calculatePrice } from "../core/pricing";
-import { PriceTable, CalculationResult } from "../core/types";
+import { PriceTable } from "../core/types";
 import { getPrice } from "../services/priceService";
 import {
+  getInterpolatedPrice,
   mergeStoredNumericTiers,
   overrideTiersWithStoredPrices,
   resolveStoredPrice,
 } from "../core/compat";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
+
+/**
+ * Wynik wyceny m² — jak CalculationResult, ale basePrice/tierPrice/totalPrice
+ * mogą być `null` (brak ceny, D-102 — NIGDY 0 zł) dla DYNAMICZNYCH grup, gdy
+ * żądana powierzchnia wypada przed pierwszym progiem albo za ostatnim
+ * (patrz resolveDynamicWlepkiM2UnitPrice). Fabryczne grupy zawsze zwracają
+ * zwykły CalculationResult (podtyp tego typu — liczby mieszczą się w
+ * `number | null`), więc to rozszerzenie niczego im nie zmienia.
+ *
+ * Jawny, zamknięty kształt (bez indeksu `[key: string]: unknown` po
+ * CalculationResult) celowo — żeby `isSztResult()` w widoku mógł bezpiecznie
+ * odróżnić ten typ od WlepkiSztResult po obecności pola `tableTitle`.
+ */
+export interface WlepkiM2Result {
+  basePrice: number | null;
+  effectiveQuantity: number;
+  tierPrice: number | null;
+  modifiersTotal: number;
+  totalPrice: number | null;
+  appliedModifiers: string[];
+}
 
 export interface WlepkiCalculation {
   groupId: string;
@@ -60,7 +82,49 @@ export function resolveWlepkiGroupTiers(material: MaterialDefinition): any[] {
   return overrideTiersWithStoredPrices(storagePrefix, material.tiers);
 }
 
-export function calculateWlepki(input: WlepkiCalculation): CalculationResult {
+/**
+ * Cena za m² dla DYNAMICZNEJ grupy (dodanej przez „Nowy materiał" albo nowy
+ * próg dopisany do niej w Ustawieniach) przy danej powierzchni — jedyne
+ * miejsce z interpolacją luk między progami w tej kategorii. Fabryczne 3
+ * grupy m² NIGDY nie przechodzą tą ścieżką (patrz calculateWlepki) i liczą
+ * się jak dotychczas przez calculatePrice/findSimpleTier (dopasowanie zakresu
+ * + zaokrąglenie do najbliższego, bez „braku ceny").
+ *
+ * Luka między dwoma sąsiednimi progami A (min,max,cena) i B (min,cena):
+ *   cena = cena_A + (cena_B - cena_A) × (pole - max_A) / (min_B - max_A)
+ *
+ * Przed pierwszym progiem i za ostatnim (gdy nie jest otwarty, `max: null`)
+ * zwraca `null` — brak ceny (D-102), nigdy 0 zł.
+ */
+export function resolveDynamicWlepkiM2UnitPrice(
+  tiers: Array<{ min: number; max: number | null; price: number }>,
+  area: number
+): number | null {
+  const sorted = [...tiers].sort((a, b) => a.min - b.min);
+  if (sorted.length === 0) return null;
+
+  const withinTier = sorted.find((t) => area >= t.min && (t.max === null || area <= t.max));
+  if (withinTier) return withinTier.price;
+
+  if (area < sorted[0].min) return null;
+
+  const last = sorted[sorted.length - 1];
+  if (last.max !== null && area > last.max) return null;
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const lower = sorted[i];
+    const upper = sorted[i + 1];
+    if (lower.max !== null && area > lower.max && area < upper.min) {
+      return (
+        lower.price + ((upper.price - lower.price) * (area - lower.max)) / (upper.min - lower.max)
+      );
+    }
+  }
+
+  return null;
+}
+
+export function calculateWlepki(input: WlepkiCalculation): WlepkiM2Result {
   const tableData = getPrice("wlepkiNaklejki") as any;
   const groups = getWlepkiM2Groups();
   const material = groups.find((g) => g.id === input.groupId);
@@ -70,13 +134,45 @@ export function calculateWlepki(input: WlepkiCalculation): CalculationResult {
   }
 
   const staticGroupData = (tableData?.groups ?? []).find((g: any) => g.id === input.groupId);
+  const isStaticGroup = ((tableData?.groups ?? []) as any[]).some(
+    (g: any) => g.id === input.groupId
+  );
+  const rules = staticGroupData?.rules || [{ type: "minimum", unit: "m2", value: 1 }];
+  const resolvedTiers = resolveWlepkiGroupTiers(material);
+
+  let tiersForCalc = resolvedTiers;
+
+  if (!isStaticGroup) {
+    // Ten sam próg minimalny co calculateBasePrice zastosuje za chwilę samo —
+    // liczony tu wprost, żeby zinterpolować cenę dla TEJ SAMEJ, efektywnej
+    // powierzchni, a nie surowego input.area (inaczej syntetyczny próg
+    // poniżej nigdy by się nie dopasował po podniesieniu przez próg minimum).
+    const minAreaRule = (rules as any[]).find((r) => r.type === "minimum" && r.unit === "m2") as
+      | { value: number }
+      | undefined;
+    const effectiveArea =
+      minAreaRule && input.area < minAreaRule.value ? minAreaRule.value : input.area;
+
+    const unitPrice = resolveDynamicWlepkiM2UnitPrice(resolvedTiers, effectiveArea);
+    if (unitPrice === null) {
+      return {
+        basePrice: null,
+        effectiveQuantity: effectiveArea,
+        tierPrice: null,
+        modifiersTotal: 0,
+        totalPrice: null,
+        appliedModifiers: [],
+      };
+    }
+    tiersForCalc = [{ min: effectiveArea, max: effectiveArea, price: unitPrice }];
+  }
 
   const priceTable: PriceTable = {
     id: "wlepki",
     title: staticGroupData?.title ?? material.name,
     unit: staticGroupData?.unit ?? "m2",
     pricing: staticGroupData?.pricing || "per_unit",
-    tiers: resolveWlepkiGroupTiers(material),
+    tiers: tiersForCalc,
     modifiers: tableData.modifiers.map((m: any) => {
       if (m.id === "express") {
         return { ...m, value: resolveStoredPrice("modifier-express", m.value) };
@@ -84,7 +180,7 @@ export function calculateWlepki(input: WlepkiCalculation): CalculationResult {
       const modKey = `wlepki-modifier-${m.id.replace(/_/g, "-")}`;
       return { ...m, value: resolveStoredPrice(modKey, m.value) };
     }),
-    rules: staticGroupData?.rules || [{ type: "minimum", unit: "m2", value: 1 }],
+    rules,
   };
 
   const activeModifiers = [...input.modifiers];
@@ -169,20 +265,40 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
     (t) => t.id === input.tableId
   );
   const mergedTiers = resolveWlepkiSztTiers(table);
-
   const requestedQty = Math.max(1, Math.floor(input.qty || 1));
-  const sortedTiers = [...mergedTiers].sort((a, b) => a.qty - b.qty);
-  const chargedTier =
-    sortedTiers.find((t) => requestedQty <= t.qty) ?? sortedTiers[sortedTiers.length - 1];
 
-  if (!chargedTier) {
-    throw new Error(`No tiers configured for table: ${input.tableId}`);
+  let basePrice: number;
+  let chargedQty: number;
+
+  if (isStaticTable) {
+    const sortedTiers = [...mergedTiers].sort((a, b) => a.qty - b.qty);
+    const chargedTier =
+      sortedTiers.find((t) => requestedQty <= t.qty) ?? sortedTiers[sortedTiers.length - 1];
+
+    if (!chargedTier) {
+      throw new Error(`No tiers configured for table: ${input.tableId}`);
+    }
+
+    chargedQty = chargedTier.qty;
+    basePrice = resolveStoredPrice(
+      `wlepki-szt-${input.tableId}-${chargedTier.qty}`,
+      chargedTier.price
+    );
+  } else {
+    // D-110: dynamiczne tabele — interpolacja liniowa w luce między dwoma
+    // punktami, ekstrapolacja per sztukę powyżej ostatniego punktu (ten sam
+    // mechanizm co dyplomy.ts, patrz getInterpolatedPrice) — NIGDY
+    // zaokrąglenie w górę jak w statycznych tabelach powyżej. Pusta tablica
+    // tu nieosiągalna: materiał bez progów nigdy nie trafia do
+    // getWlepkiSztTables() (reconstructDynamicMaterial odrzuca go wcześniej).
+    if (mergedTiers.length === 0) {
+      throw new Error(`No tiers configured for table: ${input.tableId}`);
+    }
+    chargedQty = requestedQty;
+    basePrice = getInterpolatedPrice(mergedTiers, requestedQty, "per-unit");
   }
 
-  const unitPrice = isStaticTable
-    ? resolveStoredPrice(`wlepki-szt-${input.tableId}-${chargedTier.qty}`, chargedTier.price)
-    : chargedTier.price;
-  const basePrice = unitPrice;
+  const unitPrice = basePrice;
 
   let modifiersTotal = 0;
   const appliedModifiers: string[] = [];
@@ -205,7 +321,7 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
   return {
     tableTitle: table.name,
     requestedQty,
-    chargedQty: chargedTier.qty,
+    chargedQty,
     unitPrice,
     basePrice,
     modifiersTotal,

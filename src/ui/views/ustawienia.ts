@@ -29,6 +29,7 @@ import {
   normalizePricePrefix,
   slugifyKeySegment,
   buildTierSuffix,
+  parseTierSuffix,
   MATERIAL_ASSIGNMENT_PREFIX,
   QUANTITY_BASED_CATEGORIES,
 } from "../../core/variantKeys";
@@ -6490,6 +6491,192 @@ export const UstawieniaView: View = {
       renderTable();
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
       resetMaterialForm();
+    });
+
+    // ── „Wlepki — dodaj próg do grupy/tabeli" — dopisanie progu do JUŻ
+    // ISTNIEJĄCEJ dynamicznej grupy m² albo tabeli szt. (patrz devdocs/DECYZJE.md
+    // D-215). Zwykły zapis do prices[prefiks+sufiks] + LIFT ewentualnego
+    // tombstone — bez nowego VariantDefinition (materiał już go ma). Fabryczne
+    // 3 grupy m² / 4 tabele szt. CELOWO pominięte: edytuje się je wprost w
+    // cenniku poniżej (D-215 interpolacja/ekstrapolacja dotyczy wyłącznie
+    // dynamicznych grup/tabel, patrz src/categories/wlepki-naklejki.ts).
+    type WlepkiTierBoundary = { min: number; max: number | null };
+
+    function collectWlepkiDynamicM2Tiers(
+      materialId: string
+    ): Array<WlepkiTierBoundary & { price: number }> {
+      const fromSaved =
+        getCombinedMaterials("wlepkiM2").find((m) => m.id === materialId)?.tiers ?? [];
+      const prefix = materialTierKeyPrefix("wlepkiM2", materialId);
+      const merged = new Map<string, WlepkiTierBoundary & { price: number }>();
+      for (const t of fromSaved) merged.set(`${t.min}|${t.max}`, t);
+      for (const [key, value] of Object.entries(prices)) {
+        if (typeof value !== "number" || !key.startsWith(prefix)) continue;
+        const parsed = parseTierSuffix(key.slice(prefix.length));
+        if (parsed) merged.set(`${parsed.min}|${parsed.max}`, { ...parsed, price: value });
+      }
+      return [...merged.values()];
+    }
+
+    function collectWlepkiDynamicSztQtys(materialId: string): number[] {
+      const fromSaved = (
+        getCombinedMaterials("wlepkiSzt").find((m) => m.id === materialId)?.tiers ?? []
+      ).map((t) => t.max ?? t.min);
+      const prefix = materialTierKeyPrefix("wlepkiSzt", materialId);
+      const fromDraft: number[] = [];
+      for (const [key, value] of Object.entries(prices)) {
+        if (typeof value !== "number" || !key.startsWith(prefix)) continue;
+        const parsed = parseTierSuffix(key.slice(prefix.length));
+        if (parsed) fromDraft.push(parsed.max ?? parsed.min);
+      }
+      return [...new Set([...fromSaved, ...fromDraft])];
+    }
+
+    function wlepkiM2RangesOverlap(a: WlepkiTierBoundary, b: WlepkiTierBoundary): boolean {
+      const aMax = a.max ?? Number.POSITIVE_INFINITY;
+      const bMax = b.max ?? Number.POSITIVE_INFINITY;
+      return a.min <= bMax && b.min <= aMax;
+    }
+
+    function refreshWlepkiTierTargetOptions(): void {
+      const select = container.querySelector<HTMLSelectElement>("#wlepki-tier-target");
+      if (!select) return;
+
+      const dynamicM2 = getCombinedMaterials("wlepkiM2");
+      const dynamicSzt = getCombinedMaterials("wlepkiSzt");
+      const previous = select.value;
+
+      const groupsHtml = dynamicM2.length
+        ? `<optgroup label="Grupy m²">${dynamicM2
+            .map((g) => `<option value="m2:${escapeHtml(g.id)}">${escapeHtml(g.name)}</option>`)
+            .join("")}</optgroup>`
+        : "";
+      const tablesHtml = dynamicSzt.length
+        ? `<optgroup label="Tabele szt.">${dynamicSzt
+            .map((t) => `<option value="szt:${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`)
+            .join("")}</optgroup>`
+        : "";
+
+      select.innerHTML =
+        groupsHtml + tablesHtml ||
+        `<option value="">— brak dynamicznych grup/tabel (dodaj przez „Nowy materiał”) —</option>`;
+
+      if ([...select.options].some((o) => o.value === previous)) select.value = previous;
+      refreshWlepkiTierFieldsVisibility();
+    }
+
+    function refreshWlepkiTierFieldsVisibility(): void {
+      const select = container.querySelector<HTMLSelectElement>("#wlepki-tier-target");
+      const m2Fields = container.querySelector<HTMLElement>("#wlepki-tier-m2-fields");
+      const sztFields = container.querySelector<HTMLElement>("#wlepki-tier-szt-fields");
+      const isSzt = (select?.value ?? "").startsWith("szt:");
+      if (m2Fields) m2Fields.style.display = isSzt ? "none" : "";
+      if (sztFields) sztFields.style.display = isSzt ? "" : "none";
+    }
+
+    refreshWlepkiTierTargetOptions();
+    container
+      .querySelector("#wlepki-tier-target")
+      ?.addEventListener("change", refreshWlepkiTierFieldsVisibility);
+
+    container.querySelector("#btn-add-wlepki-tier")?.addEventListener("click", () => {
+      const targetSelect = container.querySelector<HTMLSelectElement>("#wlepki-tier-target");
+      const targetValue = targetSelect?.value ?? "";
+      const separatorIndex = targetValue.indexOf(":");
+      if (separatorIndex === -1) {
+        showAddErrorModal(
+          "⚠️ Wybierz grupę m² albo tabelę szt. (jeśli lista jest pusta, dodaj ją najpierw przez „Nowy materiał”)."
+        );
+        return;
+      }
+      const kind = targetValue.slice(0, separatorIndex) as "m2" | "szt";
+      const materialId = targetValue.slice(separatorIndex + 1);
+
+      const priceInputEl = container.querySelector<HTMLInputElement>("#wlepki-tier-price");
+      const priceParsed = parsePriceInput(priceInputEl?.value ?? "");
+      if (priceParsed.state !== "ok") {
+        // Próg bez ceny nie ma tu jak istnieć (zwykły, płaski prices[klucz] —
+        // brak osobnego rekordu "próg bez ceny", w odróżnieniu od
+        // VariantDefinition) — więc w tym jednym formularzu cena NIE jest
+        // opcjonalna, inaczej niż w "Dodaj wariant"/"Nowy materiał".
+        showAddErrorModal("⚠️ Podaj cenę większą od 0, aby dodać nowy próg.", priceInputEl);
+        return;
+      }
+      const price = priceParsed.value as number;
+
+      let tierKey: string;
+
+      if (kind === "m2") {
+        const minInput = container.querySelector<HTMLInputElement>("#wlepki-tier-min");
+        const maxInput = container.querySelector<HTMLInputElement>("#wlepki-tier-max");
+        const minRaw = (minInput?.value ?? "").trim();
+        const maxRaw = (maxInput?.value ?? "").trim();
+        const min = Number.parseFloat(minRaw.replace(",", "."));
+        if (minRaw === "" || !Number.isFinite(min) || min < 0) {
+          showAddErrorModal("⚠️ Podaj „od” (m²) — liczba ≥ 0.", minInput);
+          return;
+        }
+        const max = maxRaw === "" ? null : Number.parseFloat(maxRaw.replace(",", "."));
+        if (max !== null && (!Number.isFinite(max) || max <= min)) {
+          showAddErrorModal(
+            "⚠️ „Do” (m²) musi być większe niż „od” (albo puste = bez górnej granicy).",
+            maxInput
+          );
+          return;
+        }
+
+        const overlapping = collectWlepkiDynamicM2Tiers(materialId).some((t) =>
+          wlepkiM2RangesOverlap(t, { min, max })
+        );
+        if (overlapping) {
+          showAddErrorModal(
+            "⚠️ Ten zakres nakłada się z istniejącym progiem tej grupy. Wybierz zakres, który nie pokrywa się z żadnym innym."
+          );
+          return;
+        }
+
+        tierKey = `${materialTierKeyPrefix("wlepkiM2", materialId)}${buildTierSuffix(min, max)}`;
+      } else {
+        const qtyInput = container.querySelector<HTMLInputElement>("#wlepki-tier-qty");
+        const qtyRaw = (qtyInput?.value ?? "").trim();
+        const qty = Number.parseInt(qtyRaw, 10);
+        if (qtyRaw === "" || !Number.isFinite(qty) || qty <= 0) {
+          showAddErrorModal("⚠️ Podaj ilość (liczba całkowita > 0).", qtyInput);
+          return;
+        }
+
+        if (collectWlepkiDynamicSztQtys(materialId).includes(qty)) {
+          showAddErrorModal(
+            `⚠️ Próg dla ${qty} szt już istnieje w tej tabeli. Wybierz inną ilość albo popraw istniejący próg w cenniku poniżej.`
+          );
+          return;
+        }
+
+        tierKey = `${materialTierKeyPrefix("wlepkiSzt", materialId)}${buildTierSuffix(qty, null)}`;
+      }
+
+      prices[tierKey] = price;
+      // LIFT: jawne dodanie progu zdejmuje ewentualny znacznik usunięcia —
+      // bezpieczne niezależnie od TOMBSTONE_ALLOWED_CATEGORIES (Wlepki nie są
+      // na tej liście — zwykły klucz tombstone po prostu nigdy tu nie powstanie
+      // normalną ścieżką ✕, ale usunięcie go, jeśli jednak istnieje, jest
+      // zawsze bezpieczne i tanie).
+      delete prices[buildTombstoneKey(tierKey)];
+
+      showStatus(
+        `✓ Dodano próg (niezapisany) do: ${targetSelect?.options[targetSelect.selectedIndex]?.text ?? materialId}`
+      );
+      updateDraftIndicator();
+      renderTable();
+      ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+
+      if (priceInputEl) priceInputEl.value = "";
+      const minInputReset = container.querySelector<HTMLInputElement>("#wlepki-tier-min");
+      const maxInputReset = container.querySelector<HTMLInputElement>("#wlepki-tier-max");
+      const qtyInputReset = container.querySelector<HTMLInputElement>("#wlepki-tier-qty");
+      if (minInputReset) minInputReset.value = "";
+      if (maxInputReset) maxInputReset.value = "";
+      if (qtyInputReset) qtyInputReset.value = "";
     });
 
     container.querySelector("#btn-add-cad-format")?.addEventListener("click", () => {

@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-215 Wlepki: interpolacja luk w dynamicznych grupach m² i tabelach szt. (wyjątek od D-102 dla luk)
+
+- **Data:** 2026-12-07
+- **Decyzja:** dotyczy WYŁĄCZNIE dynamicznie dodanych grup m² i tabel szt. Wlepek (dodanych przez „Nowy materiał" albo nowy próg dopisany do nich w Ustawieniach — sekcja „Wlepki — dodaj próg do grupy/tabeli"). Fabryczne 3 grupy m² i 4 tabele szt. liczą się dokładnie jak dotychczas, bez zmian.
+  - **Grupy m² (dynamiczne):** luka między dwoma sąsiednimi progami A (min, max, cena) i B (min, cena) liczona interpolacją liniową ceny za m²: `cena = cena_A + (cena_B - cena_A) × (pole - max_A) / (min_B - max_A)`. Przed pierwszym progiem i za ostatnim (gdy ten nie jest otwarty, „+") — **brak ceny**, sygnalizowany jawnym `null` (nigdy 0 zł) w `basePrice`/`tierPrice`/`totalPrice`; klient widzi „—" i ma zablokowany koszyk (D-102).
+  - **Tabele szt. (dynamiczne):** zgodnie z D-110 — luka między dwoma punktami liczona interpolacją liniową, powyżej ostatniego punktu ekstrapolacja per sztukę (`getInterpolatedPrice`, ten sam mechanizm co Dyplomy). Nigdy blokada — D-110 gwarantuje cenę dla każdej ilości, gdy tabela ma choć jeden próg.
+- **Powód:** admin dopisuje progi do dynamicznej grupy/tabeli pojedynczo, bez gwarancji ciągłości zakresów (m²) ani pełnego pokrycia ilości (szt.). Interpolacja daje rozsądną cenę „pomiędzy" bez czekania na wypełnienie każdej luki; dla m² blokada na krawężach chroni przed naliczeniem ceny tam, gdzie właściciel nie podał żadnego punktu odniesienia (w odróżnieniu od szt., gdzie D-110 już wcześniej ustalił, że ekstrapolacja jest bezpieczniejsza niż blokada).
+- **Dotyczy:** wyłącznie `wlepkiM2`/`wlepkiSzt` (dynamiczne wpisy). Nie zmienia D-102 (brak ceny nadal = „—" + blokada koszyka) ani D-110 (tylko stosuje je tam, gdzie wcześniej nie były zaimplementowane dla Wlepek).
+- **Status:** OBOWIĄZUJE.
+
 ### D-214 Propagacja usunięć cennika + brak 3-way merge dla dirty
 
 - **Data:** 2026-12-02

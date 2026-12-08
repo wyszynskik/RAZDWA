@@ -8,6 +8,8 @@ import {
   resolveWlepkiGroupTiers,
   resolveWlepkiSztTiers,
   WlepkiCalculation,
+  type WlepkiM2Result,
+  type WlepkiSztResult,
 } from "../../categories/wlepki-naklejki";
 import { formatPLN } from "../../core/money";
 import { parseNumericInput } from "../../core/numericInput";
@@ -59,6 +61,11 @@ function normalizePolishMojibake(text: string): string {
 function getDisplayTitle(id: string | undefined, fallback: string | undefined): string {
   if (id && WLEPKI_CANONICAL_TITLES[id]) return WLEPKI_CANONICAL_TITLES[id];
   return normalizePolishMojibake(fallback ?? id ?? "");
+}
+
+/** Jedyne pole obecne wyłącznie w WlepkiSztResult — bezpieczny dyskryminator unii. */
+function isSztResult(result: WlepkiM2Result | WlepkiSztResult): result is WlepkiSztResult {
+  return "tableTitle" in result;
 }
 
 function renderBreakdownRows(target: HTMLElement, rows: BreakdownRow[]): void {
@@ -221,7 +228,7 @@ export const WlepkiView: View = {
       return checked?.value;
     };
 
-    let currentResult: any = null;
+    let currentResult: WlepkiM2Result | WlepkiSztResult | null = null;
     let currentInput:
       | (WlepkiCalculation & {
           mode: "m2";
@@ -513,8 +520,32 @@ export const WlepkiView: View = {
           currentInput = input;
           currentResult = result;
 
+          if (
+            result.basePrice === null ||
+            result.tierPrice === null ||
+            result.totalPrice === null
+          ) {
+            // D-102: brak ceny dla tej powierzchni — luka dynamicznej grupy m²
+            // poza zakresem zdefiniowanych progów (przed pierwszym / za
+            // ostatnim). "—" i blokada koszyka, nigdy 0 zł — ten sam wzorzec
+            // co area===null wyżej w tej funkcji.
+            if (resultDiv) resultDiv.style.display = "none";
+            if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
+            setButtonGuarded(addBtn, false);
+            setFieldHint(
+              areaHint,
+              "Brak ceny dla podanej powierzchni — poza zakresem zdefiniowanych progów tej grupy."
+            );
+            blockedHints = [areaHint];
+            return;
+          }
+
           const activeModifierIds = [...input.modifiers];
           if (input.express) activeModifierIds.push("express");
+
+          // Kopia lokalna: narrowing `result.basePrice !== null` z guardu wyżej
+          // nie przechodzi przez granicę domknięcia .map() niżej.
+          const basePrice = result.basePrice;
 
           const modifierDetails = activeModifierIds
             .map((modId) => {
@@ -525,8 +556,8 @@ export const WlepkiView: View = {
               let details = "";
 
               if (mod.type === "percent") {
-                amount = result.basePrice * mod.value;
-                details = `+${(mod.value * 100).toFixed(0)}% × ${formatPLN(result.basePrice)}`;
+                amount = basePrice * mod.value;
+                details = `+${(mod.value * 100).toFixed(0)}% × ${formatPLN(basePrice)}`;
               } else if (mod.type === "fixed_per_unit") {
                 amount = mod.value * result.effectiveQuantity;
                 details = `${formatPLN(mod.value)}/m² × ${result.effectiveQuantity} m²`;
@@ -625,7 +656,12 @@ export const WlepkiView: View = {
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "block";
         blockedHints = priceValid ? [] : [fallbackHint];
 
-        ctx.updateLastCalculated(currentResult.totalPrice, "Wlepki");
+        // updateLastCalculated to dziś no-op (patrz main.ts), ale sygnatura
+        // oczekuje liczby — przy braku ceny (D-102, luka m² poza zakresem)
+        // po prostu pomijamy to wywołanie zamiast przepuszczać null/0.
+        if (currentResult.totalPrice !== null) {
+          ctx.updateLastCalculated(currentResult.totalPrice, "Wlepki");
+        }
       } catch (err) {
         if (resultDiv) resultDiv.style.display = "none";
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
@@ -668,6 +704,7 @@ export const WlepkiView: View = {
       const surchargeLabel = surchargeNames ? `, ${surchargeNames}` : "";
 
       if (currentInput.mode === "szt") {
+        if (!isSztResult(currentResult)) return;
         const selectedTitle =
           pieceTableSelect.options[pieceTableSelect.selectedIndex]?.text ?? "Naklejki sztukowe";
         const technical: string[] = [];
@@ -693,6 +730,12 @@ export const WlepkiView: View = {
           },
         });
       } else {
+        if (isSztResult(currentResult)) return;
+        // D-102: brak ceny (luka m² dynamicznej grupy poza zakresem progów) —
+        // nigdy nie dodawaj do koszyka pozycji za null/0 zł. isButtonGuardDisabled
+        // już to blokuje wizualnie; to jest egzekwowany przez kompilator,
+        // ostateczny warunek przed ctx.cart.addItem.
+        if (currentResult.totalPrice === null || currentResult.tierPrice === null) return;
         const currentInputM2 = currentInput;
         const group = getWlepkiM2Groups().find((g) => g.id === currentInputM2.groupId);
 
