@@ -248,6 +248,99 @@ describe("Vouchery Category", () => {
     });
   });
 
+  describe("D-102: brak ceny bazowej → null (nigdy 0)", () => {
+    const BASE_TIERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30];
+
+    beforeEach(() => {
+      const storage: Record<string, string> = {};
+      vi.stubGlobal("localStorage", {
+        getItem: (k: string) => storage[k] ?? null,
+        setItem: (k: string, v: string) => {
+          storage[k] = String(v);
+        },
+        removeItem: (k: string) => {
+          delete storage[k];
+        },
+      });
+    });
+
+    it("pusta tabela (wszystkie progi wyzerowane, obie strony) → basePrice i totalPrice = null", () => {
+      for (const qty of BASE_TIERS) {
+        setPrice(`defaultPrices.vouchery-${qty}-jed`, 0);
+        setPrice(`defaultPrices.vouchery-${qty}-dwu`, 0);
+      }
+      const result = quoteVouchery({
+        qty: 5,
+        sides: "double",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.basePrice).toBeNull();
+      expect(result.totalPrice).toBeNull();
+      expect(result.modifiersTotal).toBe(0);
+    });
+
+    it("brak ceny tylko strony dwustronnej → double=null, single liczy się normalnie", () => {
+      // Jawnie ustawiamy obie strony progu qty=1 (nie tylko "dwu"): setPrice na
+      // ścieżce "defaultPrices.*" serializuje CAŁY obiekt defaultPrices do
+      // localStorage, więc bez tego test byłby wrażliwy na wyciek z innych
+      // testów w tym pliku (afterEach robi resetPrices() PRZED unstubAllGlobals()).
+      setPrice("defaultPrices.vouchery-1-jed", 20);
+      for (const qty of BASE_TIERS) {
+        setPrice(`defaultPrices.vouchery-${qty}-dwu`, 0);
+      }
+      const double = quoteVouchery({
+        qty: 1,
+        sides: "double",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(double.basePrice).toBeNull();
+      expect(double.totalPrice).toBeNull();
+
+      const single = quoteVouchery({
+        qty: 1,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(single.basePrice).toBe(20);
+      expect(single.totalPrice).toBe(20);
+    });
+
+    it("cena wpisana jako 0 dla konkretnego, najwyższego progu → null, nie 0,00 zł", () => {
+      setPrice("defaultPrices.vouchery-30-jed", 0);
+      const result = quoteVouchery({
+        qty: 30,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.basePrice).toBeNull();
+      expect(result.totalPrice).toBeNull();
+    });
+
+    it("brak ceny + satyna/Modigliani/EXPRESS zaznaczone → wciąż null, nic się nie liczy na null", () => {
+      for (const qty of BASE_TIERS) {
+        setPrice(`defaultPrices.vouchery-${qty}-dwu`, 0);
+      }
+      const result = quoteVouchery({
+        qty: 5,
+        sides: "double",
+        satin: true,
+        modigliani: true,
+        express: true,
+      });
+      expect(result.basePrice).toBeNull();
+      expect(result.totalPrice).toBeNull();
+      expect(result.modifiersTotal).toBe(0);
+    });
+  });
+
   // Replikuje wzory wierszy rozbicia z src/ui/views/vouchery.ts (renderBreakdown):
   // base + satyna + [Modigliani] + EXPRESS(wstecznie od sumy) musi równać się
   // "Razem" z quoteVouchery (bez kopert). Brak infrastruktury DOM dla widoku —

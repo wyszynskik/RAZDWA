@@ -89,13 +89,16 @@ function getSelectedTier(qty: number, tiers: VoucherTier[]): VoucherTier {
   return selectedTier;
 }
 
-function getPriceForQuantity(qty: number, isSingle: boolean): number {
+function getPriceForQuantity(qty: number, isSingle: boolean): number | null {
   const tiers = getResolvedBaseTiers();
   const priceKey = isSingle ? "single" : "double";
-  return getInterpolatedPrice(
+  const price = getInterpolatedPrice(
     tiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
     qty
   );
+  // D-102: pusta tabela/brak ceny tej strony/cena wpisana jako 0 — wszystkie
+  // trzy przypadki dają tu wartość ≤0, więc jeden warunek wystarcza.
+  return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 export interface VoucheryOptions {
@@ -112,6 +115,13 @@ export function quoteVouchery(options: VoucheryOptions): any {
   const selectedTier = getSelectedTier(options.qty, voucheryData);
 
   const basePrice = getPriceForQuantity(options.qty, options.sides === "single");
+
+  // D-102: brak ceny bazowej (pusta tabela/brak ceny tej strony/cena 0) —
+  // nie liczymy satyny/Modigliani/dopłat/EXPRESS na null.
+  if (basePrice === null) {
+    return { tierQty: selectedTier.qty, basePrice: null, modifiersTotal: 0, totalPrice: null };
+  }
+
   const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
   const expressRate = resolveStoredPrice("modifier-express", 0.2);
@@ -149,6 +159,6 @@ export function getVoucheryTiers(): VoucherTier[] {
   return getResolvedBaseTiers();
 }
 
-export function getVoucheryPriceForQuantity(qty: number, isSingle: boolean): number {
+export function getVoucheryPriceForQuantity(qty: number, isSingle: boolean): number | null {
   return getPriceForQuantity(qty, isSingle);
 }

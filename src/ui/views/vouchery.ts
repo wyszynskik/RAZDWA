@@ -17,6 +17,7 @@ import {
   setFieldHint,
   flashFieldHints,
   setButtonGuarded,
+  isButtonGuardDisabled,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -138,6 +139,9 @@ export const VoucheryView: View = {
       legendRows.innerHTML = tiers
         .map((tier) => {
           const basePrice = getVoucheryPriceForQuantity(tier.qty, side === "jed");
+          if (basePrice === null) {
+            return `<tr><td>${tier.qty} szt</td><td>—</td></tr>`;
+          }
           let price = basePrice;
 
           if (isModigliani) {
@@ -277,8 +281,32 @@ export const VoucheryView: View = {
 
       try {
         const result = quoteVouchery(currentOptions);
-        const envelopeKey = `koperty-${currentOptions.envelopeType}`;
         const envelopeLabel = getEnvelopeLabel(currentOptions.envelopeType);
+
+        // D-102: brak ceny bazowej — koperty nie ratują braku ceny, więc
+        // sprawdzamy to PRZED dotknięciem envelopeTotal (żeby `null + liczba`
+        // nie podstawił po cichu samej kwoty koperty jako totalPrice).
+        if (result.basePrice === null || result.totalPrice === null) {
+          basePriceSpan.innerText = "—";
+          modifiersRow.style.display = "none";
+          envelopeSummaryRow.style.display = "none";
+          envelopeSummaryValue.innerText = "-";
+          totalPriceSpan.innerText = "—";
+          if (tierHint) tierHint.innerText = "";
+          if (expressHint) expressHint.style.display = "none";
+          if (satinHint) satinHint.style.display = "none";
+          if (modiglianiHint) modiglianiHint.style.display = "none";
+          breakdownDisplay.style.display = "none";
+          resultDisplay.style.display = "block";
+          setFieldHint(fallbackHint, "Brak ceny w cenniku — uzupełnij w Ustawieniach");
+          setButtonGuarded(addToCartBtn, false);
+          updateSurchargeSummary(resultDisplay, resultDisplay, []);
+          currentResult = null;
+          currentOptions = null;
+          return false;
+        }
+
+        const envelopeKey = `koperty-${currentOptions.envelopeType}`;
         const envelopeUnitPrice = currentOptions.withEnvelopes
           ? resolveStoredPrice(envelopeKey, 0)
           : 0;
@@ -358,6 +386,10 @@ export const VoucheryView: View = {
     });
 
     addToCartBtn.onclick = () => {
+      if (isButtonGuardDisabled(addToCartBtn)) {
+        flashFieldHints([qtyHint, fallbackHint]);
+        return;
+      }
       if (!performCalculation()) {
         flashFieldHints([qtyHint, fallbackHint]);
         return;
