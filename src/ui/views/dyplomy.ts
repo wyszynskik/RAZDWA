@@ -173,6 +173,17 @@ export const DyplomyView: View = {
         };
 
         const result = calculateDyplomy(options);
+        // D-102: brak ceny bazowej (drabina bez ani jednego dodatniego progu)
+        // — sprawdzamy PRZED jakąkolwiek arytmetyką (satyna/Modigliani/
+        // EXPRESS), żeby `null` nie podstawił się po cichu jako 0.
+        if (result.basePrice === null || result.totalPrice === null || result.tierPrice === null) {
+          resultArea.style.display = "none";
+          breakdownBox.style.display = "none";
+          setButtonGuarded(addToCartBtn, false);
+          setFieldHint(qtyHint, "Brak ceny w cenniku — uzupełnij w Ustawieniach");
+          updateSurchargeSummary(resultArea, resultArea, []);
+          return null;
+        }
         const totalPrice = result.totalPrice;
         const tierPrice = result.tierPrice;
 
@@ -336,6 +347,19 @@ export const DyplomyView: View = {
           express: ctx.expressMode,
           checkedSurchargeIds,
         });
+
+        // D-102: brak ceny bazowej (drabina Eko bez ani jednego dodatniego
+        // progu, np. próg dodany bez ceny) — sprawdzamy PRZED jakąkolwiek
+        // arytmetyką (satyna/EXPRESS), żeby `null` nie podstawił się po
+        // cichu jako 0; handler „Dodaj do koszyka” blokuje przez `!calc`.
+        if (result.basePrice === null || result.totalPrice === null) {
+          ekoResultArea.style.display = "none";
+          ekoBreakdownBox.style.display = "none";
+          setButtonGuarded(ekoAddToCartBtn, false);
+          setFieldHint(ekoQtyHint, "Brak ceny w cenniku — uzupełnij w Ustawieniach");
+          updateSurchargeSummary(ekoResultArea, ekoResultArea, []);
+          return null;
+        }
 
         const breakdown = [
           `<div><strong>Parametry:</strong> ${qty} szt, ${escapeHtml(format)}, ${escapeHtml(paperLabel)}</div>`,

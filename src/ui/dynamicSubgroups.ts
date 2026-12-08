@@ -272,7 +272,7 @@ export function getRenderableProducts(categoryId: string): RenderableProduct[] {
  * Exported for unit tests only — not part of this module's public API for
  * other views, which should go through mountDynamicSubgroupContainers().
  */
-export function safeInterpolate(qty: number, tiers: DynamicSubgroupTier[]): number {
+export function safeInterpolate(qty: number, tiers: DynamicSubgroupTier[]): number | null {
   return getInterpolatedPrice(
     tiers.map((t) => ({ qty: t.qty, price: t.price })),
     qty,
@@ -310,7 +310,7 @@ export function hasDefinedPriceForQty(
  */
 const CALC_STRATEGIES: Record<
   SubgroupCalcType,
-  (qty: number, tiers: DynamicSubgroupTier[]) => number
+  (qty: number, tiers: DynamicSubgroupTier[]) => number | null
 > = {
   interpolated: safeInterpolate,
   "flat-per-unit": (qty, tiers) => tiers[0].price * qty,
@@ -325,7 +325,7 @@ export function computeSubgroupPrice(
   calcType: SubgroupCalcType,
   qty: number,
   tiers: DynamicSubgroupTier[]
-): number {
+): number | null {
   return CALC_STRATEGIES[calcType](qty, tiers);
 }
 
@@ -357,6 +357,9 @@ export function computeCartResult(
   if (!Number.isFinite(qty) || qty <= 0) return null;
 
   const basePrice = computeSubgroupPrice(product.calcType, qty, product.tiers);
+  // D-102: brak ani jednego dodatniego progu dla tej ilości — brak ceny,
+  // nigdy 0 zł (ten sam early-return jak przy nieskończonej/≤0 ilości wyżej).
+  if (basePrice === null) return null;
   const expressRate = isExpressMode ? getExpressRate() : 0;
   const totalPrice = parseFloat((basePrice * (1 + expressRate)).toFixed(2));
   const unitPrice = parseFloat((totalPrice / qty).toFixed(2));

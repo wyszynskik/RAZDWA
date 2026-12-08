@@ -233,7 +233,7 @@ describe("Wlepki — dopłaty globalne (core/dynamicSurcharges.ts)", () => {
       qty: 3,
       checkedSurchargeIds: ["latwy-klej"],
     });
-    expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.1, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo((base.totalPrice as number) * 1.1, 2);
   });
 
   it("dopłata nieprzypisana do wlepki jest ignorowana", () => {

@@ -101,7 +101,7 @@ function getPriceForQuantity(qty: number, isSingle: boolean): number | null {
     qty
   );
   // Pusta tabela/brak dodatniej ceny tej strony po odfiltrowaniu — wartość ≤0.
-  return Number.isFinite(price) && price > 0 ? price : null;
+  return price !== null && Number.isFinite(price) && price > 0 ? price : null;
 }
 
 export interface VoucheryOptions {

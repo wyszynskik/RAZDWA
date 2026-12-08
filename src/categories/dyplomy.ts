@@ -71,10 +71,12 @@ function getSelectedDyplomyTier(qty: number, tiers: DyplomyTier[]): DyplomyTier 
   return selectedTier;
 }
 
-function getPriceForQuantity(qty: number): number {
+function getPriceForQuantity(qty: number): number | null {
   const tiers = getResolvedDyplomyTiers();
   // D-110: powyżej najwyższego punktu ekstrapolacja per sztuka (nie flat),
-  // ciągła na granicy, zaczepiona o najwyższy istniejący punkt.
+  // ciągła na granicy, zaczepiona o najwyższy istniejący punkt. D-102: null,
+  // gdy drabina nie ma ani jednego dodatniego punktu (np. wszystkie progi
+  // trwale usunięte).
   return getInterpolatedPrice(tiers, qty, "per-unit");
 }
 
@@ -102,7 +104,15 @@ function kredaGramaturaPriceMap(format: DyplomyPaperFormat, qty: number): Map<nu
   const prices = new Map<number, number>();
 
   for (const table of getDyplomySubgroupPaperTables(format)) {
-    prices.set(table.gramatura, getInterpolatedPrice(table.points, qty, "per-unit"));
+    // Mapa indeksowana GRAMATURĄ (nie ilością) — "czy ta gramatura jest
+    // śledzona" musi przetrwać nawet gdy jej cena wyjdzie ≤0/NaN po D-102,
+    // inaczej resolveDyplomyKredaPrice/resolveDyplomyKreda350Price (niżej)
+    // fałszywie uznałyby ją za "nieśledzoną" i wróciły do starej, płaskiej
+    // tabeli (zupełnie inny model cenowy) zamiast pokazać "—" w nowym.
+    // 0 jako sentinel "cena do uzupełnienia" jest tu zamierzony — patrz
+    // `?? 0` w resolveDyplomyKredaPrice.
+    const price = getInterpolatedPrice(table.points, qty, "per-unit") ?? 0;
+    prices.set(table.gramatura, price);
   }
 
   for (const material of getCombinedMaterials(dyplomyMaterialCategoryId(format))) {
@@ -138,6 +148,14 @@ export function resolveDyplomyKredaPrice(
 
   if (points.length === 0) return null;
   if (gramatura > points[points.length - 1].qty) return null;
+  // Dopasowanie DOKŁADNE (dominujący przypadek — "paperVal" w UI jest zawsze
+  // jedną z predefiniowanych gramatur) zwraca cenę tej gramatury wprost,
+  // nawet gdy wynosi 0 ("do uzupełnienia", D-102) — inaczej
+  // getInterpolatedPrice odfiltrowałby ten punkt jako nieważny i
+  // zinterpolowałby między sąsiednimi gramaturami, wymyślając cenę, którą
+  // nikt nie potwierdził, zamiast poprawnie pokazać "—" dla TEJ gramatury.
+  const exact = points.find((p) => p.qty === gramatura);
+  if (exact) return exact.price;
   return getInterpolatedPrice(points, gramatura, "flat");
 }
 
@@ -213,8 +231,8 @@ export function calculateDyplomy(options: DyplomyOptions) {
     ? newKreda350Price !== null
     : newKredaPrice !== null;
 
-  let tierPrice: number;
-  let basePrice: number;
+  let tierPrice: number | null;
+  let basePrice: number | null;
   let materialModifiersTotal = 0;
   const appliedModifiers: string[] = [];
 
@@ -246,6 +264,19 @@ export function calculateDyplomy(options: DyplomyOptions) {
     // i bez wymiaru zadruku (dwustronne = dopłata globalna, D-203).
     tierPrice = getPriceForQuantity(options.qty);
     basePrice = tierPrice;
+
+    // D-102: drabina bez ani jednego dodatniego progu — brak ceny, nigdy
+    // 0 zł. Satyna/Modigliani/dopłaty/EXPRESS nie liczą się na null.
+    if (basePrice === null) {
+      return {
+        tierPrice: null,
+        basePrice: null,
+        modifiersTotal: 0,
+        totalPrice: null,
+        appliedModifiers: [],
+        usingNewPaperModel,
+      };
+    }
 
     if (options.isModigliani) {
       const satinModifier = basePrice * satinRate;
@@ -343,7 +374,8 @@ export function getDyplomyLegendRows(
           checkedSurchargeIds: [],
         });
         const paperPrice = result.totalPrice;
-        price = Number.isFinite(paperPrice) && paperPrice > 0 ? paperPrice : null;
+        price =
+          paperPrice !== null && Number.isFinite(paperPrice) && paperPrice > 0 ? paperPrice : null;
       } catch {
         price = null;
       }
@@ -404,6 +436,13 @@ export function calculateDyplomyEko(options: DyplomyEkoOptions) {
   const expressRate = resolveStoredPrice("modifier-express", 0.2);
 
   const appliedModifiers: string[] = [];
+
+  // D-102: drabina bez ani jednego dodatniego progu (pusta tabela albo
+  // wszystkie progi ≤0/NaN) — brak ceny, nigdy 0 zł. Satyna/dopłaty/EXPRESS
+  // nie liczą się na null.
+  if (basePrice === null) {
+    return { basePrice: null, modifiersTotal: 0, totalPrice: null, appliedModifiers: [] };
+  }
 
   // D-113: baza → satyna → dopłaty globalne → EXPRESS mnożnikiem na końcu,
   // jedno zaokrąglenie (jak finalizeSatynaPrice).
@@ -495,7 +534,10 @@ export const dyplomyCategory: CategoryModule = {
         parseInt((container.querySelector("#quantity") as HTMLInputElement).value) || 1;
       const paper = (container.querySelector("#paper") as HTMLSelectElement).value;
 
-      const basePrice = getPriceForQuantity(quantity);
+      // `dyplomyCategory` nie jest nigdzie zarejestrowane (realny widok to
+      // ui/views/dyplomy.ts) — ta gałąź jest martwym kodem, stąd `?? 0`
+      // zamiast pełnej obsługi D-102 jak w aktywnym widoku.
+      const basePrice = getPriceForQuantity(quantity) ?? 0;
       const paperMultiplier =
         paper === "satin" ? 1 + resolveStoredPrice("modifier-satyna", 0.12) : 1;
       const expressMultiplier = ctx.expressMode

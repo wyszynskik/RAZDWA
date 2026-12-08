@@ -427,7 +427,7 @@ describe("Dyplomy Ekonomiczny", () => {
       checkedSurchargeIds: ["dwustronne"],
     });
 
-    expect(withSurcharge.totalPrice).toBeCloseTo(withoutSurcharge.totalPrice * 1.4, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo((withoutSurcharge.totalPrice as number) * 1.4, 2);
   });
 
   it("dopłata globalna przypisana do innej kategorii nie wpływa na Dyplomy", () => {
@@ -468,7 +468,7 @@ describe("Dyplomy Ekonomiczny", () => {
       checkedSurchargeIds: ["dwustronne-eko"],
     });
 
-    expect(withSurcharge.totalPrice).toBeCloseTo(withoutSurcharge.totalPrice * 1.4, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo((withoutSurcharge.totalPrice as number) * 1.4, 2);
   });
 });
 
@@ -827,7 +827,7 @@ describe("Dyplomy — tabele papieru z podkategorii (scalenie z głównym formul
       express: false,
       gramatura: 350,
     });
-    const base = result.basePrice;
+    const base = result.basePrice as number;
     const satinAmount = round2(base * satinRate);
     const modiglianiAmount = round2((base + satinAmount) * modiglianiRate);
     expect(base).toBe(150);
@@ -1111,5 +1111,59 @@ describe("Dyplomy — kolejność D-113 (baza → satyna/Modigliani → dopłaty
     const result = calculateDyplomy({ qty: 50, isSatin: true, express: false });
     expect(result.basePrice).toBe(100);
     expect(result.totalPrice).toBe(112);
+  });
+});
+
+describe("D-102: brak ceny bazowej → null (nigdy 0 zł)", () => {
+  const BASE_QTYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 40, 50, 100];
+  const EKO_QTYS: Record<"A5" | "A4" | "A3", number[]> = {
+    A5: [1, 10, 20, 30, 40, 50, 100],
+    A4: [1, 10, 20, 30, 40, 50, 100],
+    A3: [1, 10, 20, 30, 40, 50, 100],
+  };
+
+  it("Dyplomy: drabina bez ani jednego dodatniego progu → basePrice/tierPrice/totalPrice = null, bez crashu", () => {
+    for (const qty of BASE_QTYS) {
+      setPrice(`defaultPrices.dyplomy-qty-${qty}`, 0);
+    }
+    const result = calculateDyplomy({ qty: 10, isSatin: true, express: true });
+    expect(result.basePrice).toBeNull();
+    expect(result.tierPrice).toBeNull();
+    expect(result.totalPrice).toBeNull();
+    expect(result.modifiersTotal).toBe(0);
+  });
+
+  it("Dyplomy Eko: drabina formatu bez ani jednego dodatniego progu → null, satyna/EXPRESS/dopłaty nie liczą się na null", () => {
+    for (const qty of EKO_QTYS.A4) {
+      setPrice(`defaultPrices.dyplomy-eko-A4-qty-${qty}`, 0);
+    }
+    setVariantDefinitions([
+      buildSurchargeVariant("globalna-eko-null", "Globalna", ["dyplomy-eko"]),
+    ]);
+    setPrice("defaultPrices." + surchargeRateKey("globalna-eko-null"), 0.3);
+
+    const result = calculateDyplomyEko({
+      format: "A4",
+      qty: 10,
+      isSatin: true,
+      express: true,
+      checkedSurchargeIds: ["globalna-eko-null"],
+    });
+    expect(result.basePrice).toBeNull();
+    expect(result.totalPrice).toBeNull();
+    expect(result.modifiersTotal).toBe(0);
+    expect(result.appliedModifiers).toEqual([]);
+  });
+
+  it("Dyplomy Eko: pusta tabela formatu (fabrycznie nieobsadzony format) nie crashuje", () => {
+    for (const qty of EKO_QTYS.A3) {
+      setPrice(`defaultPrices.dyplomy-eko-A3-qty-${qty}`, 0);
+    }
+    expect(() =>
+      calculateDyplomyEko({ format: "A3", qty: 5, isSatin: false, express: false })
+    ).not.toThrow();
+    const result = calculateDyplomyEko({ format: "A3", qty: 5, isSatin: false, express: false });
+    expect(result.basePrice).toBeNull();
+    expect(result.totalPrice).toBeNull();
   });
 });
