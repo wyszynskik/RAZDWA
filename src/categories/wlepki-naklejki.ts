@@ -50,10 +50,13 @@ export interface WlepkiSztResult {
   tableTitle: string;
   requestedQty: number;
   chargedQty: number;
-  unitPrice: number;
-  basePrice: number;
+  /** null (D-102) tylko teoretycznie: tabela dynamiczna bez ani jednego
+   *  dodatniego progu dla tej ilości — statyczne tabele mają zawsze cenę
+   *  (resolveStoredPrice flooruje do domyślnej). */
+  unitPrice: number | null;
+  basePrice: number | null;
   modifiersTotal: number;
-  totalPrice: number;
+  totalPrice: number | null;
   appliedModifiers: string[];
 }
 
@@ -267,7 +270,7 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
   const mergedTiers = resolveWlepkiSztTiers(table);
   const requestedQty = Math.max(1, Math.floor(input.qty || 1));
 
-  let basePrice: number;
+  let basePrice: number | null;
   let chargedQty: number;
 
   if (isStaticTable) {
@@ -299,6 +302,22 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
   }
 
   const unitPrice = basePrice;
+
+  // D-102: brak dodatniego progu dla tej ilości (teoretyczne dla tabel
+  // dynamicznych — zob. komentarz wyżej) — nigdy 0 zł, dopłaty/EXPRESS nie
+  // liczą się na null.
+  if (basePrice === null) {
+    return {
+      tableTitle: table.name,
+      requestedQty,
+      chargedQty,
+      unitPrice: null,
+      basePrice: null,
+      modifiersTotal: 0,
+      totalPrice: null,
+      appliedModifiers: [],
+    };
+  }
 
   let modifiersTotal = 0;
   const appliedModifiers: string[] = [];

@@ -414,6 +414,25 @@ export const WlepkiView: View = {
           currentInput = input;
           currentResult = result;
 
+          if (
+            result.basePrice === null ||
+            result.totalPrice === null ||
+            result.unitPrice === null
+          ) {
+            // D-102: brak dodatniego progu dla tej ilości w tabeli dynamicznej
+            // — ten sam wzorzec co area===null w gałęzi m² poniżej. "—" i
+            // blokada koszyka, nigdy 0 zł.
+            if (resultDiv) resultDiv.style.display = "none";
+            if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
+            setButtonGuarded(addBtn, false);
+            setFieldHint(
+              pieceQtyHint,
+              "Brak ceny dla podanej ilości — poza zakresem zdefiniowanych progów tej tabeli."
+            );
+            blockedHints = [pieceQtyHint];
+            return;
+          }
+
           const technicalDetails: string[] = [];
           if (input.paperFinish)
             technicalDetails.push(`Papier: ${input.paperFinish === "mat" ? "mat" : "błysk"}`);
@@ -705,6 +724,10 @@ export const WlepkiView: View = {
 
       if (currentInput.mode === "szt") {
         if (!isSztResult(currentResult)) return;
+        // D-102: brak ceny — nigdy nie dodawaj do koszyka pozycji za
+        // null/0 zł. isButtonGuardDisabled już to blokuje wizualnie; to jest
+        // egzekwowany przez kompilator, ostateczny warunek przed addItem.
+        if (currentResult.totalPrice === null || currentResult.unitPrice === null) return;
         const selectedTitle =
           pieceTableSelect.options[pieceTableSelect.selectedIndex]?.text ?? "Naklejki sztukowe";
         const technical: string[] = [];

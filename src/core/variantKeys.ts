@@ -299,3 +299,33 @@ export function hasDuplicatedCategoryPrefixSegment(
   if (!categorySlug || !subgroupSlug) return false;
   return subgroupSlug === categorySlug || subgroupSlug.startsWith(`${categorySlug}-`);
 }
+
+/**
+ * True when creating a new custom subgroup named `subgroupLabel` under
+ * `categoryId` would build a prefix (buildUniqueSubgroupPrefix: always
+ * `${normalizePricePrefix(categoryId)}${slug}-`) that is ALSO claimed by a
+ * DIFFERENT category's own `prefixes` — e.g. subgroup "Eko A4" under
+ * "dyplomy" builds "dyplomy-eko-a4-", which starts with "dyplomy-eko-", the
+ * dedicated "dyplomy-eko" category's own prefix. Without this guard the new
+ * key matches BOTH categories in keyMatchesCategory (ustawienia.ts) while
+ * being registered under the wrong one's `customPriceSubgroups` bucket —
+ * the calculator (which reads prices scoped to one categoryId) never
+ * renders it, and it round-trips between "Dyplomy" and "Pozycje bez
+ * zakładki" instead of living in "Dyplomy Ekonomiczny".
+ *
+ * `categories` is the full BASE_PRICE_CATEGORIES list — injected rather
+ * than imported, so this module stays free of a dependency on
+ * core/productCat.ts.
+ */
+export function hasCrossCategoryPrefixCollision(
+  categoryId: string,
+  subgroupLabel: string,
+  categories: ReadonlyArray<{ id: string; prefixes: readonly string[] }>
+): boolean {
+  const subgroupSlug = slugifyKeySegment(subgroupLabel);
+  if (!subgroupSlug) return false;
+  const candidate = `${normalizePricePrefix(categoryId)}${subgroupSlug}-`;
+  return categories.some(
+    (cat) => cat.id !== categoryId && cat.prefixes.some((prefix) => candidate.startsWith(prefix))
+  );
+}

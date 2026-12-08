@@ -173,6 +173,26 @@ export const DyplomyView: View = {
         };
 
         const result = calculateDyplomy(options);
+        // D-102: brak ceny bazowej (drabina bez ani jednego dodatniego progu)
+        // — sprawdzamy PRZED jakąkolwiek arytmetyką (satyna/Modigliani/
+        // EXPRESS), żeby `null` nie podstawił się po cichu jako 0.
+        // renderPriceResult(totalPrice: null) pisze "—" do #resTotalPrice/
+        // #resUnitPrice i blokuje przycisk — bez tego pola zostałyby przy
+        // surowym szablonie "0.00 zł" (nic ich nigdy by nie nadpisało).
+        if (result.basePrice === null || result.totalPrice === null || result.tierPrice === null) {
+          breakdownBox.style.display = "none";
+          resultArea.style.display = "block";
+          renderPriceResult({
+            totalPrice: null,
+            totalEl: container.querySelector<HTMLElement>("#resTotalPrice"),
+            unitEl: container.querySelector<HTMLElement>("#resUnitPrice"),
+            button: addToCartBtn,
+            hintEl: qtyHint,
+            unavailableHint: "Brak ceny w cenniku — uzupełnij w Ustawieniach",
+          });
+          updateSurchargeSummary(resultArea, resultArea, []);
+          return null;
+        }
         const totalPrice = result.totalPrice;
         const tierPrice = result.tierPrice;
 
@@ -336,6 +356,27 @@ export const DyplomyView: View = {
           express: ctx.expressMode,
           checkedSurchargeIds,
         });
+
+        // D-102: brak ceny bazowej (drabina Eko bez ani jednego dodatniego
+        // progu, np. próg dodany bez ceny) — sprawdzamy PRZED jakąkolwiek
+        // arytmetyką (satyna/EXPRESS), żeby `null` nie podstawił się po
+        // cichu jako 0; handler „Dodaj do koszyka” blokuje przez `!calc`.
+        // renderPriceResult(totalPrice: null) pisze "—" do #ekoTotalPrice/
+        // #ekoUnitPrice — bez tego pola zostałyby przy surowym szablonie.
+        if (result.basePrice === null || result.totalPrice === null) {
+          ekoBreakdownBox.style.display = "none";
+          ekoResultArea.style.display = "block";
+          renderPriceResult({
+            totalPrice: null,
+            totalEl: container.querySelector<HTMLElement>("#ekoTotalPrice"),
+            unitEl: container.querySelector<HTMLElement>("#ekoUnitPrice"),
+            button: ekoAddToCartBtn,
+            hintEl: ekoQtyHint,
+            unavailableHint: "Brak ceny w cenniku — uzupełnij w Ustawieniach",
+          });
+          updateSurchargeSummary(ekoResultArea, ekoResultArea, []);
+          return null;
+        }
 
         const breakdown = [
           `<div><strong>Parametry:</strong> ${qty} szt, ${escapeHtml(format)}, ${escapeHtml(paperLabel)}</div>`,

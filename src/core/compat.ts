@@ -28,6 +28,11 @@ export function pickNearestCeilKey(table: any, qty: number) {
 
 /**
  * Linear interpolation between qty breakpoints.
+ * - points with price ≤ 0 or non-finite are dropped BEFORE interpolation
+ *   (D-102: 0/empty means "do uzupełnienia", not a real zero-price data
+ *   point — letting it participate would drag a neighboring positive point's
+ *   interpolated price down toward zero).
+ * - no usable points left after that filter → null (D-102: never 0 zł).
  * - below min → clamps to first tier price
  * - between tiers → lower.price + ((qty - lower.qty) / (upper.qty - lower.qty)) * (upper.price - lower.price)
  * - above max →
@@ -38,9 +43,10 @@ export function getInterpolatedPrice(
   tiers: { qty: number; price: number }[],
   qty: number,
   aboveMax: "flat" | "per-unit" = "flat"
-): number {
-  if (!tiers.length) return 0;
-  const sorted = [...tiers].sort((a, b) => a.qty - b.qty);
+): number | null {
+  const valid = tiers.filter((t) => Number.isFinite(t.price) && t.price > 0);
+  if (!valid.length) return null;
+  const sorted = [...valid].sort((a, b) => a.qty - b.qty);
   if (qty <= sorted[0].qty) return sorted[0].price;
   const last = sorted[sorted.length - 1];
   if (qty >= last.qty) {

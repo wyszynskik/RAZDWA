@@ -323,10 +323,16 @@ export function calculatePlakatyFormat(input: PlakatyFormatInput): PlakatyFormat
  */
 export function interpolatePrice(qty: number, tiers: any[]): number {
   if (!tiers || tiers.length === 0) return 0;
-  return getInterpolatedPrice(
-    tiers.map((t: any) => ({ qty: t.qty, price: t.price })),
-    qty,
-    "per-unit"
+  // Duży Canon woła tę funkcję tylko z progami już zagwarantowanymi dodatnimi
+  // (resolveDuzyCanonTierPrice flooruje do domyślnej ceny; satyna 200g
+  // dodatkowo wymaga kompletu progów >0 przez isDuzyCanonSatynaPriceable) —
+  // `?? 0` jest tu nieosiągalną gałęzią, tylko dla zgodności typu z D-102.
+  return (
+    getInterpolatedPrice(
+      tiers.map((t: any) => ({ qty: t.qty, price: t.price })),
+      qty,
+      "per-unit"
+    ) ?? 0
   );
 }
 
