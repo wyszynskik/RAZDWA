@@ -41,13 +41,15 @@ export interface DyplomyPaperTable {
 }
 
 /**
- * {material: "250g", size: "a4"} → {format: "A4", gramatura: 250}.
- * Każda inna postać (brak gramatury w materiale, rozmiar inny niż a4/a5,
- * pola puste) → null — wariant NIE jest tabelą papieru i zostaje zwykłą
- * kartą podkategorii.
+ * {material: "250g", size: "a4"} → {format: "A4", gramatura: 250}. Materiał
+ * akceptuje też opcjonalny prefiks "kreda " (wielkość liter/spacje bez
+ * znaczenia, np. "kreda 250g", "Kreda 350g") — to wciąż kreda tej gramatury,
+ * patrz devdocs/DECYZJE.md. Inny prefiks (np. "satyna 250g", "modigliani")
+ * lub brak gramatury w materiale, rozmiar inny niż a4/a5, pola puste → null —
+ * wariant NIE jest tabelą papieru i zostaje zwykłą kartą podkategorii.
  */
 export function parseDyplomyPaperOption(option: MaterialSizeOption): DyplomyPaperOption | null {
-  const materialMatch = /^(\d{2,4})\s*g$/i.exec((option.material || "").trim());
+  const materialMatch = /^(?:kreda\s+)?(\d{2,4})\s*g$/i.exec((option.material || "").trim());
   if (!materialMatch) return null;
   const sizeMatch = /^a([45])$/i.exec((option.size || "").trim());
   if (!sizeMatch) return null;
