@@ -899,6 +899,34 @@ describe("Dyplomy — tabele papieru z podkategorii (scalenie z głównym formul
     // I nie zasila modelu papieru:
     expect(resolveDyplomyKredaPrice("A4", 259, 10)).toBeNull();
   });
+
+  it("materiał z prefiksem 'kreda ' (np. 'kreda 250g') też zasila tabelę papieru i nie renderuje karty", () => {
+    setVariantDefinitions(
+      paperSubgroupDefs(
+        "a4",
+        260,
+        [
+          { qty: 1, price: 40 },
+          { qty: 10, price: 65 },
+        ],
+        { materialSizeOptions: [{ material: "kreda 260g", size: "a4" }] }
+      )
+    );
+    const products = getRenderableProducts("dyplomy");
+    expect(products.some((p) => p.subcategoryPrefix === "dyplomy-dyplomy-a4-260g-")).toBe(false);
+    expect(resolveDyplomyKredaPrice("A4", 260, 10)).toBe(65);
+  });
+
+  it("materiał 'kreda261g' bez spacji NIE jest rozpoznawany — wciąż renderuje kartę", () => {
+    setVariantDefinitions(
+      paperSubgroupDefs("a4", 261, [{ qty: 10, price: 55 }], {
+        materialSizeOptions: [{ material: "kreda261g", size: "a4" }],
+      })
+    );
+    const products = getRenderableProducts("dyplomy");
+    expect(products.some((p) => p.subcategoryPrefix === "dyplomy-dyplomy-a4-261g-")).toBe(true);
+    expect(resolveDyplomyKredaPrice("A4", 261, 10)).toBeNull();
+  });
 });
 
 describe("getDyplomyLegendRows — legenda odzwierciedla WYBRANY papier (fix wyświetlania)", () => {
