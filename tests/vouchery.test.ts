@@ -311,17 +311,40 @@ describe("Vouchery Category", () => {
       expect(single.totalPrice).toBe(20);
     });
 
-    it("cena wpisana jako 0 dla konkretnego, najwyższego progu → null, nie 0,00 zł", () => {
-      setPrice("defaultPrices.vouchery-30-jed", 0);
+    it("próg środkowy z ceną 0 → interpolacja między sąsiednimi DODATNIMI progami (nie z 0)", () => {
+      // Jawnie ustawiamy też sąsiadów (9, 15): setPrice na "defaultPrices.*"
+      // serializuje CAŁY obiekt do localStorage, więc test musi być
+      // samodzielny wobec wycieku z poprzednich testów w tym pliku.
+      setPrice("defaultPrices.vouchery-9-jed", 48);
+      setPrice("defaultPrices.vouchery-10-jed", 0);
+      setPrice("defaultPrices.vouchery-15-jed", 60);
       const result = quoteVouchery({
-        qty: 30,
+        qty: 12,
         sides: "single",
         satin: false,
         modigliani: false,
         express: false,
       });
-      expect(result.basePrice).toBeNull();
-      expect(result.totalPrice).toBeNull();
+      // Próg 10 wycięty jako nieuzupełniony: interpolacja 9→48 i 15→60,
+      // t=(12-9)/(15-9)=0.5 → 48 + 0.5*(60-48) = 54 (nie 24, jak przy 0 wliczonym).
+      expect(result.basePrice).toBe(54);
+      expect(result.totalPrice).toBe(54);
+    });
+
+    it("próg 0 na dokładnej ilości → interpolacja z sąsiadów, nie placeholder", () => {
+      setPrice("defaultPrices.vouchery-9-jed", 48);
+      setPrice("defaultPrices.vouchery-10-jed", 0);
+      setPrice("defaultPrices.vouchery-15-jed", 60);
+      const result = quoteVouchery({
+        qty: 10,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      // t=(10-9)/(15-9)=1/6 → 48 + (1/6)*(60-48) = 50.
+      expect(result.basePrice).toBe(50);
+      expect(result.totalPrice).toBe(50);
     });
 
     it("brak ceny + satyna/Modigliani/EXPRESS zaznaczone → wciąż null, nic się nie liczy na null", () => {

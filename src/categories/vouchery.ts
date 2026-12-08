@@ -92,12 +92,15 @@ function getSelectedTier(qty: number, tiers: VoucherTier[]): VoucherTier {
 function getPriceForQuantity(qty: number, isSingle: boolean): number | null {
   const tiers = getResolvedBaseTiers();
   const priceKey = isSingle ? "single" : "double";
+  // D-102: próg z ceną ≤0/NaN dla tej strony to "do uzupełnienia", nie punkt
+  // danych 0 zł — wycinamy go z interpolacji (reguła jak przy progu qty=1 w
+  // zaproszenia-kreda.ts), żeby nie zaniżał ceny sąsiednich, wypełnionych progów.
+  const validTiers = tiers.filter((t) => Number.isFinite(t[priceKey]) && t[priceKey] > 0);
   const price = getInterpolatedPrice(
-    tiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
+    validTiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
     qty
   );
-  // D-102: pusta tabela/brak ceny tej strony/cena wpisana jako 0 — wszystkie
-  // trzy przypadki dają tu wartość ≤0, więc jeden warunek wystarcza.
+  // Pusta tabela/brak dodatniej ceny tej strony po odfiltrowaniu — wartość ≤0.
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
