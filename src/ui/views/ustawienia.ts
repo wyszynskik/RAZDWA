@@ -25,6 +25,7 @@ import {
   isQtyTieredSubgroupCategory,
   hasNativeSubgroupRenderer,
   hasDuplicatedCategoryPrefixSegment,
+  hasCrossCategoryPrefixCollision,
   isEmptySubgroupSegment,
   normalizePricePrefix,
   slugifyKeySegment,
@@ -337,6 +338,16 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
     hasDuplicatedCategoryPrefixSegment(input.categoryId, input.subgroupNameRaw)
   ) {
     return "Nazwa podgrupy nie może zaczynać się od nazwy kategorii — podwoiłoby to prefiks klucza (np. „zaproszenia-zaproszenia-…”). Wpisz samą nazwę podgrupy, bez nazwy kategorii.";
+  }
+  // Nazwa, której wynikowy prefiks wpadłby w prefiks INNEJ kategorii (np.
+  // "Eko A4" w kategorii "dyplomy" → "dyplomy-eko-a4-", prefiks kategorii
+  // "dyplomy-eko") — ten sam komunikat/blokada jak przy zdublowanym
+  // prefiksie własnej kategorii, zob. hasCrossCategoryPrefixCollision.
+  if (
+    input.isCustomSubgroup &&
+    hasCrossCategoryPrefixCollision(input.categoryId, input.subgroupNameRaw, BASE_PRICE_CATEGORIES)
+  ) {
+    return "Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.";
   }
   if (input.mode === "qty") {
     if (!input.qtyRaw.trim()) return "Uzupełnij: Ilość.";
@@ -4300,8 +4311,22 @@ export const UstawieniaView: View = {
       if (!section || !tbody) return;
 
       const rendered = new Set<string>();
+      const allVariantDefs = getVariantDefinitions();
       for (const cat of getRenderedCategories(prices)) {
         for (const key of getCategoryKeys(prices, cat)) rendered.add(key);
+        // Wariant bez wpisu w `prices` (np. cena "do uzupełnienia" zgubiona w
+        // scaleniu z arkusza GAS, applyCatalogState — remotePrices nie
+        // zawiera klucza bez ceny, a VariantDefinition przetrwa osobno)
+        // wciąż matchuje kategorię po samym kluczu, ale getCategoryKeys
+        // (skanujące wyłącznie Object.keys(prices)) go nie widzi — bez tego
+        // fałszywie ląduje w "Pozycje bez zakładki" mimo osiągalnej
+        // zakładki/renderera. Wyłączone dla "inne": jej "prefixes" to lista
+        // DOKŁADNYCH nierozpoznanych kluczy cen, nie prawdziwe prefiksy.
+        if (cat.id !== "inne") {
+          for (const variant of allVariantDefs) {
+            if (keyMatchesCategory(variant.key, cat)) rendered.add(variant.key);
+          }
+        }
         if (categorySupportsCustomSubgroups(cat.id)) {
           for (const sub of getEmptyCustomSubgroups(cat.id, prices)) rendered.add(sub.value);
         }
@@ -4321,7 +4346,7 @@ export const UstawieniaView: View = {
 
       const unrendered = computeUnrenderedDeletableKeys(
         Object.keys(prices),
-        getVariantDefinitions().map((v) => v.key),
+        allVariantDefs.map((v) => v.key),
         rendered,
         getFactoryDefaultPriceKeys()
       );
@@ -5919,6 +5944,30 @@ export const UstawieniaView: View = {
           addSubgroupInput?.focus();
           return;
         }
+        // Kolizja z prefiksem INNEJ kategorii (np. "Eko A4" w "dyplomy" →
+        // "dyplomy-eko-a4-", prefiks kategorii "dyplomy-eko") — ten sam
+        // blokujący wzorzec jak przy zdublowanym prefiksie własnej kategorii
+        // wyżej, zob. hasCrossCategoryPrefixCollision w core/variantKeys.ts.
+        if (
+          hasCrossCategoryPrefixCollision(chosenCategoryId, subgroupName, BASE_PRICE_CATEGORIES)
+        ) {
+          logVariantOperation({
+            action: "skip",
+            key: "",
+            categoryId: chosenCategoryId,
+            prefix: selectedPrefix,
+            label: productLabel,
+            qty: qtyValue,
+            price: null,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(
+            "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.",
+            "error"
+          );
+          addSubgroupInput?.focus();
+          return;
+        }
         chosenPrefix = buildUniqueSubgroupPrefix(
           resolveNewSubgroupBasePrefix(chosenCategory.id),
           subgroupName,
@@ -7352,6 +7401,24 @@ export const UstawieniaView: View = {
         );
         showStatus(
           `⚠️ Nazwa papieru nie może zaczynać się od nazwy kategorii — podwoiłoby to prefiks klucza w: ${labels.join(", ")}. Wpisz samą nazwę papieru, bez nazwy kategorii.`,
+          "error"
+        );
+        bulkPaperNameInput?.focus();
+        return;
+      }
+      // Ten sam paperName jako prefiks może też wpaść w prefiks INNEJ,
+      // niezaznaczonej kategorii (np. "Eko A4" → "dyplomy-eko-a4-", prefiks
+      // kategorii "dyplomy-eko") — zob. hasCrossCategoryPrefixCollision.
+      const crossCollisionCategories = checkedCategories.filter((categoryId) =>
+        hasCrossCategoryPrefixCollision(categoryId, paperName, BASE_PRICE_CATEGORIES)
+      );
+      if (crossCollisionCategories.length > 0) {
+        const labels = crossCollisionCategories.map(
+          (categoryId) =>
+            BULK_PAPER_CATEGORY_OPTIONS.find((o) => o.value === categoryId)?.label ?? categoryId
+        );
+        showStatus(
+          `⚠️ Nazwa papieru nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza w: ${labels.join(", ")}. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.`,
           "error"
         );
         bulkPaperNameInput?.focus();

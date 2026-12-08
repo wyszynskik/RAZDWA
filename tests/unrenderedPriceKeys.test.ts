@@ -120,6 +120,25 @@ describe("computeUnrenderedDeletableKeys", () => {
     const out = computeUnrenderedDeletableKeys([], [surchargeKey], rendered, new Set());
     expect(out).toEqual([]);
   });
+
+  it("próg Dyplomów Eko z pustą ceną (brak wpisu w prices po applyCatalogState) fałszywie wygląda na nierenderowany", () => {
+    // Reprodukcja bugu: VariantDefinition "dyplomy-eko-A4-qty-77" istnieje
+    // (próg dodany w kreatorze), ale po scaleniu z arkuszem GAS
+    // (applyCatalogState, src/services/catalogSync.ts) brak ceny = brak
+    // klucza w `prices` — getCategoryKeys (skanujące wyłącznie
+    // Object.keys(prices)) nigdy go nie dodaje do `rendered`, mimo że klucz
+    // realnie matchuje kategorię "Dyplomy Ekonomiczny" po samym stringu.
+    const ekoKey = "dyplomy-eko-A4-qty-77";
+    const out = computeUnrenderedDeletableKeys([], [ekoKey], new Set(), new Set());
+    expect(out).toEqual([ekoKey]);
+  });
+
+  it("próg Dyplomów Eko z pustą ceną NIE jest flagowany, gdy renderUnrenderedSection dolicza warianty matchujące kategorię do `rendered` (fix)", () => {
+    const ekoKey = "dyplomy-eko-A4-qty-77";
+    const rendered = new Set<string>([ekoKey]);
+    const out = computeUnrenderedDeletableKeys([], [ekoKey], rendered, new Set());
+    expect(out).toEqual([]);
+  });
 });
 
 describe("guard data-loss: sort kategorii nie dropuje kluczy", () => {

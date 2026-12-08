@@ -99,6 +99,18 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
     expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Kreda 350g" })).toBeNull();
   });
 
+  it("nazwa podgrupy 'Eko A4' w kategorii 'dyplomy' blokuje kolizję z prefiksem kategorii 'dyplomy-eko'", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "dyplomy" };
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Eko A4" })).toMatch(
+      /nie może zaczynać się od nazwy innej kategorii/
+    );
+  });
+
+  it("nazwa podgrupy 'Format B5' w kategorii 'dyplomy-eko' (własna kategoria) nie blokuje", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "dyplomy-eko" };
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Format B5" })).toBeNull();
+  });
+
   it("strażnik 1a ma pierwszeństwo — Wlepki zablokowane niezależnie od wypełnienia pól", () => {
     const guard = "Ta kategoria dodaje materiały przez «Nowy materiał».";
     // Wszystkie pola poprawne, a mimo to przycisk zablokowany powodem strażnika.

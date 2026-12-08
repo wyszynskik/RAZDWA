@@ -13,6 +13,7 @@ import {
   buildTierSuffix,
   parseTierSuffix,
   hasDuplicatedCategoryPrefixSegment,
+  hasCrossCategoryPrefixCollision,
   isEmptySubgroupSegment,
 } from "../src/core/variantKeys";
 
@@ -342,6 +343,30 @@ describe("hasDuplicatedCategoryPrefixSegment", () => {
   it("zwraca false dla pustej nazwy podgrupy lub pustego categoryId", () => {
     expect(hasDuplicatedCategoryPrefixSegment("zaproszenia", "")).toBe(false);
     expect(hasDuplicatedCategoryPrefixSegment("", "Zaproszenia Kreda")).toBe(false);
+  });
+});
+
+describe("hasCrossCategoryPrefixCollision", () => {
+  const categories = [
+    { id: "dyplomy", prefixes: ["dyplomy-qty-", "dyplomy-papier-a4-", "dyplomy-papier-a5-"] },
+    { id: "dyplomy-eko", prefixes: ["dyplomy-eko-"] },
+    { id: "zaproszenia", prefixes: ["zaproszenia-"] },
+  ];
+
+  it("wykrywa kolizję: podgrupa 'Eko A4' w kategorii 'dyplomy' wpada w prefiks 'dyplomy-eko'", () => {
+    expect(hasCrossCategoryPrefixCollision("dyplomy", "Eko A4", categories)).toBe(true);
+  });
+
+  it("nie zglasza kolizji przy tworzeniu podgrupy we WŁASNEJ kategorii docelowej", () => {
+    expect(hasCrossCategoryPrefixCollision("dyplomy-eko", "Format B5", categories)).toBe(false);
+  });
+
+  it("nie zglasza niepowiazanej nazwy podgrupy", () => {
+    expect(hasCrossCategoryPrefixCollision("dyplomy", "Kreda 350g", categories)).toBe(false);
+  });
+
+  it("zwraca false dla pustej nazwy podgrupy", () => {
+    expect(hasCrossCategoryPrefixCollision("dyplomy", "", categories)).toBe(false);
   });
 });
 
