@@ -4322,9 +4322,21 @@ export const UstawieniaView: View = {
         // fałszywie ląduje w "Pozycje bez zakładki" mimo osiągalnej
         // zakładki/renderera. Wyłączone dla "inne": jej "prefixes" to lista
         // DOKŁADNYCH nierozpoznanych kluczy cen, nie prawdziwe prefiksy.
+        // "plakaty-a4-a3" dostaje TEN SAM filtr jak getCategoryKeys
+        // (filterPlakatyA4A3SettingsKeys) — inaczej Mały Canon (martwy klucz,
+        // zmatchowany przez custom-subgroup wariantu) wróciłby do `rendered`
+        // i zniknąłby z sekcji "Pozycje bez zakładki", którą D-205 specjalnie
+        // dla takich kluczy zbudował.
         if (cat.id !== "inne") {
           for (const variant of allVariantDefs) {
-            if (keyMatchesCategory(variant.key, cat)) rendered.add(variant.key);
+            if (!keyMatchesCategory(variant.key, cat)) continue;
+            if (
+              cat.id === "plakaty-a4-a3" &&
+              filterPlakatyA4A3SettingsKeys([variant.key]).length === 0
+            ) {
+              continue;
+            }
+            rendered.add(variant.key);
           }
         }
         if (categorySupportsCustomSubgroups(cat.id)) {

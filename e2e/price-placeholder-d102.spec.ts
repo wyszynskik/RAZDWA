@@ -39,8 +39,15 @@ async function fillUntil(page: Page, selector: string, value: string): Promise<v
 }
 
 test("Dyplomy: cena 0 daje placeholder do-uzupelnienia i blokadę przycisku", async ({ page }) => {
-  // Tier qty=10 wyzerowany → cena 0 przy nakładzie 10.
-  await seedPrices(page, { "dyplomy-qty-10": 0 });
+  // Cała drabina wyzerowana (nie tylko qty=10) — D-102 (poszerzone): punkt 0
+  // W ŚRODKU drabiny jest teraz pomijany i sąsiedzi interpolują się przez
+  // niego (realna cena, nie placeholder), więc placeholder wymaga braku
+  // ani jednego dodatniego progu w całej tabeli.
+  const dyplomyQtyTiers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 40, 50, 100];
+  await seedPrices(
+    page,
+    Object.fromEntries(dyplomyQtyTiers.map((qty) => [`dyplomy-qty-${qty}`, 0]))
+  );
   await page.goto("/#/dyplomy");
 
   await fillUntil(page, "#dypQty", "10");
