@@ -89,13 +89,19 @@ function getSelectedTier(qty: number, tiers: VoucherTier[]): VoucherTier {
   return selectedTier;
 }
 
-function getPriceForQuantity(qty: number, isSingle: boolean): number {
+function getPriceForQuantity(qty: number, isSingle: boolean): number | null {
   const tiers = getResolvedBaseTiers();
   const priceKey = isSingle ? "single" : "double";
-  return getInterpolatedPrice(
-    tiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
+  // D-102: próg z ceną ≤0/NaN dla tej strony to "do uzupełnienia", nie punkt
+  // danych 0 zł — wycinamy go z interpolacji (reguła jak przy progu qty=1 w
+  // zaproszenia-kreda.ts), żeby nie zaniżał ceny sąsiednich, wypełnionych progów.
+  const validTiers = tiers.filter((t) => Number.isFinite(t[priceKey]) && t[priceKey] > 0);
+  const price = getInterpolatedPrice(
+    validTiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
     qty
   );
+  // Pusta tabela/brak dodatniej ceny tej strony po odfiltrowaniu — wartość ≤0.
+  return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 export interface VoucheryOptions {
@@ -112,6 +118,13 @@ export function quoteVouchery(options: VoucheryOptions): any {
   const selectedTier = getSelectedTier(options.qty, voucheryData);
 
   const basePrice = getPriceForQuantity(options.qty, options.sides === "single");
+
+  // D-102: brak ceny bazowej (pusta tabela/brak ceny tej strony/cena 0) —
+  // nie liczymy satyny/Modigliani/dopłat/EXPRESS na null.
+  if (basePrice === null) {
+    return { tierQty: selectedTier.qty, basePrice: null, modifiersTotal: 0, totalPrice: null };
+  }
+
   const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
   const expressRate = resolveStoredPrice("modifier-express", 0.2);
@@ -149,6 +162,6 @@ export function getVoucheryTiers(): VoucherTier[] {
   return getResolvedBaseTiers();
 }
 
-export function getVoucheryPriceForQuantity(qty: number, isSingle: boolean): number {
+export function getVoucheryPriceForQuantity(qty: number, isSingle: boolean): number | null {
   return getPriceForQuantity(qty, isSingle);
 }
