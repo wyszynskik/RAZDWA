@@ -1311,15 +1311,32 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
 
   if (categorySupportsCustomSubgroups(category.id)) {
     options.push(...getCustomSubgroupDefinitions(category.id, customPriceSubgroups));
-    const customSubgroupLabel =
-      category.id === "vouchery"
-        ? "Nowa, niezależna podkategoria… (tylko dla INNEGO papieru niż kreda — kredę wpisuj w KREDA (cena bazowa))"
-        : category.id === "plakaty-a4-a3"
-          ? "Nowa, niezależna podkategoria… (pojawi się w zakładce Ekonomiczne)"
-          : "Nowa, niezależna podkategoria…";
-    options.push({ value: CUSTOM_PREFIX_VALUE, label: customSubgroupLabel });
+    // Etykieta TEKSTOWO identyczna dla wszystkich kategorii (e2e wybiera tę
+    // opcję po dokładnej etykiecie w wielu miejscach — config-persistence,
+    // plakaty-ekonomiczne-a2b-form, settings-delete-confirm, settings-label-override).
+    // Dopisek per-kategoria (D-207/D-208 UX) idzie do `title` (tooltip), patrz
+    // customSubgroupOptionHint — nie zmienia tekstu <option>, tylko podpowiedź.
+    options.push({ value: CUSTOM_PREFIX_VALUE, label: "Nowa, niezależna podkategoria…" });
   }
   return options;
+}
+
+/**
+ * Dopisek-podpowiedź (tooltip `title`) dla opcji „Nowa, niezależna
+ * podkategoria…" w konkretnej kategorii — pusty string dla kategorii bez
+ * dodatkowego kontekstu. Osobno od etykiety <option>, żeby nie psuć e2e
+ * testów wybierających tę opcję po dokładnym tekście (patrz komentarz wyżej).
+ *
+ * Exported for unit tests only.
+ */
+export function customSubgroupOptionHint(categoryId: string): string {
+  if (categoryId === "vouchery") {
+    return "Tylko dla INNEGO papieru niż kreda — kredę wpisuj w KREDA (cena bazowa).";
+  }
+  if (categoryId === "plakaty-a4-a3") {
+    return "Nowa podkategoria pojawi się w zakładce Ekonomiczne.";
+  }
+  return "";
 }
 
 /**
@@ -3811,10 +3828,14 @@ export const UstawieniaView: View = {
       const previousPrefix = addPrefixSelect.value;
       const prefixOptions = getAddablePrefixOptions(selectedCategory);
       addPrefixSelect.innerHTML = prefixOptions
-        .map(
-          (option) =>
-            `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
-        )
+        .map((option) => {
+          const hint =
+            option.value === CUSTOM_PREFIX_VALUE
+              ? customSubgroupOptionHint(selectedCategory.id)
+              : "";
+          const titleAttr = hint ? ` title="${escapeHtml(hint)}"` : "";
+          return `<option value="${escapeHtml(option.value)}"${titleAttr}>${escapeHtml(option.label)}</option>`;
+        })
         .join("");
       const nextPrefix = prefixOptions.some((option) => option.value === previousPrefix)
         ? previousPrefix
