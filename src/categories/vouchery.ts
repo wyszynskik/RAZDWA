@@ -1,13 +1,9 @@
 import { getPrice } from "../services/priceService";
-import {
-  extractQuantityFromText,
-  extractVoucherSide,
-  getDefaultPricesMap,
-  getStoredPriceLabel,
-  getInterpolatedPrice,
-  resolveStoredPrice,
-} from "../core/compat";
+import { getDefaultPricesMap, getInterpolatedPrice, resolveStoredPrice } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
+
+/** Klucz bazowy (kreda) — jedyny, który liczy się do ceny bazowej (D-207). */
+const VOUCHERY_BASE_KEY_RE = /^vouchery-(\d+)-(jed|dwu)$/;
 
 type VoucherSide = "jed" | "dwu";
 
@@ -31,15 +27,20 @@ function getResolvedBaseTiers(): VoucherTier[] {
     });
   }
 
+  // D-207: odczyt zawężony do kluczy bazowych `vouchery-{qty}-{jed|dwu}`.
+  // Podkategorie custom (inny papier, np. "vouchery-satyna-300g-jednostronna-10")
+  // mają własną, osobną cenę liczoną przez generyczny renderer podgrup —
+  // czytanie TUTAJ każdego klucza zaczynającego się na "vouchery-" (dawne
+  // zachowanie) pozwalało podgrupie o nazwie zawierającej rozpoznawalną
+  // ilość i stronę nadpisać cenę bazową kredy dla tej samej ilości.
   const storedPrices = getDefaultPricesMap();
   for (const [key, priceValue] of Object.entries(storedPrices)) {
-    if (typeof priceValue !== "number" || !key.startsWith("vouchery-")) continue;
+    if (typeof priceValue !== "number") continue;
+    const match = key.match(VOUCHERY_BASE_KEY_RE);
+    if (!match) continue;
 
-    const label = getStoredPriceLabel(key);
-    const quantity = extractQuantityFromText(label) ?? extractQuantityFromText(key);
-    const side = extractVoucherSide(`${key} ${label}`) as VoucherSide | null;
-
-    if (!quantity || !side) continue;
+    const quantity = Number.parseInt(match[1], 10);
+    const side = match[2] as VoucherSide;
 
     const currentTier = tiersByQty.get(quantity) ?? {
       qty: quantity,
