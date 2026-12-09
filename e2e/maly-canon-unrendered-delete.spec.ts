@@ -130,3 +130,88 @@ test.describe("Mały Canon — pozycja bez zakładki (D-205)", () => {
     expect(variantsAfterReload.some((v) => v.key === DEAD_KEY)).toBe(false);
   });
 });
+
+/**
+ * D-208: ten SAM prefiks legacy "plakaty-maly-canon-*" ma dziś na żywym
+ * katalogu 6 CZYSTYCH progów ilościowych (sufiks pure-integer), dodanych
+ * przez admina normalnym kreatorem PO incydencie A2B — classifyVariantsIntoProducts
+ * je migruje (sprzedawalne), w przeciwieństwie do DEAD_KEY powyżej (sufiks
+ * "-10-szt", needsReview). filterPlakatyA4A3SettingsKeys musi je renderować
+ * w zakładce Plakaty A4/A3 pod nagłówkiem swojej podgrupy, NIE w „Pozycje
+ * bez zakładki" — mimo braku wielkich -A4-/-A3- w kluczu.
+ */
+const LIVE_LEGACY_PREFIX = "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-";
+const LIVE_LEGACY_KEY = `${LIVE_LEGACY_PREFIX}20`;
+
+async function seedSellableLegacy(page: Page): Promise<void> {
+  await page.addInitScript(
+    ([key, prefix]) => {
+      sessionStorage.setItem("razdwa_pin_auth", "1");
+      sessionStorage.setItem("adminSessionToken", "e2e-test-token");
+
+      const now = new Date().toISOString();
+      const variant = {
+        key,
+        categoryId: "plakaty-a4-a3",
+        subcategoryPrefix: prefix,
+        subgroupLabel: "Plakaty ekonomiczne A4",
+        label: "20 szt.",
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+        calcScheme: "interpolated",
+      };
+      localStorage.setItem("razdwa_variants", JSON.stringify([variant]));
+      const prices = JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}");
+      prices[key] = 95;
+      localStorage.setItem("razdwa_prices", JSON.stringify(prices));
+
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register = () =>
+          Promise.resolve({
+            installing: null,
+            waiting: null,
+            active: null,
+            addEventListener() {},
+            removeEventListener() {},
+            unregister: () => Promise.resolve(true),
+          } as unknown as ServiceWorkerRegistration);
+      }
+    },
+    [LIVE_LEGACY_KEY, LIVE_LEGACY_PREFIX]
+  );
+}
+
+async function openTab(page: Page, catId: string): Promise<void> {
+  await page.locator(`#category-tabs button[data-cat="${catId}"]`).click();
+}
+
+test.describe("Plakaty ekonomiczne — prefiks legacy, ale sprzedawalny (D-208)", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubAppsScript(page);
+    await seedSellableLegacy(page);
+    page.on("dialog", (dialog) => dialog.accept());
+  });
+
+  test("renderuje się w zakładce Plakaty A4/A3 pod podgrupą, NIE w 'Pozycje bez zakładki'", async ({
+    page,
+  }) => {
+    await page.goto("/#/ustawienia");
+    await expect(page.locator("#new-price-category")).toBeVisible();
+
+    await openTab(page, "plakaty-a4-a3");
+    const row = page.locator(`#prices-tbody tr[data-key="${LIVE_LEGACY_KEY}"]`);
+    await expect(row).toBeVisible();
+
+    // Nagłówek podgrupy ("Plakaty ekonomiczne A4") jest widoczny nad wierszem.
+    await expect(page.getByText("Plakaty ekonomiczne A4", { exact: false }).first()).toBeVisible();
+
+    // NIE ląduje w „Pozycje bez zakładki".
+    await expect(
+      page.locator(`[data-action="delete-unrendered"][data-key="${LIVE_LEGACY_KEY}"]`)
+    ).toHaveCount(0);
+  });
+});

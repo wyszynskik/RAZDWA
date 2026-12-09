@@ -13,7 +13,10 @@ function categoryById(id: string): PriceCategory {
 /** Liczy, ile RAZY (nieciągłych wystąpień) każdy tytuł nagłówka pojawia się
  * w kolejności `keys` — jeśli tytuł wystąpił w dwóch różnych blokach, licznik
  * dla niego jest > 1 (to właśnie jest "powtórzony nagłówek"). */
-function countHeaderOccurrences(keys: string[], titleOf: (key: string) => string): Map<string, number> {
+function countHeaderOccurrences(
+  keys: string[],
+  titleOf: (key: string) => string
+): Map<string, number> {
   const counts = new Map<string, number>();
   let previous: string | null = null;
   for (const key of keys) {

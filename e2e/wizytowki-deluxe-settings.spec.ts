@@ -90,4 +90,55 @@ test.describe("Wizytówki DELUXE — cennik w Ustawieniach", () => {
       page.locator(`[data-action="delete-unrendered"][data-key="${SOFT_KEY}"]`)
     ).toHaveCount(0);
   });
+
+  const GOLD_PREFIX = "wizytowki-deluxe_uv3d_gold_softtouch-";
+
+  async function addDeluxeTier(
+    page: Page,
+    prefix: string,
+    qty: string,
+    value: string
+  ): Promise<void> {
+    await page.selectOption("#new-price-prefix", prefix);
+    await page.fill("#new-price-qty", qty);
+    await page.fill("#new-price-value", value);
+    await expect(page.locator("#btn-add-row")).toBeEnabled();
+    await page.click("#btn-add-row");
+  }
+
+  test("2 typy DELUXE przeplatane progami → dokładnie 1 nagłówek na typ (bez przeplatania)", async ({
+    page,
+  }) => {
+    await page.goto("/#/ustawienia");
+    await expect(page.locator("#new-price-category")).toBeVisible();
+    await page.selectOption("#new-price-category", "wizytowki");
+
+    // Dodajemy progi w kolejności, która pod starym (zepsutym) sortem
+    // przeplatałaby nagłówki: GOLD 50, SOFT 50, GOLD 100, SOFT 100, a na
+    // końcu nowy próg TYLKO dla SOFT (300) — musi trafić pod istniejący
+    // nagłówek SOFT, nie stworzyć trzeci blok.
+    await addDeluxeTier(page, GOLD_PREFIX, "50", "10");
+    await addDeluxeTier(page, SOFT_PREFIX, "50", "11");
+    await addDeluxeTier(page, GOLD_PREFIX, "100", "12");
+    await addDeluxeTier(page, SOFT_PREFIX, "100", "13");
+    await addDeluxeTier(page, SOFT_PREFIX, "300", "16");
+
+    await page.click("#btn-save");
+    await expect(page.locator("#save-msg")).toBeVisible();
+
+    const headers = await page
+      .locator("#prices-tbody tr.settings-section-row strong")
+      .allTextContents();
+    const deluxeHeaders = headers.filter((h) => h.includes("DELUXE"));
+
+    // Dokładnie 2 WIERSZE nagłówka DELUXE w całej tabeli (jeden na typ), a
+    // nie więcej — czyli typy się nie przeplatają.
+    expect(deluxeHeaders).toHaveLength(2);
+    expect(new Set(deluxeHeaders).size).toBe(2);
+
+    // Nowy próg (SOFT 300) renderuje się i jest widoczny.
+    await expect(
+      page.locator(`tr[data-key="wizytowki-deluxe_uv3d_softtouch-300szt"]`)
+    ).toBeVisible();
+  });
 });

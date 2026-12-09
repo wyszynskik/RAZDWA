@@ -30,8 +30,7 @@ describe("filterPlakatyA4A3SettingsKeys — mechanizm render-nowhere", () => {
   });
 
   describe("2. argument sellableLegacyKeys (D-208: Plakaty ekonomiczne legacy, ale sprzedawalne)", () => {
-    const LEGACY_PREFIX =
-      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-";
+    const LEGACY_PREFIX = "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-";
 
     function legacyVariant(qty: string): VariantDefinition {
       const now = "2026-12-01T00:00:00.000Z";
@@ -53,7 +52,11 @@ describe("filterPlakatyA4A3SettingsKeys — mechanizm render-nowhere", () => {
 
     it("sufiks czysto numeryczny → classifyVariantsIntoProducts migruje go (sprzedawalny)", () => {
       const variants = [legacyVariant("1"), legacyVariant("2"), legacyVariant("5")];
-      const prices = { [`${LEGACY_PREFIX}1`]: 10, [`${LEGACY_PREFIX}2`]: 18, [`${LEGACY_PREFIX}5`]: 40 };
+      const prices = {
+        [`${LEGACY_PREFIX}1`]: 10,
+        [`${LEGACY_PREFIX}2`]: 18,
+        [`${LEGACY_PREFIX}5`]: 40,
+      };
       const report = classifyVariantsIntoProducts(variants, prices);
       expect(report.needsReview).toHaveLength(0);
       expect(report.migrated).toHaveLength(1);
@@ -77,9 +80,7 @@ describe("filterPlakatyA4A3SettingsKeys — mechanizm render-nowhere", () => {
       const report = classifyVariantsIntoProducts([deadVariant], { [deadKey]: 85 });
       expect(report.migrated).toHaveLength(0);
       expect(report.needsReview).toHaveLength(1);
-      const sellable = new Set(
-        report.migrated.flatMap((p) => p.entries.map((e) => e.key))
-      );
+      const sellable = new Set(report.migrated.flatMap((p) => p.entries.map((e) => e.key)));
       expect(sellable.has(deadKey)).toBe(false);
       // Martwy klucz: nawet z (puustym) sellable setem, nadal wycięty → "Pozycje bez zakładki".
       expect(filterPlakatyA4A3SettingsKeys([deadKey], sellable)).toEqual([]);

@@ -23,9 +23,7 @@ function detectMaterialToken(rawText: string): string | null {
 
   if (/modigliani/.test(text)) return "MODIGLIANI";
 
-  const withGramatura = text.match(
-    new RegExp(`(kreda|satyna)[^a-z0-9]*(${GRAMATURY.join("|")})`)
-  );
+  const withGramatura = text.match(new RegExp(`(kreda|satyna)[^a-z0-9]*(${GRAMATURY.join("|")})`));
   if (withGramatura) return `${withGramatura[1].toUpperCase()} ${withGramatura[2]}G`;
 
   const plain = text.match(/(?:^|[^a-z])(kreda|satyna)(?:[^a-z]|$)/);

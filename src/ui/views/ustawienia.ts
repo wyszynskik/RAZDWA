@@ -2409,7 +2409,10 @@ const VOUCHERY_BASE_KEY_RE = /^vouchery-\d+-(jed|dwu)$/;
  *
  * Exported for unit tests only.
  */
-export function resolveVoucheryKeyContext(key: string): { material: string; subgroupTitle: string } {
+export function resolveVoucheryKeyContext(key: string): {
+  material: string;
+  subgroupTitle: string;
+} {
   const base = key.match(VOUCHERY_BASE_KEY_RE);
   if (base) {
     return { material: "KREDA", subgroupTitle: base[1] === "jed" ? "JEDNOSTRONNE" : "DWUSTRONNE" };
@@ -2913,8 +2916,10 @@ function sortWizytowkiCategoryKeys(keys: string[]): string[] {
     // Klucze custom (rank 5): grupowane po właścicielskim prefiksie podgrupy,
     // żeby dwie różne podgrupy nie przeplatały się mimo wspólnej rangi.
     if (la === 5) {
-      const oa = resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), a) ?? a;
-      const ob = resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), b) ?? b;
+      const oa =
+        resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), a) ?? a;
+      const ob =
+        resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), b) ?? b;
       if (oa !== ob) return oa.localeCompare(ob, "pl");
     }
 
