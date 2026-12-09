@@ -374,9 +374,7 @@ function getTombstonedKeys(): Set<string> {
  * "zniknięcie" pozycji z tablicy progów to zadanie mergeStoredNumericTiers/
  * mergeStoredQuantityTable/overrideTiersWithStoredPrices, nie tej funkcji.
  */
-export function resolveStoredPrice(key: string, defaultValue: number): number {
-  if (getTombstonedKeys().has(key)) return defaultValue;
-
+function resolveStoredPriceChain(key: string, defaultValue: number): number {
   // 1. IDB cache (primary)
   if (_priceCache !== null) {
     const cached = _priceCache.get(key);
@@ -414,6 +412,26 @@ export function resolveStoredPrice(key: string, defaultValue: number): number {
 
   // 4. Default
   return defaultValue;
+}
+
+export function resolveStoredPrice(key: string, defaultValue: number): number {
+  if (getTombstonedKeys().has(key)) return defaultValue;
+  return resolveStoredPriceChain(key, defaultValue);
+}
+
+/**
+ * Jak resolveStoredPrice, ale klucz z nagrobkiem daje `null` zamiast
+ * defaultValue — dla kategorii, gdzie progi to płaskie klucze (nie tablica
+ * tiers), więc nie ma innego miejsca do wycięcia usuniętej pozycji
+ * (Canvas, Wycinanie folii). Wywołujący mapuje `null` na stan „brak ceny"
+ * (D-102: „—" + blokada koszyka), zamiast pozwolić cenie wrócić do literału
+ * z kodu. Klucz BEZ nagrobka i bez żadnego zapisanego nadpisania zachowuje
+ * się identycznie jak w resolveStoredPrice (defaultValue) — zero zmiany dla
+ * kluczy nigdy nietkniętych przez ✕.
+ */
+export function resolveStoredPriceOrNull(key: string, defaultValue: number): number | null {
+  if (getTombstonedKeys().has(key)) return null;
+  return resolveStoredPriceChain(key, defaultValue);
 }
 
 function tierSuffix(tier: { min: number; max: number | null }): string {

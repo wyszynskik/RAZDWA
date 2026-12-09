@@ -1,7 +1,7 @@
 ﻿import { calculatePrice } from "../core/pricing";
 import { CalculationResult, PriceTable } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { resolveStoredPrice } from "../core/compat";
+import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import { withResolvedExpress } from "../core/modifiers";
@@ -56,7 +56,7 @@ export function resolveCanvasUnitPrice(
     (f) => f.id === material.id && !f.customSize && !f.customQuote
   );
   return isStaticFormat
-    ? resolveStoredPrice(`canvas-${modeId}-${material.id}`, flatPrice)
+    ? (resolveStoredPriceOrNull(`canvas-${modeId}-${material.id}`, flatPrice) ?? 0)
     : flatPrice;
 }
 
@@ -165,7 +165,7 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
       throw new Error("Podaj poprawne wymiary dla trybu m2");
     }
 
-    const rate = resolveStoredPrice("canvas-m2-unframed", mode.pricePerM2);
+    const rate = resolveStoredPriceOrNull("canvas-m2-unframed", mode.pricePerM2) ?? 0;
     table = {
       id: "canvas-m2-unframed",
       title: data?.title ?? "Canvas",
@@ -206,20 +206,37 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
       const perimeterCm = (2 * (width + height)) / 10;
       const m2rate =
         options.modeId === "unframed"
-          ? resolveStoredPrice(
+          ? resolveStoredPriceOrNull(
               "canvas-m2-unframed",
-              resolveStoredPrice("canvas-unframed-custom-m2", mode.customPricePerM2 ?? 180)
+              resolveStoredPriceOrNull("canvas-unframed-custom-m2", mode.customPricePerM2 ?? 180) ??
+                0
             )
-          : resolveStoredPrice("canvas-framed-custom-m2", mode.customPricePerM2 ?? 180);
-      const printCostUnit = parseFloat((areaM2 * m2rate).toFixed(2));
-      let frameCostUnit = 0;
-      if (options.modeId === "framed" && mode.customPricePerCmBorder) {
-        const borderRate = resolveStoredPrice(
-          "canvas-framed-custom-border",
-          mode.customPricePerCmBorder
-        );
-        frameCostUnit = parseFloat((perimeterCm * borderRate).toFixed(2));
+          : resolveStoredPriceOrNull("canvas-framed-custom-m2", mode.customPricePerM2 ?? 180);
+      const needsBorder = options.modeId === "framed" && !!mode.customPricePerCmBorder;
+      const borderRate = needsBorder
+        ? resolveStoredPriceOrNull("canvas-framed-custom-border", mode.customPricePerCmBorder)
+        : 0;
+
+      // Brak ceny (tombstone) na którymkolwiek WYMAGANYM składniku (m², albo
+      // ramka gdy tryb ją ma) blokuje całą pozycję "Własny rozmiar" (D-102) —
+      // inaczej usunięcie tylko stawki ramki dałoby ją po cichu za darmo.
+      if (!(m2rate !== null && m2rate > 0) || borderRate === null) {
+        formatLabel = "Własny rozmiar (" + width + "x" + height + " mm)";
+        return {
+          basePrice: 0,
+          tierPrice: 0,
+          totalPrice: 0,
+          modifiersTotal: 0,
+          effectiveQuantity: Math.max(1, options.quantity),
+          appliedModifiers: [],
+          isCustom: true,
+          modeLabel: getCanvasModeLabel(options.modeId, mode.name),
+          formatLabel: normalizeCanvasText(formatLabel),
+        };
       }
+
+      const printCostUnit = parseFloat((areaM2 * m2rate).toFixed(2));
+      const frameCostUnit = needsBorder ? parseFloat((perimeterCm * borderRate).toFixed(2)) : 0;
       const unitPrice = parseFloat((printCostUnit + frameCostUnit).toFixed(2));
       const qty = Math.max(1, options.quantity);
       const expressMultiplier = options.express

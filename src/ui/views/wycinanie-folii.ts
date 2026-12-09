@@ -110,11 +110,14 @@ export const WycinanieFoliiView: View = {
         (data?.rules ?? []).find((r: any) => r.type === "minimum" && r.unit === "pln")?.value ?? 30;
       if (legendMinEl) legendMinEl.innerText = `${formatPLN(minRule)} / zlecenie`;
 
+      // D-102: tombstone daje below/above=0 — legenda nigdy nie pokazuje "0,00 zł".
+      const rateLabel = (rate: number): string => (rate > 0 ? `${formatPLN(rate)}/m²` : "—");
+
       if (legendBodyEl) {
         legendBodyEl.innerHTML = materials
           .map((m) => {
             const { below, above } = resolveVariantRates(m);
-            return `<tr><td>${escapeHtml(m.name)}</td><td>${formatPLN(below)}/m²</td><td>${formatPLN(above)}/m²</td></tr>`;
+            return `<tr><td>${escapeHtml(m.name)}</td><td>${rateLabel(below)}</td><td>${rateLabel(above)}</td></tr>`;
           })
           .join("");
       }
@@ -129,8 +132,8 @@ export const WycinanieFoliiView: View = {
           .map((m) => {
             const { below, above } = resolveVariantRates(m);
             return [
-              `<div>Poniżej 1 m² → ${formatPLN(below)}/m² (${escapeHtml(m.name)})</div>`,
-              `<div>Od 1 m² → ${formatPLN(above)}/m² (${escapeHtml(m.name)})</div>`,
+              `<div>Poniżej 1 m² → ${rateLabel(below)} (${escapeHtml(m.name)})</div>`,
+              `<div>Od 1 m² → ${rateLabel(above)} (${escapeHtml(m.name)})</div>`,
             ].join("");
           })
           .join("");
@@ -201,15 +204,19 @@ export const WycinanieFoliiView: View = {
       const areaM2 = (options.widthMm * options.heightMm) / 1_000_000;
       const { below, above } = resolveVariantRates(material);
       const appliedRate = areaM2 < 1 ? below : above;
+      const isValid = result.totalPrice > 0;
 
-      if (unitEl) unitEl.innerText = formatPLN(result.tierPrice);
-      totalEl.innerText = formatPLN(result.totalPrice);
+      // D-102: brak ceny (tombstone) nigdy nie pokazuje "0,00 zł" — stawka
+      // i cena idą na "—" razem z blokadą koszyka poniżej, nie osobno.
+      if (unitEl) unitEl.innerText = isValid ? formatPLN(result.tierPrice) : "—";
+      totalEl.innerText = isValid ? formatPLN(result.totalPrice) : "—";
       if (expressEl) expressEl.style.display = options.express ? "block" : "none";
       if (breakdownDisplay) {
-        breakdownDisplay.textContent = `${areaM2.toFixed(2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? " × 1.20 (EXPRESS)" : ""}`;
+        breakdownDisplay.textContent = isValid
+          ? `${areaM2.toFixed(2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? " × 1.20 (EXPRESS)" : ""}`
+          : `${areaM2.toFixed(2)} m² — brak ceny dla tego przedziału`;
       }
       if (resultEl) resultEl.style.display = "block";
-      const isValid = result.totalPrice > 0;
       setButtonGuarded(addBtn, isValid);
       setFieldHint(
         colorHintEl,

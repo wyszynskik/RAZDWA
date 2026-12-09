@@ -11,7 +11,7 @@ import {
 } from "../../categories/canvas";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -92,7 +92,8 @@ export const CanvasView: View = {
       const m2Mode = data?.modes?.find((m: any) => m.id === "m2-unframed");
 
       if (legendM2Rate) {
-        legendM2Rate.innerText = `${formatPLN(resolveStoredPrice("canvas-m2-unframed", m2Mode?.pricePerM2 ?? 180))} / m²`;
+        const m2Rate = resolveStoredPriceOrNull("canvas-m2-unframed", m2Mode?.pricePerM2 ?? 180);
+        legendM2Rate.innerText = m2Rate !== null && m2Rate > 0 ? `${formatPLN(m2Rate)} / m²` : "—";
       }
       if (legendExpress) {
         legendExpress.innerText = `+${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%`;
@@ -103,7 +104,8 @@ export const CanvasView: View = {
           .map((m) => {
             const price = resolveCanvasUnitPrice("framed", framedMode, m);
             const label = m.name.replace("x", " × ");
-            return `<tr><td>${label} cm</td><td>${formatPLN(price)}</td></tr>`;
+            // D-102: tombstone daje price=0 — legenda nigdy nie pokazuje "0,00 zł".
+            return `<tr><td>${label} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
           })
           .join("");
         legendFramedRows.innerHTML = rows;
@@ -114,23 +116,25 @@ export const CanvasView: View = {
           .map((m) => {
             const price = resolveCanvasUnitPrice("unframed", unframedMode, m);
             const label = m.name.replace("x", " × ");
-            return `<tr><td>${label} cm</td><td>${formatPLN(price)}</td></tr>`;
+            return `<tr><td>${label} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
           })
           .join("");
         legendUnframedRows.innerHTML = rows;
       }
 
       if (legendNote) {
-        const border = resolveStoredPrice(
+        const border = resolveStoredPriceOrNull(
           "canvas-framed-custom-border",
           framedMode?.customPricePerCmBorder ?? 0.22
         );
-        legendNote.innerText = `* Format niestandardowy wyceniany indywidualnie. Cena oprawy na zamówienie: ${formatPLN(border)} / cm.`;
+        const borderLabel = border !== null && border > 0 ? `${formatPLN(border)} / cm` : "—";
+        legendNote.innerText = `* Format niestandardowy wyceniany indywidualnie. Cena oprawy na zamówienie: ${borderLabel}.`;
       }
 
       if (priceTiersEl) {
-        const m2Rate = resolveStoredPrice("canvas-m2-unframed", m2Mode?.pricePerM2 ?? 180);
-        priceTiersEl.innerHTML = `<div>Sam wydruk (m²): ${formatPLN(m2Rate)}/m²</div>`;
+        const m2Rate = resolveStoredPriceOrNull("canvas-m2-unframed", m2Mode?.pricePerM2 ?? 180);
+        const m2RateLabel = m2Rate !== null && m2Rate > 0 ? `${formatPLN(m2Rate)}/m²` : "—";
+        priceTiersEl.innerHTML = `<div>Sam wydruk (m²): ${m2RateLabel}</div>`;
       }
     };
 
