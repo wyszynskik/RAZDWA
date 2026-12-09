@@ -911,6 +911,17 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
     return getVoucheryMaterialSectionTitle(key);
   }
 
+  // Dyplomy/Dyplomy Eko: nagłówek najwyższego poziomu jest FORMATEM (A5/A4/A3),
+  // nie etykietą podgrupy custom — ten sam powód co Vouchery wyżej (inaczej
+  // każda tabela papieru klientki dostawałaby własny, osobny nagłówek z
+  // nazwą podgrupy, zamiast grupować się pod formatem).
+  if (category.id === "dyplomy") {
+    return dyplomyFormatSectionTitle("dyplomy", resolveDyplomyFormatGroup("dyplomy", key));
+  }
+  if (category.id === "dyplomy-eko") {
+    return dyplomyFormatSectionTitle("dyplomy-eko", resolveDyplomyFormatGroup("dyplomy-eko", key));
+  }
+
   const customTitle = getCustomSubgroupLabel(category.id, key);
   if (customTitle) return customTitle;
 
@@ -943,10 +954,6 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
       return getUslugiSectionTitle(key);
     case "broszury-katalogi":
       return getBroszuryKatalogiSectionTitle(key);
-    case "dyplomy":
-      return getDyplomySectionTitle(key);
-    case "dyplomy-eko":
-      return getDyplomyEkoSectionTitle(key);
     default:
       return category.label.toUpperCase();
   }
@@ -2712,14 +2719,6 @@ function sortDyplomyKeysByFormatAndPaper(categoryId: string, keys: string[]): st
 
     return a.localeCompare(b, "pl");
   });
-}
-
-function getDyplomySectionTitle(key: string): string {
-  return dyplomyFormatSectionTitle("dyplomy", resolveDyplomyFormatGroup("dyplomy", key));
-}
-
-function getDyplomyEkoSectionTitle(key: string): string {
-  return dyplomyFormatSectionTitle("dyplomy-eko", resolveDyplomyFormatGroup("dyplomy-eko", key));
 }
 
 /** Poziom 2 (podnagłówek papieru) w tabeli Ustawień — "" = brak podnagłówka. */
