@@ -425,12 +425,38 @@ const MATERIAL_CATEGORY_OPTIONS: { value: DynamicMaterialCategoryId; label: stri
   { value: "solwentPlakaty", label: "Solwent - Plakaty" },
   { value: "foliaSzroniona", label: "Folia szroniona / OWV" },
   { value: "wycinanieFolii", label: "Wycinanie z folii" },
-  // canvasFramed/canvasUnframed usunięte z checkboxów (decyzja Karola
-  // 2026-12-09): jedyna droga dodawania rozmiaru to teraz kreator "Dodaj
-  // wariant" (Kategoria Canvas → podgrupa "Canvas – z oprawą"/"bez oprawy").
-  // Rozmiary dodane wcześniej tą drogą dalej się liczą (getCombinedMaterials
-  // nie wie, JAK dany wpis powstał) i dają się usunąć przez ✕ w tabeli
-  // cennika (ten sam klucz — tier price — jak każda inna pozycja).
+  // canvasFramed/canvasUnframed usunięte z checkboxów DODAWANIA (decyzja
+  // Karola 2026-12-09): jedyna droga dodawania rozmiaru to teraz kreator
+  // "Dodaj wariant" (Kategoria Canvas → podgrupa "Canvas – z oprawą"/"bez
+  // oprawy"). Nadal są w DELETE_MATERIAL_CATEGORY_OPTIONS niżej — usuwanie
+  // zostaje osobne, patrz komentarz tam.
+  { value: "laminowanieFormat", label: "Laminowanie – format" },
+  { value: "laminowanieIntro", label: "Introligatornia – usługa" },
+  { value: "rollup", label: "Roll-up – format" },
+  { value: "wlepkiM2", label: "Wlepki – grupa m²" },
+  { value: "wlepkiSzt", label: "Wlepki – tabela szt" },
+  { value: "dyplomyA4", label: "Dyplomy A4 – papier (kreda)" },
+  { value: "dyplomyA5", label: "Dyplomy A5 – papier (kreda)" },
+];
+
+/**
+ * Kategorie dostępne w SELECCIE "Usuń dodany materiał" — nadzbiór
+ * MATERIAL_CATEGORY_OPTIONS + canvasFramed/canvasUnframed. Canvas stracił
+ * checkboxy w "Dodaj materiał" (patrz wyżej), ale USUWANIE przez ten select
+ * musi zostać: to JEDYNA ścieżka, która razem z progiem ceny usuwa też
+ * sentinel VariantDefinition (mat__canvasFramed__{id}/mat__canvasUnframed__{id},
+ * patrz btnDeleteMaterial/deleteVariantDefinition niżej). Generyczne ✕ w
+ * tabeli cennika usuwa TYLKO klucz ceny (jeden próg) — bez tego selecta
+ * usunięcie ostatniego progu rozmiaru Canvas tą drogą zostawiałoby sentinel
+ * osieroconym na stałe w rejestrze wariantów.
+ */
+const DELETE_MATERIAL_CATEGORY_OPTIONS: { value: DynamicMaterialCategoryId; label: string }[] = [
+  { value: "banner", label: "Bannery" },
+  { value: "solwentPlakaty", label: "Solwent - Plakaty" },
+  { value: "foliaSzroniona", label: "Folia szroniona / OWV" },
+  { value: "wycinanieFolii", label: "Wycinanie z folii" },
+  { value: "canvasFramed", label: "Canvas – z oprawą" },
+  { value: "canvasUnframed", label: "Canvas – bez oprawy" },
   { value: "laminowanieFormat", label: "Laminowanie – format" },
   { value: "laminowanieIntro", label: "Introligatornia – usługa" },
   { value: "rollup", label: "Roll-up – format" },
@@ -5576,7 +5602,7 @@ export const UstawieniaView: View = {
                   <span class="settings-action-label">Usuń dodany materiał</span>
                   <select id="delete-material-category" class="settings-input">
                     <option value="">— wybierz kategorię —</option>
-                    ${MATERIAL_CATEGORY_OPTIONS.map(
+                    ${DELETE_MATERIAL_CATEGORY_OPTIONS.map(
                       (opt) => `<option value="${opt.value}">${opt.label}</option>`
                     ).join("")}
                   </select>
