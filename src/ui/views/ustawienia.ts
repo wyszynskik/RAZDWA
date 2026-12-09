@@ -2,7 +2,8 @@
 import { escapeHtml } from "../../core/validation";
 import { wizytowkiItemLabelFromKey, wizytowkiGroupLabelFromKey } from "../../core/wizytowkiLabels";
 import { groupContiguousBy } from "../../core/settingsGrouping";
-import { getVoucheryMaterial } from "../../core/voucheryMaterial";
+import { getVoucheryMaterial, detectMaterialToken } from "../../core/voucheryMaterial";
+import { parseDyplomyPaperOption } from "../../core/dyplomyPaperTables";
 import { variantSchema } from "../../core/variantSchema";
 import { formatMaterialSizeOption } from "../dynamicSubgroups";
 import {
@@ -28,6 +29,7 @@ import {
   hasNativeSubgroupRenderer,
   hasDuplicatedCategoryPrefixSegment,
   hasCrossCategoryPrefixCollision,
+  isDuzyCanonOrSatynaLookalikeName,
   isEmptySubgroupSegment,
   normalizePricePrefix,
   slugifyKeySegment,
@@ -301,6 +303,14 @@ export function buildKeyPreviewState(fields: KeyPreviewFields): { missing: strin
 }
 
 /**
+ * Komunikat blokady "canon/satyn" w Plakatach A4-A3 (D-208, D-210) — ta sama
+ * treść w computeAddDisabledReason, #btn-add-row i bulk-papier, żeby admin
+ * widział identyczny tekst niezależnie od tego, które pole go wywołało.
+ */
+const DUZY_CANON_LOOKALIKE_MESSAGE =
+  "Duży Canon (także satyna 200g) ma własne pozycje: wybierz w polu Podgrupa «Duży Canon A4/A3 200g satyna». Nowa podkategoria trafia do zakładki Ekonomiczne.";
+
+/**
  * Jedno miejsce łączące WSZYSTKIE przyczyny nieaktywności „Dodaj" (Etap 1b,
  * R3, D-106). Kolejność priorytetów:
  *  1. strażnik z Etapu 1a (guardReason) — ma pierwszeństwo i własny komunikat,
@@ -350,6 +360,13 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
     hasCrossCategoryPrefixCollision(input.categoryId, input.subgroupNameRaw, BASE_PRICE_CATEGORIES)
   ) {
     return "Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.";
+  }
+  if (
+    input.isCustomSubgroup &&
+    input.categoryId === "plakaty-a4-a3" &&
+    isDuzyCanonOrSatynaLookalikeName(input.subgroupNameRaw)
+  ) {
+    return DUZY_CANON_LOOKALIKE_MESSAGE;
   }
   if (input.mode === "qty") {
     if (!input.qtyRaw.trim()) return "Uzupełnij: Ilość.";
@@ -893,6 +910,8 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
       return getBroszuryKatalogiSectionTitle(key);
     case "dyplomy":
       return getDyplomySectionTitle(key);
+    case "dyplomy-eko":
+      return getDyplomyEkoSectionTitle(key);
     default:
       return category.label.toUpperCase();
   }
@@ -925,6 +944,8 @@ function resolveHeaderGroupTitle(category: PriceCategory, key: string): string |
     case "artykuly":
     case "wizytowki":
     case "vouchery":
+    case "dyplomy":
+    case "dyplomy-eko":
       return getCategorySectionTitle(category, key);
     default:
       return null;
@@ -2504,10 +2525,164 @@ function getBroszuryKatalogiSectionTitle(key: string): string {
   return "BROSZURY I KATALOGI";
 }
 
+type DyplomyFormatGroup = "A5" | "A4" | "A3" | "FLAT" | "OTHER";
+
+const DYPLOMY_FORMAT_RANK: Record<DyplomyFormatGroup, number> = {
+  A5: 0,
+  A4: 1,
+  A3: 2,
+  FLAT: 3,
+  OTHER: 4,
+};
+
+function dyplomyFormatToken(raw: string): DyplomyFormatGroup | null {
+  const m = /^a([345])$/i.exec(raw.trim());
+  return m ? (`A${m[1]}` as DyplomyFormatGroup) : null;
+}
+
+/**
+ * Poziom 1 nagłówka Dyplomów/Dyplomów Eko (format) dla jednego klucza.
+ * Kolejność źródeł (D-201, panel klientki): (1) materialSizeOptions wariantu
+ * ("Dodaj wariant", tabela papieru) przez parseDyplomyPaperOption; (2) format
+ * wprost w kluczu (dyplomy-papier-a4-/-a5-, dyplomy-eko-A5/A4/A3-qty-); (3)
+ * token a3/a4/a5 w prefiksie podgrupy albo w jej etykiecie (custom bez
+ * materialSizeOptions, np. nazwa podgrupy "A4 ręcznie"); (4) płaski próg
+ * dyplomy-qty-N → FLAT (stary cennik, D-111: działa tylko gdy formatowi
+ * brakuje tabeli papieru); (5) nic nie pasuje → OTHER ("INNE").
+ *
+ * Exported for unit tests only.
+ */
+export function resolveDyplomyFormatGroup(categoryId: string, key: string): DyplomyFormatGroup {
+  const variant = getVariantDefinitions().find((v) => v.key === key);
+  const option = variant?.materialSizeOptions?.[0];
+  if (option) {
+    const parsed = parseDyplomyPaperOption(option);
+    if (parsed) return parsed.format;
+    const sizeToken = dyplomyFormatToken(option.size || "");
+    if (sizeToken) return sizeToken;
+  }
+
+  const papierMatch = key.match(/^dyplomy-papier-(a4|a5)-/);
+  if (papierMatch) return papierMatch[1].toUpperCase() as DyplomyFormatGroup;
+
+  const ekoMatch = key.match(/^dyplomy-eko-(A5|A4|A3)-qty-/);
+  if (ekoMatch) return ekoMatch[1] as DyplomyFormatGroup;
+
+  const customLabel = variant?.subgroupLabel ?? getCustomSubgroupLabel(categoryId, key) ?? "";
+  const prefixSource = variant?.subcategoryPrefix ?? "";
+  const tokenSource = `${key} ${prefixSource} ${customLabel}`.toLowerCase();
+  const tokenMatch = tokenSource.match(/\ba([345])\b/);
+  if (tokenMatch) return `A${tokenMatch[1]}` as DyplomyFormatGroup;
+
+  if (/^dyplomy-qty-\d+$/.test(key)) return "FLAT";
+
+  return "OTHER";
+}
+
+/** Tytuł nagłówka poziomu 1 dla danej grupy formatu. */
+function dyplomyFormatSectionTitle(categoryId: string, group: DyplomyFormatGroup): string {
+  if (group === "FLAT") {
+    return "STARY CENNIK PŁASKI – używany tylko, gdy dla formatu nie ma tabeli papieru";
+  }
+  if (group === "OTHER") return "INNE";
+  return categoryId === "dyplomy-eko" ? `DYPLOMY EKONOMICZNE ${group}` : `DYPLOMY ${group}`;
+}
+
+/**
+ * Poziom 2 nagłówka (papier) — "" gdy brak podnagłówka (płaskie progi, bez
+ * materiału). Te same tokeny co Vouchery (detectMaterialToken), żeby
+ * "KREDA 250G"/"SATYNA …"/"MODIGLIANI" było rozpoznawane identycznie w obu
+ * kategoriach. Exported for unit tests only.
+ */
+export function resolveDyplomyPaperSubtitle(categoryId: string, key: string): string {
+  const variant = getVariantDefinitions().find((v) => v.key === key);
+  const option = variant?.materialSizeOptions?.[0];
+  if (option) {
+    const parsed = parseDyplomyPaperOption(option);
+    if (parsed) return `KREDA ${parsed.gramatura}G (TABELA CEN PAPIERU)`;
+    const token = detectMaterialToken(option.material ?? "");
+    if (token) return `${token} (TABELA CEN PAPIERU)`;
+  }
+
+  const papierMatch = key.match(/^dyplomy-papier-(?:a4|a5)-kreda-(\d+)-/);
+  if (papierMatch) return `KREDA ${papierMatch[1]}G (TABELA CEN PAPIERU)`;
+
+  if (/^dyplomy-eko-(?:A5|A4|A3)-qty-\d+$/.test(key)) return "";
+  if (/^dyplomy-qty-\d+$/.test(key)) return "";
+
+  const prefixSource = variant?.subcategoryPrefix ?? "";
+  const fromPrefix = detectMaterialToken(prefixSource);
+  if (fromPrefix) return fromPrefix;
+
+  const customLabel = variant?.subgroupLabel || getCustomSubgroupLabel(categoryId, key);
+  if (customLabel) {
+    const fromLabel = detectMaterialToken(customLabel);
+    return fromLabel ?? customLabel.toUpperCase();
+  }
+
+  return "";
+}
+
+const DYPLOMY_PAPER_RANK: Record<string, number> = { KREDA: 0, SATYNA: 1, MODIGLIANI: 2 };
+
+function dyplomyPaperRank(subtitle: string): number {
+  if (subtitle === "") return -1;
+  if (subtitle.startsWith("KREDA")) return DYPLOMY_PAPER_RANK.KREDA;
+  if (subtitle.startsWith("SATYNA")) return DYPLOMY_PAPER_RANK.SATYNA;
+  if (subtitle.startsWith("MODIGLIANI")) return DYPLOMY_PAPER_RANK.MODIGLIANI;
+  return 3;
+}
+
+function dyplomyGramaturaOf(subtitle: string): number {
+  const m = subtitle.match(/(\d+)G/);
+  return m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY;
+}
+
+function dyplomyQtyOf(key: string): number {
+  const tierMatch = key.match(/^dyplomy-papier-(?:a4|a5)-kreda-\d+-(\d+)/);
+  if (tierMatch) return Number.parseInt(tierMatch[1], 10);
+  const flatMatch = key.match(/^(?:dyplomy-qty|dyplomy-eko-(?:A5|A4|A3)-qty)-(\d+)$/);
+  if (flatMatch) return Number.parseInt(flatMatch[1], 10);
+  const genericMatch = key.match(/-(\d+)$/);
+  return genericMatch ? Number.parseInt(genericMatch[1], 10) : Number.POSITIVE_INFINITY;
+}
+
+/** Sortowanie Dyplomów/Dyplomów Eko: format → papier → gramatura → próg ilości. */
+function sortDyplomyKeysByFormatAndPaper(categoryId: string, keys: string[]): string[] {
+  return [...keys].sort((a, b) => {
+    const fa = DYPLOMY_FORMAT_RANK[resolveDyplomyFormatGroup(categoryId, a)];
+    const fb = DYPLOMY_FORMAT_RANK[resolveDyplomyFormatGroup(categoryId, b)];
+    if (fa !== fb) return fa - fb;
+
+    const pa = resolveDyplomyPaperSubtitle(categoryId, a);
+    const pb = resolveDyplomyPaperSubtitle(categoryId, b);
+    const ra = dyplomyPaperRank(pa);
+    const rb = dyplomyPaperRank(pb);
+    if (ra !== rb) return ra - rb;
+
+    const ga = dyplomyGramaturaOf(pa);
+    const gb = dyplomyGramaturaOf(pb);
+    if (ga !== gb) return ga - gb;
+
+    const qa = dyplomyQtyOf(a);
+    const qb = dyplomyQtyOf(b);
+    if (qa !== qb) return qa - qb;
+
+    return a.localeCompare(b, "pl");
+  });
+}
+
 function getDyplomySectionTitle(key: string): string {
-  if (key.startsWith("dyplomy-papier-a4-")) return "DYPLOMY A4 – PAPIER (KREDA)";
-  if (key.startsWith("dyplomy-papier-a5-")) return "DYPLOMY A5 – PAPIER (KREDA)";
-  return "DYPLOMY";
+  return dyplomyFormatSectionTitle("dyplomy", resolveDyplomyFormatGroup("dyplomy", key));
+}
+
+function getDyplomyEkoSectionTitle(key: string): string {
+  return dyplomyFormatSectionTitle("dyplomy-eko", resolveDyplomyFormatGroup("dyplomy-eko", key));
+}
+
+/** Poziom 2 (podnagłówek papieru) w tabeli Ustawień — "" = brak podnagłówka. */
+function getDyplomySubgroupTitle(categoryId: string, key: string): string {
+  return resolveDyplomyPaperSubtitle(categoryId, key);
 }
 
 function getZaproszeniaMaterialTitle(key: string): string {
@@ -2797,40 +2972,11 @@ function sortVoucheryCategoryKeys(keys: string[]): string[] {
 }
 
 function sortDyplomyCategoryKeys(keys: string[]): string[] {
-  const parse = (key: string) => {
-    const m = key.match(/^dyplomy-qty-(\d+)$/);
-    return {
-      qty: m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY,
-      raw: key,
-    };
-  };
-
-  return [...keys].sort((a, b) => {
-    const pa = parse(a);
-    const pb = parse(b);
-    if (pa.qty !== pb.qty) return pa.qty - pb.qty;
-    return pa.raw.localeCompare(pb.raw, "pl");
-  });
+  return sortDyplomyKeysByFormatAndPaper("dyplomy", keys);
 }
 
 function sortDyplomyEkoCategoryKeys(keys: string[]): string[] {
-  const formatRank: Record<string, number> = { A5: 0, A4: 1, A3: 2 };
-
-  const parse = (key: string) => {
-    const m = key.match(/^dyplomy-eko-(A5|A4|A3)-qty-(\d+)$/);
-    if (m) {
-      return { format: formatRank[m[1]] ?? 99, qty: Number.parseInt(m[2], 10), raw: key };
-    }
-    return { format: 99, qty: Number.POSITIVE_INFINITY, raw: key };
-  };
-
-  return [...keys].sort((a, b) => {
-    const pa = parse(a);
-    const pb = parse(b);
-    if (pa.format !== pb.format) return pa.format - pb.format;
-    if (pa.qty !== pb.qty) return pa.qty - pb.qty;
-    return pa.raw.localeCompare(pb.raw, "pl");
-  });
+  return sortDyplomyKeysByFormatAndPaper("dyplomy-eko", keys);
 }
 
 function sortUlotkiCategoryKeys(keys: string[]): string[] {
@@ -3828,19 +3974,28 @@ export const UstawieniaView: View = {
       const previousPrefix = addPrefixSelect.value;
       const prefixOptions = getAddablePrefixOptions(selectedCategory);
       addPrefixSelect.innerHTML = prefixOptions
-        .map((option) => {
-          const hint =
-            option.value === CUSTOM_PREFIX_VALUE
-              ? customSubgroupOptionHint(selectedCategory.id)
-              : "";
-          const titleAttr = hint ? ` title="${escapeHtml(hint)}"` : "";
-          return `<option value="${escapeHtml(option.value)}"${titleAttr}>${escapeHtml(option.label)}</option>`;
-        })
+        .map(
+          (option) =>
+            `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
+        )
         .join("");
       const nextPrefix = prefixOptions.some((option) => option.value === previousPrefix)
         ? previousPrefix
         : (prefixOptions[0]?.value ?? "");
       addPrefixSelect.value = nextPrefix;
+
+      // Podpowiedź "Nowa, niezależna podkategoria…" (D-207/D-208 UX) jako
+      // widoczny tekst pod pickerem — `title` na <option> nie jest pokazywany
+      // przez przeglądarki w praktyce (klientka go nie widziała).
+      const subgroupOptionHintEl = container.querySelector<HTMLElement>("#subgroup-option-hint");
+      if (subgroupOptionHintEl) {
+        const hint =
+          addPrefixSelect.value === CUSTOM_PREFIX_VALUE
+            ? customSubgroupOptionHint(selectedCategory.id)
+            : "";
+        subgroupOptionHintEl.textContent = hint;
+        subgroupOptionHintEl.style.display = hint ? "" : "none";
+      }
 
       const renameSubgroupBtn = container.querySelector<HTMLButtonElement>("#btn-rename-subgroup");
       const renameSubgroupWrapper = container.querySelector<HTMLElement>(
@@ -4134,6 +4289,8 @@ export const UstawieniaView: View = {
       let previousWizytowkiSection = "";
       let previousVoucheryMaterial = "";
       let previousVoucherySubgroup = "";
+      let previousDyplomyFormat = "";
+      let previousDyplomySubgroup = "";
       let previousBindowanieSubgroup = "";
       let isBoldGroup = false;
 
@@ -4381,6 +4538,32 @@ export const UstawieniaView: View = {
           }
         }
 
+        if (active.id === "dyplomy" || active.id === "dyplomy-eko") {
+          // Dwupoziomowy nagłówek: format (A5/A4/A3/stary cennik/inne) jako
+          // główny tytuł, papier (kreda/satyna/Modigliani/custom) jako
+          // podtytuł — ten sam wzorzec co Vouchery/Zaproszenia.
+          const formatTitle = getCategorySectionTitle(active, key);
+          if (formatTitle !== previousDyplomyFormat) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3"><strong>${escapeHtml(formatTitle)}</strong></td>
+              </tr>
+            `);
+            previousDyplomyFormat = formatTitle;
+            previousDyplomySubgroup = "";
+          }
+
+          const subgroupTitle = getDyplomySubgroupTitle(active.id, key);
+          if (subgroupTitle && subgroupTitle !== previousDyplomySubgroup) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3">${escapeHtml(subgroupTitle)}</td>
+              </tr>
+            `);
+            previousDyplomySubgroup = subgroupTitle;
+          }
+        }
+
         // Niezapisana edycja nazwy (flushInputs stage'uje do _draftVariantDefs)
         // musi być widoczna po re-renderze tabeli, zanim admin kliknie „Zapisz
         // cennik”. Nadpisujemy WYŁĄCZNIE wyświetlaną etykietę z draftu — reszta
@@ -4406,7 +4589,9 @@ export const UstawieniaView: View = {
           active.id !== "artykuly" &&
           active.id !== "uslugi" &&
           active.id !== "wizytowki" &&
-          active.id !== "vouchery"
+          active.id !== "vouchery" &&
+          active.id !== "dyplomy" &&
+          active.id !== "dyplomy-eko"
         ) {
           const groupLabel = getProductGroupLabel(label);
           if (groupLabel !== previousGroup) {
@@ -5131,6 +5316,7 @@ export const UstawieniaView: View = {
                     <select id="new-price-prefix" class="settings-input" style="flex:1;"></select>
                     <button type="button" id="btn-rename-subgroup" class="settings-icon-btn" title="Zmień nazwę podgrupy" style="display:none">✎</button>
                   </div>
+                  <div id="subgroup-option-hint" class="hint" style="display:none; margin-top:6px;"></div>
                   <div id="wizard-guard-msg" class="hint" style="display:none; color:#b45309; margin-top:6px;">
                     <span>Ta kategoria dodaje materiały przez «Nowy materiał» — kreator wariantów nie prowadzi dla niej podgrup.</span>
                     <button type="button" id="btn-wizard-guard-goto" class="btn-secondary settings-action-btn" style="width:auto; margin-top:6px; white-space:nowrap;">Przejdź do „Dodaj materiał”</button>
@@ -6239,6 +6425,28 @@ export const UstawieniaView: View = {
             "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.",
             "error"
           );
+          addSubgroupInput?.focus();
+          return;
+        }
+        // Blokada "canon/satyn" w Plakatach A4-A3 (D-208, D-210): nowa
+        // podkategoria o takiej nazwie lądowałaby w zakładce Ekonomiczne
+        // zamiast w natywnej pozycji Dużego Canonu — zob.
+        // isDuzyCanonOrSatynaLookalikeName w core/variantKeys.ts.
+        if (
+          chosenCategoryId === "plakaty-a4-a3" &&
+          isDuzyCanonOrSatynaLookalikeName(subgroupName)
+        ) {
+          logVariantOperation({
+            action: "skip",
+            key: "",
+            categoryId: chosenCategoryId,
+            prefix: selectedPrefix,
+            label: productLabel,
+            qty: qtyValue,
+            price: null,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(`⚠️ ${DUZY_CANON_LOOKALIKE_MESSAGE}`, "error");
           addSubgroupInput?.focus();
           return;
         }
@@ -7695,6 +7903,17 @@ export const UstawieniaView: View = {
           `⚠️ Nazwa papieru nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza w: ${labels.join(", ")}. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.`,
           "error"
         );
+        bulkPaperNameInput?.focus();
+        return;
+      }
+      // Blokada "canon/satyn" w Plakatach A4-A3 (D-208, D-210) — ten sam
+      // wzorzec/komunikat co w kreatorze "Dodaj wariant", zob.
+      // isDuzyCanonOrSatynaLookalikeName w core/variantKeys.ts.
+      if (
+        checkedCategories.includes("plakaty-a4-a3") &&
+        isDuzyCanonOrSatynaLookalikeName(paperName)
+      ) {
+        showStatus(`⚠️ ${DUZY_CANON_LOOKALIKE_MESSAGE}`, "error");
         bulkPaperNameInput?.focus();
         return;
       }

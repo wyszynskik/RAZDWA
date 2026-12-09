@@ -329,3 +329,21 @@ export function hasCrossCategoryPrefixCollision(
     (cat) => cat.id !== categoryId && cat.prefixes.some((prefix) => candidate.startsWith(prefix))
   );
 }
+
+/**
+ * True when a NEW custom subgroup name in "plakaty-a4-a3" looks like it is
+ * meant to be the native Duży Canon / satyna 200g position (D-208, D-210) —
+ * case/diacritics-insensitive substring match on "canon"/"satyn" via
+ * slugifyKeySegment, same normalization hasCrossCategoryPrefixCollision
+ * already relies on. Catches "Duży Canon A4 200g -> satyna 200g", "canon",
+ * "Satyna" in any casing. A custom subgroup with this name would land in the
+ * independent "Plakaty ekonomiczne" tab (D-208) instead of the native Duży
+ * Canon satyna ladder the admin is actually after — only checked at CREATION
+ * time (the admin picking "Nowa, niezależna podkategoria…"), never against
+ * an already-existing subgroup being edited/renamed.
+ */
+export function isDuzyCanonOrSatynaLookalikeName(subgroupLabel: string): boolean {
+  const slug = slugifyKeySegment(subgroupLabel);
+  if (!slug) return false;
+  return slug.includes("canon") || slug.includes("satyn");
+}
