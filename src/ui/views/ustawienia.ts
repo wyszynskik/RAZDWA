@@ -2,7 +2,8 @@
 import { escapeHtml } from "../../core/validation";
 import { wizytowkiItemLabelFromKey, wizytowkiGroupLabelFromKey } from "../../core/wizytowkiLabels";
 import { groupContiguousBy } from "../../core/settingsGrouping";
-import { getVoucheryMaterial } from "../../core/voucheryMaterial";
+import { getVoucheryMaterial, detectMaterialToken } from "../../core/voucheryMaterial";
+import { parseDyplomyPaperOption } from "../../core/dyplomyPaperTables";
 import { variantSchema } from "../../core/variantSchema";
 import { formatMaterialSizeOption } from "../dynamicSubgroups";
 import {
@@ -28,6 +29,7 @@ import {
   hasNativeSubgroupRenderer,
   hasDuplicatedCategoryPrefixSegment,
   hasCrossCategoryPrefixCollision,
+  isDuzyCanonOrSatynaLookalikeName,
   isEmptySubgroupSegment,
   normalizePricePrefix,
   slugifyKeySegment,
@@ -160,6 +162,37 @@ type PriceLabelMap = Record<string, string>;
 type PriceSubgroupMap = SubgroupRegistry;
 
 const CUSTOM_PREFIX_VALUE = "__custom_prefix__";
+
+/**
+ * Sentinel-wartości "Podgrupy" dla dodawania rozmiaru Canvas przez zwykły
+ * kreator "Dodaj wariant" (zamiast osobnego formularza "Dodaj rozmiar" czy
+ * checkboxów w "Dodaj materiał" — decyzja Karola 2026-12-09). Nie są
+ * prawdziwymi prefiksami klucza: #btn-add-row/updateKeyPreview/
+ * updateAddButtonState rozpoznają je WCZEŚNIEJ niż generyczną ścieżkę
+ * qty-mode/name-mode i zapisują przez tryWriteDynamicMaterialAssignment —
+ * tę samą funkcję co "Dodaj materiał" dla canvasFramed/canvasUnframed.
+ */
+const CANVAS_FRAMED_WIZARD_PREFIX = "__canvas_size_framed__";
+const CANVAS_UNFRAMED_WIZARD_PREFIX = "__canvas_size_unframed__";
+
+function isCanvasSizeWizardPrefix(prefix: string): boolean {
+  return prefix === CANVAS_FRAMED_WIZARD_PREFIX || prefix === CANVAS_UNFRAMED_WIZARD_PREFIX;
+}
+
+/**
+ * "60x40"/"60×40"/"60 X 40" (cm) → {materialId: "60x40", w: 60, h: 40} | null.
+ * Exported for unit tests only.
+ */
+export function parseCanvasWizardSize(
+  raw: string
+): { materialId: string; w: number; h: number } | null {
+  const m = raw.trim().match(/^(\d+)\s*[x×X]\s*(\d+)$/);
+  if (!m) return null;
+  const w = Number.parseInt(m[1], 10);
+  const h = Number.parseInt(m[2], 10);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  return { materialId: `${w}x${h}`, w, h };
+}
 
 /**
  * Wykrywa, czy nazwa nowej, "niezależnej" podkategorii prawdopodobnie
@@ -301,6 +334,14 @@ export function buildKeyPreviewState(fields: KeyPreviewFields): { missing: strin
 }
 
 /**
+ * Komunikat blokady "canon/satyn" w Plakatach A4-A3 (D-208, D-210) — ta sama
+ * treść w computeAddDisabledReason, #btn-add-row i bulk-papier, żeby admin
+ * widział identyczny tekst niezależnie od tego, które pole go wywołało.
+ */
+const DUZY_CANON_LOOKALIKE_MESSAGE =
+  "Duży Canon (także satyna 200g) ma własne pozycje: wybierz w polu Podgrupa «Duży Canon A4/A3 200g satyna». Nowa podkategoria trafia do zakładki Ekonomiczne.";
+
+/**
  * Jedno miejsce łączące WSZYSTKIE przyczyny nieaktywności „Dodaj" (Etap 1b,
  * R3, D-106). Kolejność priorytetów:
  *  1. strażnik z Etapu 1a (guardReason) — ma pierwszeństwo i własny komunikat,
@@ -351,6 +392,13 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
   ) {
     return "Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.";
   }
+  if (
+    input.isCustomSubgroup &&
+    input.categoryId === "plakaty-a4-a3" &&
+    isDuzyCanonOrSatynaLookalikeName(input.subgroupNameRaw)
+  ) {
+    return DUZY_CANON_LOOKALIKE_MESSAGE;
+  }
   if (input.mode === "qty") {
     if (!input.qtyRaw.trim()) return "Uzupełnij: Ilość.";
     if (!/^\d+$/.test(input.qtyRaw.trim())) return "Ilość musi być liczbą całkowitą (np. 100).";
@@ -373,6 +421,36 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
  * zbudować klucze cenowe dla tej kategorii.
  */
 const MATERIAL_CATEGORY_OPTIONS: { value: DynamicMaterialCategoryId; label: string }[] = [
+  { value: "banner", label: "Bannery" },
+  { value: "solwentPlakaty", label: "Solwent - Plakaty" },
+  { value: "foliaSzroniona", label: "Folia szroniona / OWV" },
+  { value: "wycinanieFolii", label: "Wycinanie z folii" },
+  // canvasFramed/canvasUnframed usunięte z checkboxów DODAWANIA (decyzja
+  // Karola 2026-12-09): jedyna droga dodawania rozmiaru to teraz kreator
+  // "Dodaj wariant" (Kategoria Canvas → podgrupa "Canvas – z oprawą"/"bez
+  // oprawy"). Nadal są w DELETE_MATERIAL_CATEGORY_OPTIONS niżej — usuwanie
+  // zostaje osobne, patrz komentarz tam.
+  { value: "laminowanieFormat", label: "Laminowanie – format" },
+  { value: "laminowanieIntro", label: "Introligatornia – usługa" },
+  { value: "rollup", label: "Roll-up – format" },
+  { value: "wlepkiM2", label: "Wlepki – grupa m²" },
+  { value: "wlepkiSzt", label: "Wlepki – tabela szt" },
+  { value: "dyplomyA4", label: "Dyplomy A4 – papier (kreda)" },
+  { value: "dyplomyA5", label: "Dyplomy A5 – papier (kreda)" },
+];
+
+/**
+ * Kategorie dostępne w SELECCIE "Usuń dodany materiał" — nadzbiór
+ * MATERIAL_CATEGORY_OPTIONS + canvasFramed/canvasUnframed. Canvas stracił
+ * checkboxy w "Dodaj materiał" (patrz wyżej), ale USUWANIE przez ten select
+ * musi zostać: to JEDYNA ścieżka, która razem z progiem ceny usuwa też
+ * sentinel VariantDefinition (mat__canvasFramed__{id}/mat__canvasUnframed__{id},
+ * patrz btnDeleteMaterial/deleteVariantDefinition niżej). Generyczne ✕ w
+ * tabeli cennika usuwa TYLKO klucz ceny (jeden próg) — bez tego selecta
+ * usunięcie ostatniego progu rozmiaru Canvas tą drogą zostawiałoby sentinel
+ * osieroconym na stałe w rejestrze wariantów.
+ */
+const DELETE_MATERIAL_CATEGORY_OPTIONS: { value: DynamicMaterialCategoryId; label: string }[] = [
   { value: "banner", label: "Bannery" },
   { value: "solwentPlakaty", label: "Solwent - Plakaty" },
   { value: "foliaSzroniona", label: "Folia szroniona / OWV" },
@@ -859,6 +937,17 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
     return getVoucheryMaterialSectionTitle(key);
   }
 
+  // Dyplomy/Dyplomy Eko: nagłówek najwyższego poziomu jest FORMATEM (A5/A4/A3),
+  // nie etykietą podgrupy custom — ten sam powód co Vouchery wyżej (inaczej
+  // każda tabela papieru klientki dostawałaby własny, osobny nagłówek z
+  // nazwą podgrupy, zamiast grupować się pod formatem).
+  if (category.id === "dyplomy") {
+    return dyplomyFormatSectionTitle("dyplomy", resolveDyplomyFormatGroup("dyplomy", key));
+  }
+  if (category.id === "dyplomy-eko") {
+    return dyplomyFormatSectionTitle("dyplomy-eko", resolveDyplomyFormatGroup("dyplomy-eko", key));
+  }
+
   const customTitle = getCustomSubgroupLabel(category.id, key);
   if (customTitle) return customTitle;
 
@@ -891,8 +980,6 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
       return getUslugiSectionTitle(key);
     case "broszury-katalogi":
       return getBroszuryKatalogiSectionTitle(key);
-    case "dyplomy":
-      return getDyplomySectionTitle(key);
     default:
       return category.label.toUpperCase();
   }
@@ -925,6 +1012,8 @@ function resolveHeaderGroupTitle(category: PriceCategory, key: string): string |
     case "artykuly":
     case "wizytowki":
     case "vouchery":
+    case "dyplomy":
+    case "dyplomy-eko":
       return getCategorySectionTitle(category, key);
     default:
       return null;
@@ -1101,12 +1190,19 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       );
       break;
     case "canvas":
-      // Nowe formaty (z oprawą / bez oprawy) dodaje się przez formularz
-      // "Nowy materiał" (kategorie "Canvas – z oprawą"/"Canvas – bez oprawy") —
-      // kalkulator czyta je z getCombinedMaterials(), nie z tego pickera.
+      // Nowy rozmiar (z oprawą / bez oprawy) dodaje się TYM kreatorem (decyzja
+      // Karola 2026-12-09): kategoria Canvas → ta podgrupa → rozmiar + cena.
+      // #btn-add-row rozpoznaje te 2 sentinel-wartości i zapisuje przez
+      // tryWriteDynamicMaterialAssignment (ta sama funkcja i kształt co
+      // dawniej formularz "Dodaj materiał" dla canvasFramed/canvasUnframed —
+      // kalkulator czyta z getCombinedMaterials() bez zmian).
       // Stawka trybu "cena za m²" to pojedyncza wartość, edytowalna wprost
       // w tabeli cennika poniżej.
-      options.push({ value: "canvas-m2-unframed", label: "Canvas bez oprawy – cena za m²" });
+      options.push(
+        { value: CANVAS_FRAMED_WIZARD_PREFIX, label: "Canvas – z oprawą" },
+        { value: CANVAS_UNFRAMED_WIZARD_PREFIX, label: "Canvas – bez oprawy" },
+        { value: "canvas-m2-unframed", label: "Canvas bez oprawy – cena za m²" }
+      );
       break;
     case "ulotki":
       options.push(
@@ -2504,10 +2600,156 @@ function getBroszuryKatalogiSectionTitle(key: string): string {
   return "BROSZURY I KATALOGI";
 }
 
-function getDyplomySectionTitle(key: string): string {
-  if (key.startsWith("dyplomy-papier-a4-")) return "DYPLOMY A4 – PAPIER (KREDA)";
-  if (key.startsWith("dyplomy-papier-a5-")) return "DYPLOMY A5 – PAPIER (KREDA)";
-  return "DYPLOMY";
+type DyplomyFormatGroup = "A5" | "A4" | "A3" | "FLAT" | "OTHER";
+
+const DYPLOMY_FORMAT_RANK: Record<DyplomyFormatGroup, number> = {
+  A5: 0,
+  A4: 1,
+  A3: 2,
+  FLAT: 3,
+  OTHER: 4,
+};
+
+function dyplomyFormatToken(raw: string): DyplomyFormatGroup | null {
+  const m = /^a([345])$/i.exec(raw.trim());
+  return m ? (`A${m[1]}` as DyplomyFormatGroup) : null;
+}
+
+/**
+ * Poziom 1 nagłówka Dyplomów/Dyplomów Eko (format) dla jednego klucza.
+ * Kolejność źródeł (D-201, panel klientki): (1) materialSizeOptions wariantu
+ * ("Dodaj wariant", tabela papieru) przez parseDyplomyPaperOption; (2) format
+ * wprost w kluczu (dyplomy-papier-a4-/-a5-, dyplomy-eko-A5/A4/A3-qty-); (3)
+ * token a3/a4/a5 w prefiksie podgrupy albo w jej etykiecie (custom bez
+ * materialSizeOptions, np. nazwa podgrupy "A4 ręcznie"); (4) płaski próg
+ * dyplomy-qty-N → FLAT (stary cennik, D-111: działa tylko gdy formatowi
+ * brakuje tabeli papieru); (5) nic nie pasuje → OTHER ("INNE").
+ *
+ * Exported for unit tests only.
+ */
+export function resolveDyplomyFormatGroup(categoryId: string, key: string): DyplomyFormatGroup {
+  const variant = getVariantDefinitions().find((v) => v.key === key);
+  const option = variant?.materialSizeOptions?.[0];
+  if (option) {
+    const parsed = parseDyplomyPaperOption(option);
+    if (parsed) return parsed.format;
+    const sizeToken = dyplomyFormatToken(option.size || "");
+    if (sizeToken) return sizeToken;
+  }
+
+  const papierMatch = key.match(/^dyplomy-papier-(a4|a5)-/);
+  if (papierMatch) return papierMatch[1].toUpperCase() as DyplomyFormatGroup;
+
+  const ekoMatch = key.match(/^dyplomy-eko-(A5|A4|A3)-qty-/);
+  if (ekoMatch) return ekoMatch[1] as DyplomyFormatGroup;
+
+  const customLabel = variant?.subgroupLabel ?? getCustomSubgroupLabel(categoryId, key) ?? "";
+  const prefixSource = variant?.subcategoryPrefix ?? "";
+  const tokenSource = `${key} ${prefixSource} ${customLabel}`.toLowerCase();
+  const tokenMatch = tokenSource.match(/\ba([345])\b/);
+  if (tokenMatch) return `A${tokenMatch[1]}` as DyplomyFormatGroup;
+
+  if (/^dyplomy-qty-\d+$/.test(key)) return "FLAT";
+
+  return "OTHER";
+}
+
+/** Tytuł nagłówka poziomu 1 dla danej grupy formatu. */
+function dyplomyFormatSectionTitle(categoryId: string, group: DyplomyFormatGroup): string {
+  if (group === "FLAT") {
+    return "STARY CENNIK PŁASKI – używany tylko, gdy dla formatu nie ma tabeli papieru";
+  }
+  if (group === "OTHER") return "INNE";
+  return categoryId === "dyplomy-eko" ? `DYPLOMY EKONOMICZNE ${group}` : `DYPLOMY ${group}`;
+}
+
+/**
+ * Poziom 2 nagłówka (papier) — "" gdy brak podnagłówka (płaskie progi, bez
+ * materiału). Te same tokeny co Vouchery (detectMaterialToken), żeby
+ * "KREDA 250G"/"SATYNA …"/"MODIGLIANI" było rozpoznawane identycznie w obu
+ * kategoriach. Exported for unit tests only.
+ */
+export function resolveDyplomyPaperSubtitle(categoryId: string, key: string): string {
+  const variant = getVariantDefinitions().find((v) => v.key === key);
+  const option = variant?.materialSizeOptions?.[0];
+  if (option) {
+    const parsed = parseDyplomyPaperOption(option);
+    if (parsed) return `KREDA ${parsed.gramatura}G (TABELA CEN PAPIERU)`;
+    const token = detectMaterialToken(option.material ?? "");
+    if (token) return `${token} (TABELA CEN PAPIERU)`;
+  }
+
+  const papierMatch = key.match(/^dyplomy-papier-(?:a4|a5)-kreda-(\d+)-/);
+  if (papierMatch) return `KREDA ${papierMatch[1]}G (TABELA CEN PAPIERU)`;
+
+  if (/^dyplomy-eko-(?:A5|A4|A3)-qty-\d+$/.test(key)) return "";
+  if (/^dyplomy-qty-\d+$/.test(key)) return "";
+
+  const prefixSource = variant?.subcategoryPrefix ?? "";
+  const fromPrefix = detectMaterialToken(prefixSource);
+  if (fromPrefix) return fromPrefix;
+
+  const customLabel = variant?.subgroupLabel || getCustomSubgroupLabel(categoryId, key);
+  if (customLabel) {
+    const fromLabel = detectMaterialToken(customLabel);
+    return fromLabel ?? customLabel.toUpperCase();
+  }
+
+  return "";
+}
+
+const DYPLOMY_PAPER_RANK: Record<string, number> = { KREDA: 0, SATYNA: 1, MODIGLIANI: 2 };
+
+function dyplomyPaperRank(subtitle: string): number {
+  if (subtitle === "") return -1;
+  if (subtitle.startsWith("KREDA")) return DYPLOMY_PAPER_RANK.KREDA;
+  if (subtitle.startsWith("SATYNA")) return DYPLOMY_PAPER_RANK.SATYNA;
+  if (subtitle.startsWith("MODIGLIANI")) return DYPLOMY_PAPER_RANK.MODIGLIANI;
+  return 3;
+}
+
+function dyplomyGramaturaOf(subtitle: string): number {
+  const m = subtitle.match(/(\d+)G/);
+  return m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY;
+}
+
+function dyplomyQtyOf(key: string): number {
+  const tierMatch = key.match(/^dyplomy-papier-(?:a4|a5)-kreda-\d+-(\d+)/);
+  if (tierMatch) return Number.parseInt(tierMatch[1], 10);
+  const flatMatch = key.match(/^(?:dyplomy-qty|dyplomy-eko-(?:A5|A4|A3)-qty)-(\d+)$/);
+  if (flatMatch) return Number.parseInt(flatMatch[1], 10);
+  const genericMatch = key.match(/-(\d+)$/);
+  return genericMatch ? Number.parseInt(genericMatch[1], 10) : Number.POSITIVE_INFINITY;
+}
+
+/** Sortowanie Dyplomów/Dyplomów Eko: format → papier → gramatura → próg ilości. */
+function sortDyplomyKeysByFormatAndPaper(categoryId: string, keys: string[]): string[] {
+  return [...keys].sort((a, b) => {
+    const fa = DYPLOMY_FORMAT_RANK[resolveDyplomyFormatGroup(categoryId, a)];
+    const fb = DYPLOMY_FORMAT_RANK[resolveDyplomyFormatGroup(categoryId, b)];
+    if (fa !== fb) return fa - fb;
+
+    const pa = resolveDyplomyPaperSubtitle(categoryId, a);
+    const pb = resolveDyplomyPaperSubtitle(categoryId, b);
+    const ra = dyplomyPaperRank(pa);
+    const rb = dyplomyPaperRank(pb);
+    if (ra !== rb) return ra - rb;
+
+    const ga = dyplomyGramaturaOf(pa);
+    const gb = dyplomyGramaturaOf(pb);
+    if (ga !== gb) return ga - gb;
+
+    const qa = dyplomyQtyOf(a);
+    const qb = dyplomyQtyOf(b);
+    if (qa !== qb) return qa - qb;
+
+    return a.localeCompare(b, "pl");
+  });
+}
+
+/** Poziom 2 (podnagłówek papieru) w tabeli Ustawień — "" = brak podnagłówka. */
+function getDyplomySubgroupTitle(categoryId: string, key: string): string {
+  return resolveDyplomyPaperSubtitle(categoryId, key);
 }
 
 function getZaproszeniaMaterialTitle(key: string): string {
@@ -2539,12 +2781,31 @@ function getUlotkiSectionTitle(key: string): string {
   return `ULOTKI ${sideLabel} ${formatLabel}`;
 }
 
+/**
+ * Poziom 1 (dwie grupy, decyzja Karola 2026-12-09): Z OPRAWĄ / BEZ OPRAWY.
+ * "Własny rozmiar"/"cena za m²" to podgrupy WEWNĄTRZ tych dwóch nagłówków
+ * (poziom 2, zob. getCanvasSizeSubgroupTitle) — nie osobne top-level sekcje.
+ */
 function getCanvasSectionTitle(key: string): string {
-  if (key.startsWith("canvas-framed-custom-")) return "CANVAS Z OPRAWĄ — WŁASNY ROZMIAR";
   if (key.startsWith("canvas-framed-")) return "CANVAS Z OPRAWĄ";
-  if (key.startsWith("canvas-unframed-")) return "CANVAS BEZ OPRAWY";
-  if (key === "canvas-m2-unframed") return "CANVAS BEZ OPRAWY — CENA ZA M²";
+  if (key.startsWith("canvas-unframed-") || key === "canvas-m2-unframed") {
+    return "CANVAS BEZ OPRAWY";
+  }
   return "CANVAS / PŁÓTNO";
+}
+
+/** Poziom 2: "Rozmiary" (statyczne + dynamiczne) albo "Własny rozmiar…". */
+function getCanvasSizeSubgroupTitle(key: string): string {
+  if (key.startsWith("canvas-framed-custom-")) {
+    return "WŁASNY ROZMIAR (CENA ZA M² I ZA CMB RAMKI)";
+  }
+  if (key === "canvas-m2-unframed" || key.startsWith("canvas-unframed-custom-")) {
+    return "WŁASNY ROZMIAR – CENA ZA M²";
+  }
+  if (key.startsWith("canvas-framed-") || key.startsWith("canvas-unframed-")) {
+    return "ROZMIARY";
+  }
+  return "";
 }
 
 function getArtykulySectionTitle(key: string): string {
@@ -2797,40 +3058,11 @@ function sortVoucheryCategoryKeys(keys: string[]): string[] {
 }
 
 function sortDyplomyCategoryKeys(keys: string[]): string[] {
-  const parse = (key: string) => {
-    const m = key.match(/^dyplomy-qty-(\d+)$/);
-    return {
-      qty: m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY,
-      raw: key,
-    };
-  };
-
-  return [...keys].sort((a, b) => {
-    const pa = parse(a);
-    const pb = parse(b);
-    if (pa.qty !== pb.qty) return pa.qty - pb.qty;
-    return pa.raw.localeCompare(pb.raw, "pl");
-  });
+  return sortDyplomyKeysByFormatAndPaper("dyplomy", keys);
 }
 
 function sortDyplomyEkoCategoryKeys(keys: string[]): string[] {
-  const formatRank: Record<string, number> = { A5: 0, A4: 1, A3: 2 };
-
-  const parse = (key: string) => {
-    const m = key.match(/^dyplomy-eko-(A5|A4|A3)-qty-(\d+)$/);
-    if (m) {
-      return { format: formatRank[m[1]] ?? 99, qty: Number.parseInt(m[2], 10), raw: key };
-    }
-    return { format: 99, qty: Number.POSITIVE_INFINITY, raw: key };
-  };
-
-  return [...keys].sort((a, b) => {
-    const pa = parse(a);
-    const pb = parse(b);
-    if (pa.format !== pb.format) return pa.format - pb.format;
-    if (pa.qty !== pb.qty) return pa.qty - pb.qty;
-    return pa.raw.localeCompare(pb.raw, "pl");
-  });
+  return sortDyplomyKeysByFormatAndPaper("dyplomy-eko", keys);
 }
 
 function sortUlotkiCategoryKeys(keys: string[]): string[] {
@@ -2873,17 +3105,26 @@ function sortUlotkiCategoryKeys(keys: string[]): string[] {
 }
 
 function sortCanvasCategoryKeys(keys: string[]): string[] {
+  // Rozmiary PRZED "własny rozmiar"/"cena za m²" (poziom 2 w renderTable) —
+  // dawniej custom miał rangę 0 (przed rozmiarami), co nie odpowiadało
+  // kolejności widocznej klientce w tabeli.
   const typeRank = (key: string): number => {
-    if (key.startsWith("canvas-framed-custom-")) return 0;
-    if (key.startsWith("canvas-framed-")) return 1;
+    if (key.startsWith("canvas-framed-custom-")) return 1;
+    if (key.startsWith("canvas-framed-")) return 0;
+    if (key.startsWith("canvas-unframed-custom-")) return 3;
     if (key.startsWith("canvas-unframed-")) return 2;
-    if (key === "canvas-m2-unframed") return 3;
-    return 4;
+    if (key === "canvas-m2-unframed") return 4;
+    return 5;
   };
 
   const sizeArea = (key: string): number => {
-    const m = key.match(/^canvas-(?:framed|unframed)-(\d+)x(\d+)$/);
-    if (!m) return Number.POSITIVE_INFINITY; // custom or m2
+    // Statyczny rozmiar: "canvas-framed-50x30". Dynamiczny (kreator/"Dodaj
+    // materiał"): "canvas-framed-60x40-1+" — sufiks progu (buildTierSuffix)
+    // dopisany na końcu, więc WxH trzeba wyciągnąć bez wymagania końca
+    // stringa, inaczej dynamiczne rozmiary dostają Infinity i spadają na
+    // koniec grupy niezależnie od rzeczywistego rozmiaru.
+    const m = key.match(/^canvas-(?:framed|unframed)-(\d+)x(\d+)(?:-.+)?$/);
+    if (!m) return Number.POSITIVE_INFINITY; // custom albo m2
     return Number.parseInt(m[1], 10) * Number.parseInt(m[2], 10);
   };
 
@@ -3828,19 +4069,28 @@ export const UstawieniaView: View = {
       const previousPrefix = addPrefixSelect.value;
       const prefixOptions = getAddablePrefixOptions(selectedCategory);
       addPrefixSelect.innerHTML = prefixOptions
-        .map((option) => {
-          const hint =
-            option.value === CUSTOM_PREFIX_VALUE
-              ? customSubgroupOptionHint(selectedCategory.id)
-              : "";
-          const titleAttr = hint ? ` title="${escapeHtml(hint)}"` : "";
-          return `<option value="${escapeHtml(option.value)}"${titleAttr}>${escapeHtml(option.label)}</option>`;
-        })
+        .map(
+          (option) =>
+            `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
+        )
         .join("");
       const nextPrefix = prefixOptions.some((option) => option.value === previousPrefix)
         ? previousPrefix
         : (prefixOptions[0]?.value ?? "");
       addPrefixSelect.value = nextPrefix;
+
+      // Podpowiedź "Nowa, niezależna podkategoria…" (D-207/D-208 UX) jako
+      // widoczny tekst pod pickerem — `title` na <option> nie jest pokazywany
+      // przez przeglądarki w praktyce (klientka go nie widziała).
+      const subgroupOptionHintEl = container.querySelector<HTMLElement>("#subgroup-option-hint");
+      if (subgroupOptionHintEl) {
+        const hint =
+          addPrefixSelect.value === CUSTOM_PREFIX_VALUE
+            ? customSubgroupOptionHint(selectedCategory.id)
+            : "";
+        subgroupOptionHintEl.textContent = hint;
+        subgroupOptionHintEl.style.display = hint ? "" : "none";
+      }
 
       const renameSubgroupBtn = container.querySelector<HTMLButtonElement>("#btn-rename-subgroup");
       const renameSubgroupWrapper = container.querySelector<HTMLElement>(
@@ -3943,9 +4193,11 @@ export const UstawieniaView: View = {
         }
 
         if (labelDescEl) {
-          labelDescEl.textContent = isQtyBased
-            ? "Opis (opcjonalnie)"
-            : "3. Nazwa wariantu / produktu";
+          labelDescEl.textContent = isCanvasSizeWizardPrefix(addPrefixSelect.value)
+            ? "3. Rozmiar (szer. x wys., w cm, np. 60x40)"
+            : isQtyBased
+              ? "Opis (opcjonalnie)"
+              : "3. Nazwa wariantu / produktu";
         }
       }
 
@@ -4003,7 +4255,11 @@ export const UstawieniaView: View = {
       const labelInputEl = container.querySelector<HTMLInputElement>("#new-price-label");
       const subgroupInputEl = container.querySelector<HTMLInputElement>("#new-price-subgroup");
       const legendInputEl = container.querySelector<HTMLInputElement>("#new-price-legend");
-      if (labelInputEl) labelInputEl.placeholder = placeholders.name;
+      if (labelInputEl) {
+        labelInputEl.placeholder = isCanvasSizeWizardPrefix(addPrefixSelect.value)
+          ? "np. 60x40"
+          : placeholders.name;
+      }
       if (subgroupInputEl) subgroupInputEl.placeholder = placeholders.subgroup;
       if (legendInputEl) legendInputEl.placeholder = placeholders.legend;
 
@@ -4130,10 +4386,13 @@ export const UstawieniaView: View = {
       let previousZaproszeniaSubgroup = "";
       let previousUlotkiSection = "";
       let previousCanvasSection = "";
+      let previousCanvasSubgroup = "";
       let previousUslugiSection = "";
       let previousWizytowkiSection = "";
       let previousVoucheryMaterial = "";
       let previousVoucherySubgroup = "";
+      let previousDyplomyFormat = "";
+      let previousDyplomySubgroup = "";
       let previousBindowanieSubgroup = "";
       let isBoldGroup = false;
 
@@ -4303,6 +4562,9 @@ export const UstawieniaView: View = {
         }
 
         if (active.id === "canvas") {
+          // Dwupoziomowy nagłówek: Z OPRAWĄ / BEZ OPRAWY jako główny tytuł,
+          // "Rozmiary" / "Własny rozmiar…" jako podtytuł (ten sam wzorzec co
+          // Vouchery/Zaproszenia).
           const sectionTitle = getCategorySectionTitle(active, key);
           if (sectionTitle !== previousCanvasSection) {
             rows.push(`
@@ -4311,6 +4573,17 @@ export const UstawieniaView: View = {
               </tr>
             `);
             previousCanvasSection = sectionTitle;
+            previousCanvasSubgroup = "";
+          }
+
+          const subgroupTitle = getCanvasSizeSubgroupTitle(key);
+          if (subgroupTitle && subgroupTitle !== previousCanvasSubgroup) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3">${escapeHtml(subgroupTitle)}</td>
+              </tr>
+            `);
+            previousCanvasSubgroup = subgroupTitle;
           }
         }
 
@@ -4381,6 +4654,32 @@ export const UstawieniaView: View = {
           }
         }
 
+        if (active.id === "dyplomy" || active.id === "dyplomy-eko") {
+          // Dwupoziomowy nagłówek: format (A5/A4/A3/stary cennik/inne) jako
+          // główny tytuł, papier (kreda/satyna/Modigliani/custom) jako
+          // podtytuł — ten sam wzorzec co Vouchery/Zaproszenia.
+          const formatTitle = getCategorySectionTitle(active, key);
+          if (formatTitle !== previousDyplomyFormat) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3"><strong>${escapeHtml(formatTitle)}</strong></td>
+              </tr>
+            `);
+            previousDyplomyFormat = formatTitle;
+            previousDyplomySubgroup = "";
+          }
+
+          const subgroupTitle = getDyplomySubgroupTitle(active.id, key);
+          if (subgroupTitle && subgroupTitle !== previousDyplomySubgroup) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3">${escapeHtml(subgroupTitle)}</td>
+              </tr>
+            `);
+            previousDyplomySubgroup = subgroupTitle;
+          }
+        }
+
         // Niezapisana edycja nazwy (flushInputs stage'uje do _draftVariantDefs)
         // musi być widoczna po re-renderze tabeli, zanim admin kliknie „Zapisz
         // cennik”. Nadpisujemy WYŁĄCZNIE wyświetlaną etykietę z draftu — reszta
@@ -4406,7 +4705,9 @@ export const UstawieniaView: View = {
           active.id !== "artykuly" &&
           active.id !== "uslugi" &&
           active.id !== "wizytowki" &&
-          active.id !== "vouchery"
+          active.id !== "vouchery" &&
+          active.id !== "dyplomy" &&
+          active.id !== "dyplomy-eko"
         ) {
           const groupLabel = getProductGroupLabel(label);
           if (groupLabel !== previousGroup) {
@@ -5131,6 +5432,7 @@ export const UstawieniaView: View = {
                     <select id="new-price-prefix" class="settings-input" style="flex:1;"></select>
                     <button type="button" id="btn-rename-subgroup" class="settings-icon-btn" title="Zmień nazwę podgrupy" style="display:none">✎</button>
                   </div>
+                  <div id="subgroup-option-hint" class="hint" style="display:none; margin-top:6px;"></div>
                   <div id="wizard-guard-msg" class="hint" style="display:none; color:#b45309; margin-top:6px;">
                     <span>Ta kategoria dodaje materiały przez «Nowy materiał» — kreator wariantów nie prowadzi dla niej podgrup.</span>
                     <button type="button" id="btn-wizard-guard-goto" class="btn-secondary settings-action-btn" style="width:auto; margin-top:6px; white-space:nowrap;">Przejdź do „Dodaj materiał”</button>
@@ -5300,7 +5602,7 @@ export const UstawieniaView: View = {
                   <span class="settings-action-label">Usuń dodany materiał</span>
                   <select id="delete-material-category" class="settings-input">
                     <option value="">— wybierz kategorię —</option>
-                    ${MATERIAL_CATEGORY_OPTIONS.map(
+                    ${DELETE_MATERIAL_CATEGORY_OPTIONS.map(
                       (opt) => `<option value="${opt.value}">${opt.label}</option>`
                     ).join("")}
                   </select>
@@ -5693,6 +5995,28 @@ export const UstawieniaView: View = {
       const productLabel = addLabelInput?.value.trim() || "";
       const qty = container.querySelector<HTMLInputElement>("#new-price-qty")?.value.trim() || "";
 
+      // Canvas — kreator "Dodaj rozmiar": kształt klucza (dynamicMaterials)
+      // jest inny niż buildUniqueQuantityKey/buildUniquePriceKey poniżej, więc
+      // podgląd liczymy osobno, krótkim wczesnym returnem.
+      if (chosenCategoryId === "canvas" && isCanvasSizeWizardPrefix(selectedPrefix)) {
+        if (previewWrap) previewWrap.style.display = "";
+        if (previewValue) {
+          const parsedSize = parseCanvasWizardSize(productLabel);
+          if (!parsedSize) {
+            previewValue.textContent = "Uzupełnij: Rozmiar";
+            previewValue.dataset.state = "incomplete";
+          } else {
+            const modeId = selectedPrefix === CANVAS_FRAMED_WIZARD_PREFIX ? "framed" : "unframed";
+            const priceState = parsePriceInput(addPriceInput?.value ?? "").state;
+            const preview = `canvas-${modeId}-${parsedSize.materialId}-1+`;
+            previewValue.textContent =
+              priceState === "do-uzupelnienia" ? `${preview}  ⚠️ cena do uzupełnienia` : preview;
+            previewValue.dataset.state = priceState === "do-uzupelnienia" ? "to-complete" : "ready";
+          }
+        }
+        return;
+      }
+
       const dupeHint = container.querySelector<HTMLElement>("#new-subgroup-dupe-hint");
       if (dupeHint) {
         const existingOptions =
@@ -5798,6 +6122,27 @@ export const UstawieniaView: View = {
         : null;
       const selectedPrefix =
         prefixSelect?.value || chosenCategory.newKeyPrefix || chosenCategory.prefixes[0] || "nowa-";
+
+      // Canvas — kreator "Dodaj rozmiar": reguły inne niż generyczny
+      // qty/name-mode poniżej (rozmiar zamiast ilości/nazwy, cena wymagana —
+      // zob. komentarz przy tryWriteDynamicMaterialAssignment).
+      if (chosenCategoryId === "canvas" && isCanvasSizeWizardPrefix(selectedPrefix)) {
+        const sizeRaw = labelInput?.value.trim() ?? "";
+        const priceState = parsePriceInput(priceInputEl?.value ?? "").state;
+        const reason = !sizeRaw
+          ? "Uzupełnij: Rozmiar."
+          : !parseCanvasWizardSize(sizeRaw)
+            ? "Rozmiar musi być w formacie SZEROKOŚĆxWYSOKOŚĆ w cm, np. 60x40."
+            : priceState === "blad"
+              ? "Cena musi być liczbą ≥ 0."
+              : priceState === "do-uzupelnienia"
+                ? "Wpisz cenę za sztukę — ten kreator wymaga ceny, żeby rozmiar był widoczny w kalkulatorze."
+                : null;
+        addRowBtn.disabled = reason !== null;
+        addRowBtn.title = reason ?? "";
+        return;
+      }
+
       const isCustom = selectedPrefix === CUSTOM_PREFIX_VALUE;
       const subgroupNameRaw = subgroupInput?.value ?? "";
       const existingOptions =
@@ -6004,6 +6349,92 @@ export const UstawieniaView: View = {
         chosenCategoryId,
         getActiveCategory()
       );
+
+      // Canvas — kreator "Dodaj rozmiar" (decyzja Karola 2026-12-09): kształt
+      // zapisu CAŁKOWICIE inny niż generyczna ścieżka qty/name-mode poniżej
+      // (dynamicMaterials, nie buildUniqueQuantityKey/buildUniquePriceKey) —
+      // early return PRZED strażnikiem i resztą handlera, żaden fallback na
+      // newKeyPrefix/prefixes[0]/"nowa-" nie może jej dotknąć (strażnik 2C).
+      const earlySelectedPrefix = addPrefixSelect?.value ?? "";
+      if (chosenCategoryId === "canvas" && isCanvasSizeWizardPrefix(earlySelectedPrefix)) {
+        const modeId: "framed" | "unframed" =
+          earlySelectedPrefix === CANVAS_FRAMED_WIZARD_PREFIX ? "framed" : "unframed";
+        const dynCategoryId: DynamicMaterialCategoryId =
+          modeId === "framed" ? "canvasFramed" : "canvasUnframed";
+        const sizeRaw = addLabelInput?.value.trim() ?? "";
+        if (!sizeRaw) {
+          showStatus("⚠️ Wpisz rozmiar (np. 60x40).", "error");
+          addLabelInput?.focus();
+          return;
+        }
+        const parsedSize = parseCanvasWizardSize(sizeRaw);
+        if (!parsedSize) {
+          showStatus(
+            "⚠️ Rozmiar musi być w formacie SZEROKOŚĆxWYSOKOŚĆ w cm (np. 60x40).",
+            "error"
+          );
+          addLabelInput?.focus();
+          return;
+        }
+        const canvasPriceInput = parsePriceInput(addPriceInput?.value.trim() ?? "");
+        if (canvasPriceInput.state === "blad") {
+          showStatus("⚠️ Cena musi być liczbą ≥ 0.", "error");
+          addPriceInput?.focus();
+          return;
+        }
+        if (canvasPriceInput.state === "do-uzupelnienia") {
+          showStatus(
+            "⚠️ Wpisz cenę za sztukę — mechanizm materiałów Canvas (ten sam co „Dodaj materiał”) wymaga ceny, inaczej rozmiar nie zostanie zapisany.",
+            "error"
+          );
+          addPriceInput?.focus();
+          return;
+        }
+        const alreadyExists =
+          getCombinedMaterials(dynCategoryId).some((m) => m.id === parsedSize.materialId) ||
+          _draftVariantDefs.some(
+            (d) =>
+              d.categoryId === dynCategoryId &&
+              d.key === buildMaterialAssignmentKey(dynCategoryId, parsedSize.materialId)
+          );
+        if (alreadyExists) {
+          showStatus("⚠️ Ten rozmiar już jest w tej grupie.", "error");
+          addLabelInput?.focus();
+          return;
+        }
+        const result = tryWriteDynamicMaterialAssignment(
+          dynCategoryId,
+          parsedSize.materialId,
+          parsedSize.materialId,
+          [{ min: 1, max: null, price: canvasPriceInput.value as number }]
+        );
+        if (!result.success) {
+          showStatus(result.message, "error");
+          return;
+        }
+        logVariantOperation({
+          action: "add",
+          key: buildMaterialAssignmentKey(dynCategoryId, parsedSize.materialId),
+          categoryId: dynCategoryId,
+          prefix: MATERIAL_ASSIGNMENT_PREFIX,
+          label: parsedSize.materialId,
+          qty: "",
+          price: canvasPriceInput.value,
+          timestamp: new Date().toISOString(),
+        });
+        showStatus(
+          `✓ Dodano rozmiar Canvas (niezapisany): ${parsedSize.materialId} — ${modeId === "framed" ? "Z OPRAWĄ" : "BEZ OPRAWY"}`
+        );
+        updateDraftIndicator();
+        if (addLabelInput) addLabelInput.value = "";
+        if (addPriceInput) addPriceInput.value = "";
+        renderTabs();
+        renderTable();
+        syncAddCategorySelection();
+        ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+        return;
+      }
+
       // Strażnik 2C (R1): kategorie bez podgrup w kreatorze nie zapisują nic —
       // wczesny return przed jakąkolwiek mutacją (customPriceSubgroups /
       // _draftVariantDefs). Blokada dotyczy WYŁĄCZNIE kategorii pod strażnikiem;
@@ -6239,6 +6670,28 @@ export const UstawieniaView: View = {
             "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.",
             "error"
           );
+          addSubgroupInput?.focus();
+          return;
+        }
+        // Blokada "canon/satyn" w Plakatach A4-A3 (D-208, D-210): nowa
+        // podkategoria o takiej nazwie lądowałaby w zakładce Ekonomiczne
+        // zamiast w natywnej pozycji Dużego Canonu — zob.
+        // isDuzyCanonOrSatynaLookalikeName w core/variantKeys.ts.
+        if (
+          chosenCategoryId === "plakaty-a4-a3" &&
+          isDuzyCanonOrSatynaLookalikeName(subgroupName)
+        ) {
+          logVariantOperation({
+            action: "skip",
+            key: "",
+            categoryId: chosenCategoryId,
+            prefix: selectedPrefix,
+            label: productLabel,
+            qty: qtyValue,
+            price: null,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(`⚠️ ${DUZY_CANON_LOOKALIKE_MESSAGE}`, "error");
           addSubgroupInput?.focus();
           return;
         }
@@ -6624,6 +7077,66 @@ export const UstawieniaView: View = {
     );
     materialPriceModeSelect?.addEventListener("change", refreshMaterialPriceModeVisibility);
 
+    /**
+     * Zapis JEDNEGO materiału dynamicznego (VariantDefinition z
+     * subcategoryPrefix=MATERIAL_ASSIGNMENT_PREFIX + progi ceny pod
+     * materialTierKeyPrefix) — wspólna funkcja dla formularza "Dodaj
+     * materiał" (6 kategorii: banner, solwentPlakaty, foliaSzroniona,
+     * wycinanieFolii, laminowanieFormat/Intro, rollup, wlepki, dyplomyA4/A5,
+     * canvasFramed/Unframed) ORAZ kreatora "Dodaj rozmiar Canvas"
+     * (CANVAS_FRAMED_WIZARD_PREFIX/CANVAS_UNFRAMED_WIZARD_PREFIX) — zero
+     * drugiej ścieżki zapisu, kalkulator czyta oba przez identyczny
+     * getCombinedMaterials(). Walidacja PRZED mutacją (ten sam porządek co
+     * oryginalny handler) — odrzucony wariant nie zostawia osieroconego
+     * klucza w `prices`.
+     */
+    function tryWriteDynamicMaterialAssignment(
+      categoryId: DynamicMaterialCategoryId,
+      materialId: string,
+      name: string,
+      tiers: Array<{ min: number; max: number | null; price: number }>,
+      materialPriceFormula?: MaterialPriceFormula
+    ): { success: true } | { success: false; message: string } {
+      const now = new Date().toISOString();
+      const key = buildMaterialAssignmentKey(categoryId, materialId);
+      const variantDef: VariantDefinition = {
+        key,
+        categoryId,
+        subcategoryPrefix: MATERIAL_ASSIGNMENT_PREFIX,
+        subgroupLabel: "",
+        label: name,
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+        materialPriceFormula,
+      };
+
+      const validation = variantSchema.safeParse(variantDef);
+      if (!validation.success) {
+        return {
+          success: false,
+          message: `⚠️ Nieprawidłowe dane materiału: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`,
+        };
+      }
+
+      _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key).concat(variantDef);
+
+      if (!materialPriceFormula) {
+        const tierKeyPrefix = materialTierKeyPrefix(categoryId, materialId);
+        for (const tier of tiers) {
+          const tierKey = `${tierKeyPrefix}${buildTierSuffix(tier.min, tier.max)}`;
+          prices[tierKey] = tier.price;
+          // LIFT: jawne dodanie ceny zdejmuje ewentualny znacznik usunięcia.
+          delete prices[buildTombstoneKey(tierKey)];
+        }
+      }
+
+      return { success: true };
+    }
+
     function resetMaterialForm(): void {
       if (materialNameInput) materialNameInput.value = "";
       container
@@ -6757,42 +7270,17 @@ export const UstawieniaView: View = {
         return;
       }
 
-      const now = new Date().toISOString();
       for (const categoryId of checkedCategories) {
-        const key = buildMaterialAssignmentKey(categoryId, materialId);
-        const variantDef: VariantDefinition = {
-          key,
+        const result = tryWriteDynamicMaterialAssignment(
           categoryId,
-          subcategoryPrefix: MATERIAL_ASSIGNMENT_PREFIX,
-          subgroupLabel: "",
-          label: name,
-          legend: "",
-          visibleInSettings: true,
-          visibleInCalculator: true,
-          sortOrder: 0,
-          createdAt: now,
-          updatedAt: now,
-          materialPriceFormula,
-        };
-
-        const materialValidation = variantSchema.safeParse(variantDef);
-        if (!materialValidation.success) {
-          showAddErrorModal(
-            `⚠️ Nieprawidłowe dane materiału: ${materialValidation.error.issues[0]?.message ?? "nieznany błąd"}`
-          );
+          materialId,
+          name,
+          tiers,
+          materialPriceFormula
+        );
+        if (!result.success) {
+          showAddErrorModal(result.message);
           return;
-        }
-
-        _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key).concat(variantDef);
-
-        if (!isRelativeMode) {
-          const tierKeyPrefix = materialTierKeyPrefix(categoryId, materialId);
-          for (const tier of tiers) {
-            const tierKey = `${tierKeyPrefix}${buildTierSuffix(tier.min, tier.max)}`;
-            prices[tierKey] = tier.price;
-            // LIFT: jawne dodanie ceny zdejmuje ewentualny znacznik usunięcia.
-            delete prices[buildTombstoneKey(tierKey)];
-          }
         }
       }
 
@@ -6804,7 +7292,7 @@ export const UstawieniaView: View = {
         label: name,
         qty: "",
         price: isRelativeMode ? null : (tiers[0]?.price ?? null),
-        timestamp: now,
+        timestamp: new Date().toISOString(),
       });
 
       showStatus(
@@ -7695,6 +8183,17 @@ export const UstawieniaView: View = {
           `⚠️ Nazwa papieru nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza w: ${labels.join(", ")}. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.`,
           "error"
         );
+        bulkPaperNameInput?.focus();
+        return;
+      }
+      // Blokada "canon/satyn" w Plakatach A4-A3 (D-208, D-210) — ten sam
+      // wzorzec/komunikat co w kreatorze "Dodaj wariant", zob.
+      // isDuzyCanonOrSatynaLookalikeName w core/variantKeys.ts.
+      if (
+        checkedCategories.includes("plakaty-a4-a3") &&
+        isDuzyCanonOrSatynaLookalikeName(paperName)
+      ) {
+        showStatus(`⚠️ ${DUZY_CANON_LOOKALIKE_MESSAGE}`, "error");
         bulkPaperNameInput?.focus();
         return;
       }

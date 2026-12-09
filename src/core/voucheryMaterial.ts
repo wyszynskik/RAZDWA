@@ -18,7 +18,12 @@ function stripDiacritics(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
-function detectMaterialToken(rawText: string): string | null {
+/**
+ * Exported for reuse by Dyplomy's panel grouping (ustawienia.ts) — same
+ * token dictionary (kreda/satyna z gramaturą, Modigliani), inny konsument.
+ * Zachowanie Voucherów bez zmian (patrz tests/ustawienia-vouchery-material-groups.test.ts).
+ */
+export function detectMaterialToken(rawText: string): string | null {
   const text = stripDiacritics(rawText).toLowerCase();
 
   if (/modigliani/.test(text)) return "MODIGLIANI";

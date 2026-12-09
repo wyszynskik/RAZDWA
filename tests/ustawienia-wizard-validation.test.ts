@@ -106,6 +106,22 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
     );
   });
 
+  it("nazwa 'canon'/'satyn' w 'plakaty-a4-a3' blokuje z komunikatem do natywnej pozycji Dużego Canonu (D-208/D-210)", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "plakaty-a4-a3" };
+    expect(
+      computeAddDisabledReason({
+        ...custom,
+        subgroupNameRaw: "Duży Canon A4 200g -> satyna 200g",
+      })
+    ).toMatch(/Duży Canon/);
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Plakaty eko A3" })).toBeNull();
+  });
+
+  it("nazwa 'satyna' w INNEJ kategorii niż 'plakaty-a4-a3' nie blokuje", () => {
+    const custom = { ...valid, isCustomSubgroup: true, categoryId: "plakaty-wf" };
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Satyna 300g" })).toBeNull();
+  });
+
   it("nazwa podgrupy 'Format B5' w kategorii 'dyplomy-eko' (własna kategoria) nie blokuje", () => {
     const custom = { ...valid, isCustomSubgroup: true, categoryId: "dyplomy-eko" };
     expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Format B5" })).toBeNull();

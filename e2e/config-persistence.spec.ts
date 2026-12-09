@@ -474,30 +474,31 @@ test.describe("Canvas: nowy format (Nowy materiał) trafia do kalkulatora po zap
     await stubAppsScript(page);
   });
 
-  test("nowy format 'z oprawą' pojawia się w selekcie u klienta i liczy poprawną cenę", async ({
+  test("nowy rozmiar 'z oprawą' (kreator Dodaj wariant) pojawia się w selekcie u klienta i liczy poprawną cenę", async ({
     page,
   }) => {
     await openSettings(page);
 
-    await page.fill("#new-material-name", "ZZZ-E2E Canvas 60x90");
-    await page.click("#new-material-category-summary");
-    await page.check('.new-material-category[value="canvasFramed"]');
-    const tierRow = page.locator("#new-material-tiers .material-tier-row").first();
-    await tierRow.locator(".tier-min").fill("1");
-    await tierRow.locator(".tier-price").fill("199");
-    await page.click("#btn-add-material");
-    await expect(page.locator("#save-msg")).toContainText("Dodano materiał");
+    // Nowy rozmiar Canvas = zwykły kreator "Dodaj wariant" (decyzja Karola
+    // 2026-12-09) — checkboxy canvasFramed/canvasUnframed w "Dodaj materiał"
+    // zostały usunięte, to jedyna droga dodawania teraz.
+    await page.selectOption("#new-price-category", "canvas");
+    await page.selectOption("#new-price-prefix", { label: "Canvas – z oprawą" });
+    await page.fill("#new-price-label", "60x90");
+    await page.fill("#new-price-value", "199");
+    await page.click("#btn-add-row");
+    await expect(page.locator("#save-msg")).toContainText("Dodano rozmiar Canvas");
 
     await savePrices(page);
 
     const variants = await readVariants(page);
-    const sentinel = variants.find((v: any) => v.key === "mat__canvasFramed__zzz-e2e-canvas-60x90");
+    const sentinel = variants.find((v: any) => v.key === "mat__canvasFramed__60x90");
     expect(sentinel).toBeTruthy();
 
     await page.goto("/#/canvas");
     await page.selectOption("#cv-mode", "framed");
-    await expect(page.locator("#cv-format")).toContainText("ZZZ-E2E Canvas 60x90");
-    await page.selectOption("#cv-format", { label: "ZZZ-E2E Canvas 60x90" });
+    await expect(page.locator("#cv-format")).toContainText("60x90");
+    await page.selectOption("#cv-format", { label: "60x90" });
     await page.fill("#cv-qty", "1");
     await page.locator("#cv-qty").dispatchEvent("input");
 
