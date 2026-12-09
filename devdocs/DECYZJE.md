@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-216 Trwałe usunięcie (✕) działa we WSZYSTKICH kategoriach, nie tylko na liście dozwolonej
+
+- **Data:** 2026-12-09
+- **Decyzja:** ✕ przy pozycji cennika w Ustawieniach — fabrycznej lub dodanej przez klientkę — jest trwałym usunięciem we WSZYSTKICH kategoriach kalkulatora (poza Kopertami, gdzie D-214 już w pełni wystarcza — zero fabrycznych kluczy do wskrzeszenia). Klient widzi „—" i ma zablokowany koszyk (D-102), bez wyjątku, niezależnie od tego, czy pozycja miała wcześniej nadpisanie admina czy tylko cenę fabryczną. Stan przeżywa reload, drugi kontekst/incognito, auto-apply katalogu (D-214) i ręczne „Pobierz ceny z arkusza". Ponowne dodanie tej samej pozycji (ten sam klucz) zdejmuje znacznik i przywraca liczenie normalnie.
+- **D-110 (interpolacja) stosowana dosłownie:** usunięty próg znika z tablicy PRZED interpolacją — liczy się tak, jakby nigdy nie istniał (sąsiedzi interpolują między sobą), nigdy jako punkt 0 zł ciągnący krzywą do zera.
+- **Mechanizm:** rozszerzenie wzorca „nagrobek" (`__deleted__<klucz>`, D-211/D-214, core/tombstones.ts) na 13 kategorii spoza pierwotnej listy dozwolonej (zaproszenia, ulotki, dyplomy, dyplomy-eko, plakaty-a4-a3, wizytowki, canvas, wycinanie-folii), realizowane etapami (PR serii „E-trwale-usuwanie", devdocs/plans/E-trwale-usuwanie.md): solwent, folia, banner (+ oczkowanie), rollup (+ wymiana), wlepki, broszury-katalogi, plakaty-wf, laminowanie, vouchery, druk-a4-a3, druk-cad, artykuly, uslugi. Dla kategorii „flat z kodowym fallbackiem" (progi to pojedyncze klucze przez `resolveStoredPrice`, nie tablica tiers — Canvas, Wycinanie folii i reszta listy powyżej) `resolveStoredPrice` strukturalnie nie mógł dać „—" (zwracał `defaultValue` z kodu nawet dla klucza z nagrobkiem) — naprawione nowym `resolveStoredPriceOrNull` (core/compat.ts), który klucz z nagrobkiem mapuje na `null` zamiast na literał z kodu; klucz bez nagrobka i bez nadpisania zachowuje się identycznie jak dotąd (zero zmiany dla pozycji nietkniętych przez ✕).
+- **Broszury-katalogi:** placeholder fabryczny 0.0 („do uzupełnienia") i stan po ✕ pokazują to samo „—" — rozróżnienie „usunięte” vs „nieustawione” nie ma znaczenia dla klienta (oba to „brak ceny”, D-102).
+- **Powód:** klientka oczekuje, że ✕ działa tak samo w każdej zakładce — dotąd trwałość obejmowała tylko 8 z 21 kategorii, reszta „wskrzeszała" usunięte pozycje po każdym scaleniu z fabryką/arkuszem (D-214 bez znacznika chroni tylko klucze nieobecne w `prices.json`, a wszystkie te kategorie mają realne fabryczne wpisy).
+- **Status:** OBOWIĄZUJE. Realizacja w kolejnych PR-ach wg planu; ten wpis obejmuje decyzję całościowo, niezależnie od tego, która kategoria jest już zaimplementowana w danym momencie.
+
 ### D-215 Wlepki: interpolacja luk w dynamicznych grupach m² i tabelach szt. (wyjątek od D-102 dla luk)
 
 - **Data:** 2026-12-07

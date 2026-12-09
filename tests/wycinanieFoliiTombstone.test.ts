@@ -1,7 +1,9 @@
 /**
  * Trwałe usunięcie (tombstone) ceny Wycinania z folii. Jak Canvas: progi to
- * płaskie klucze (powyżej/poniżej 1m²) przez resolveStoredPrice, nie tablica
- * tiers — ✕ wraca do ceny fabrycznej z kodu, nigdy nie pustoszy niczego.
+ * płaskie klucze przez resolveStoredPriceOrNull, nie tablica tiers — ✕ daje
+ * `null` zamiast ceny z kodu, kalkulator pokazuje "—" i blokuje koszyk
+ * (D-102). Tabela ma regułę `minimum 30 zł/zamówienie` — calculateWycinanieFolii
+ * musi ją pominąć (early return), inaczej brak ceny wyglądałby jak 30 zł.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { calculateWycinanieFolii } from "../src/categories/wycinanie-folii";
@@ -53,7 +55,20 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("usuń: znacznik na stawce ≥1m² ignoruje nadpisanie, wraca do 125 zł", () => {
+  it("usuń fabryczny (bez wcześniejszego nadpisania), stawka ≥1m²: brak ceny, koszyk blokowany", () => {
+    tombstone("wycinanie-folii-kolorowa");
+
+    const result = calculateWycinanieFolii({
+      variantId: "kolorowa",
+      widthMm: 1000,
+      heightMm: 1000,
+      express: false,
+    });
+    expect(result.tierPrice).toBe(0);
+    expect(result.totalPrice).toBe(0);
+  });
+
+  it("usuń dodany lokalnie, stawka ≥1m²: znacznik ignoruje nadpisanie, NIE wraca do 125 zł", () => {
     setOverride("wycinanie-folii-kolorowa", 999);
     tombstone("wycinanie-folii-kolorowa");
 
@@ -63,10 +78,11 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
       heightMm: 1000,
       express: false,
     });
-    expect(result.tierPrice).toBe(125);
+    expect(result.tierPrice).toBe(0);
+    expect(result.totalPrice).toBe(0);
   });
 
-  it("usuń: znacznik na stawce <1m² ignoruje nadpisanie, wraca do 200 zł", () => {
+  it("usuń: znacznik na stawce <1m² daje brak ceny (nie 200 zł)", () => {
     setOverride("wycinanie-folii-kolorowa-ponizej", 999);
     tombstone("wycinanie-folii-kolorowa-ponizej");
 
@@ -76,7 +92,21 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
       heightMm: 1000,
       express: false,
     });
-    expect(result.tierPrice).toBe(200);
+    expect(result.tierPrice).toBe(0);
+    expect(result.totalPrice).toBe(0);
+  });
+
+  it("brak ceny NIE jest maskowany regułą minimum 30 zł/zamówienie", () => {
+    tombstone("wycinanie-folii-zloto-srebro");
+    const result = calculateWycinanieFolii({
+      variantId: "zloto-srebro",
+      widthMm: 1000,
+      heightMm: 1000,
+      express: false,
+    });
+    // Bez fixu totalPrice wskakiwałoby na 30 (reguła minimum pln), mimo że
+    // stawka bazowa jest nieznana — to właśnie maskowałoby usunięcie.
+    expect(result.totalPrice).toBe(0);
   });
 
   it("dodaj ponownie: lift przywraca nadpisanie admina", () => {
@@ -89,7 +119,7 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
         heightMm: 1000,
         express: false,
       }).tierPrice
-    ).toBe(150);
+    ).toBe(0);
 
     lift("wycinanie-folii-zloto-srebro");
     expect(

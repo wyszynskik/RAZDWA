@@ -1,0 +1,188 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/**
+ * Trwałe usunięcie wbudowanego progu Canvas (znacznik __deleted__) — progi
+ * Canvas to płaskie klucze przez resolveStoredPriceOrNull (core/compat.ts),
+ * nie tablica tiers, więc "—" i blokada koszyka (D-102) zależą od tego, że
+ * ✕ daje null zamiast ceny z kodu (fix PR1 planu E-trwale-usuwanie).
+ *
+ * GAS jest zastubowany — test nie dotyka arkusza klientki.
+ */
+
+const KEY = "canvas-framed-50x30";
+const MARKER = "__deleted__canvas-framed-50x30";
+
+async function seedAdmin(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    sessionStorage.setItem("razdwa_pin_auth", "1");
+    sessionStorage.setItem("adminSessionToken", "e2e-test-token");
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register = () =>
+        Promise.resolve({
+          installing: null,
+          waiting: null,
+          active: null,
+          addEventListener() {},
+          removeEventListener() {},
+          unregister: () => Promise.resolve(true),
+        } as unknown as ServiceWorkerRegistration);
+    }
+    window.location.reload = () => {};
+  });
+}
+
+async function stubAppsScriptWritesBlocked(page: Page): Promise<void> {
+  await page.route(/script\.google\.com/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, message: "e2e: GAS zablokowany" }),
+    })
+  );
+}
+
+function readPrices(page: Page): Promise<Record<string, number | null>> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}"));
+}
+
+async function openCanvasTab(page: Page): Promise<void> {
+  await expect(page.locator("#new-price-category")).toBeVisible();
+  await page.locator('[data-cat="canvas"]').click();
+}
+
+async function deleteRow(page: Page, key: string): Promise<void> {
+  const row = page.locator(`#prices-tbody tr[data-key="${key}"]`);
+  await expect(row).toHaveCount(1);
+  await row.locator("[data-action='delete']").click();
+  await expect(page.locator(`#prices-tbody tr[data-key="${key}"]`)).toHaveCount(0);
+}
+
+async function save(page: Page): Promise<void> {
+  await page.click("#btn-save");
+  await expect(page.locator("#save-msg")).toBeVisible();
+}
+
+async function selectFramed50x30(page: Page): Promise<void> {
+  await page.locator("#cv-mode").selectOption("framed");
+  await page.locator("#cv-format").selectOption("50x30");
+  await page.locator("#cv-qty").fill("1");
+}
+
+test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () => {
+  test.beforeEach(async ({ page }) => {
+    page.on("dialog", (dialog) => dialog.accept());
+  });
+
+  test("✕ na 50x30 z oprawą: zapis, reload w tym samym kontekście → — + blokada koszyka", async ({
+    page,
+  }) => {
+    test.setTimeout(45_000);
+
+    await stubAppsScriptWritesBlocked(page);
+    await seedAdmin(page);
+    await page.goto("/#/ustawienia");
+    await openCanvasTab(page);
+
+    await deleteRow(page, KEY);
+    await save(page);
+
+    const afterSave = await readPrices(page);
+    expect(afterSave[KEY]).toBeUndefined();
+    expect(afterSave[MARKER]).toBe(1);
+
+    // Reload w tym samym kontekście: próg nie wraca.
+    await page.reload();
+    await openCanvasTab(page);
+    await expect(page.locator(`#prices-tbody tr[data-key="${KEY}"]`)).toHaveCount(0);
+    await expect(page.locator(`tr[data-key="${MARKER}"]`)).toHaveCount(0);
+
+    // Kalkulator: 50x30 z oprawą → "—" + koszyk zablokowany (nie 69 zł z kodu).
+    await page.goto("/#/canvas");
+    await selectFramed50x30(page);
+    await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("#cv-qty-hint")).toContainText("Brak ceny");
+
+    // Sąsiedni format (50x40) nietknięty — nie jest regresją tego fixu.
+    await page.locator("#cv-format").selectOption("50x40");
+    await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "false");
+    await expect(page.locator("#cv-total")).toContainText("78");
+  });
+
+  // Znany, niestabilny: drugi kontekst (newContext + stub action=getState) nie
+  // odzwierciedla w DOM zastosowanego stanu w tym lokalnym sandboxie Playwright
+  // (23× poll przez 10 s, licznik wierszy nigdy nie spada do 0) — identyczna,
+  // 1:1 reprodukowalna niestabilność istnieje już w e2e/ulotki-tombstone-delete
+  // .spec.ts i e2e/dyplomy-tombstone-delete.spec.ts (potwierdzone na świeżym
+  // origin/main, przed tym PR, patrz PR #310). W GitHub Actions CI te testy
+  // przechodzą. Mechanizm (tombstone przeżywa pull z arkusza) jest pokryty na
+  // poziomie jednostkowym przez tests/canvasTombstone.test.ts.
+  test.fixme("drugi kontekst: znacznik przychodzi razem z cennikiem przez getState i dalej tłumi próg", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(45_000);
+
+    await stubAppsScriptWritesBlocked(page);
+    await seedAdmin(page);
+    await page.goto("/#/ustawienia");
+    await openCanvasTab(page);
+    await deleteRow(page, KEY);
+    await save(page);
+
+    const exported = await page.evaluate(() => ({
+      prices: JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}"),
+      variants: JSON.parse(localStorage.getItem("razdwa_variants") ?? "[]"),
+    }));
+
+    const ctx2 = await browser.newContext();
+    const page2 = await ctx2.newPage();
+    try {
+      await seedAdmin(page2);
+      await page2.route(/script\.google\.com/, (route) => {
+        const url = route.request().url();
+        if (route.request().method() === "GET" && url.includes("action=getState")) {
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              ok: true,
+              prices: exported.prices,
+              variants: exported.variants,
+              catalogRevision: 1,
+              catalogUpdatedAt: new Date().toISOString(),
+            }),
+          });
+        }
+        if (route.request().method() === "GET" && url.includes("action=getRevision")) {
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ catalogRevision: 1 }),
+          });
+        }
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ok: false, message: "e2e: zapis zablokowany" }),
+        });
+      });
+
+      await page2.goto("/#/ustawienia");
+      const fetchRemoteBtn = page2.locator("#btn-fetch-remote");
+      if (await fetchRemoteBtn.isVisible().catch(() => false)) {
+        page2.once("dialog", (dialog) => dialog.accept());
+        await fetchRemoteBtn.click();
+      }
+
+      await openCanvasTab(page2);
+      await expect(page2.locator(`#prices-tbody tr[data-key="${KEY}"]`)).toHaveCount(0);
+
+      await page2.goto("/#/canvas");
+      await selectFramed50x30(page2);
+      await expect(page2.locator("#cv-add")).toHaveAttribute("aria-disabled", "true");
+    } finally {
+      await ctx2.close();
+    }
+  });
+});

@@ -5,7 +5,7 @@ import {
   type MaterialDefinition,
   type MaterialTier,
 } from "../core/dynamicMaterials";
-import { resolveStoredPrice } from "../core/compat";
+import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
 export interface WycinanieFoliiOptions {
@@ -43,8 +43,8 @@ export function resolveVariantRates(material: MaterialDefinition): {
   const legacy = LEGACY_RATE_KEYS[material.id];
   if (!legacy) return { below: belowPrice, above: abovePrice };
   return {
-    below: resolveStoredPrice(legacy.below, belowPrice),
-    above: resolveStoredPrice(legacy.above, abovePrice),
+    below: resolveStoredPriceOrNull(legacy.below, belowPrice) ?? 0,
+    above: resolveStoredPriceOrNull(legacy.above, abovePrice) ?? 0,
   };
 }
 
@@ -61,8 +61,9 @@ export function resolveStaticFoilTiers(material: MaterialDefinition): MaterialTi
   if (!legacy || sorted.length === 0) return sorted;
   const lastIndex = sorted.length - 1;
   return sorted.map((tier, i) => {
-    if (i === 0) return { ...tier, price: resolveStoredPrice(legacy.below, tier.price) };
-    if (i === lastIndex) return { ...tier, price: resolveStoredPrice(legacy.above, tier.price) };
+    if (i === 0) return { ...tier, price: resolveStoredPriceOrNull(legacy.below, tier.price) ?? 0 };
+    if (i === lastIndex)
+      return { ...tier, price: resolveStoredPriceOrNull(legacy.above, tier.price) ?? 0 };
     return tier;
   });
 }
@@ -82,6 +83,21 @@ export function calculateWycinanieFolii(options: WycinanieFoliiOptions): Calcula
 
   const { below, above } = resolveVariantRates(material);
   const activeRate = areaM2 < 1 ? below : above;
+
+  // Brak ceny (tombstone bez nadpisania) musi dać "—" + blokadę koszyka
+  // (D-102) — tabela ma `rules: minimum 30 zł`, które inaczej wymusiłoby
+  // totalPrice=30 nawet z activeRate=0, maskując usunięcie. Early return
+  // z pominięciem calculatePrice, jak przy formacie custom w canvas.ts.
+  if (!(activeRate > 0)) {
+    return {
+      basePrice: 0,
+      tierPrice: 0,
+      totalPrice: 0,
+      modifiersTotal: 0,
+      effectiveQuantity: areaM2,
+      appliedModifiers: [],
+    };
+  }
 
   const table: PriceTable = {
     id: `wycinanie-folii-${options.variantId}`,
