@@ -1,9 +1,9 @@
 /**
- * Trwałe usunięcie (tombstone) ceny Canvas. Różnica względem Ulotek/Dyplomów:
- * progi Canvas to płaskie klucze przez resolveStoredPrice (nie tablica
- * tiers), więc ✕ nigdy nie pustoszy niczego — tylko ignoruje nadpisanie
- * admina i wraca do ceny fabrycznej zapisanej w kodzie (brak stanu D-102
- * "bez ceny" do odtworzenia tutaj).
+ * Trwałe usunięcie (tombstone) ceny Canvas. Progi Canvas to płaskie klucze
+ * czytane przez resolveStoredPriceOrNull (nie tablica tiers) — ✕ nigdy nie
+ * pustoszy tablicy, tylko daje `null` zamiast ceny z kodu, więc kalkulator
+ * pokazuje "—" i blokuje koszyk (D-102), tak jak przy pustej tablicy tiers
+ * w kategoriach tier-array.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { calculateCanvas } from "../src/categories/canvas";
@@ -76,7 +76,20 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
     expect(result.tierPrice).toBe(999);
   });
 
-  it("usuń: znacznik ignoruje nadpisanie i wraca do ceny fabrycznej", () => {
+  it("usuń fabryczny (bez wcześniejszego nadpisania): brak ceny, koszyk blokowany", () => {
+    tombstone("canvas-framed-50x30");
+
+    const result = calculateCanvas({
+      modeId: "framed",
+      formatId: "50x30",
+      quantity: 1,
+      express: false,
+    });
+    expect(result.tierPrice).toBe(0);
+    expect(result.totalPrice).toBe(0);
+  });
+
+  it("usuń dodany lokalnie: znacznik ignoruje nadpisanie, NIE wraca do ceny fabrycznej", () => {
     setOverride("canvas-framed-50x30", 999);
     tombstone("canvas-framed-50x30");
 
@@ -86,7 +99,8 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
       quantity: 1,
       express: false,
     });
-    expect(result.tierPrice).toBe(69);
+    expect(result.tierPrice).toBe(0);
+    expect(result.totalPrice).toBe(0);
   });
 
   it("dodaj ponownie: zdjęcie znacznika (lift) przywraca nadpisanie admina", () => {
@@ -95,7 +109,7 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
     expect(
       calculateCanvas({ modeId: "framed", formatId: "50x30", quantity: 1, express: false })
         .tierPrice
-    ).toBe(69);
+    ).toBe(0);
 
     lift("canvas-framed-50x30");
     expect(
@@ -104,7 +118,7 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
     ).toBe(999);
   });
 
-  it("tombstone na 'Sam wydruk' (m²) wraca do 180 zł/m²", () => {
+  it("tombstone na 'Sam wydruk' (m²): brak ceny, koszyk blokowany", () => {
     setOverride("canvas-m2-unframed", 500);
     tombstone("canvas-m2-unframed");
 
@@ -115,8 +129,7 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
       heightMm: 1000,
       express: false,
     });
-    // 1 m2 * 180
-    expect(result.totalPrice).toBe(180);
+    expect(result.totalPrice).toBe(0);
   });
 
   it("znacznik innego formatu nie wpływa na sąsiednie progi", () => {
@@ -128,6 +141,19 @@ describe("Canvas — trwałe usunięcie ceny (tombstone)", () => {
       express: false,
     });
     expect(result.tierPrice).toBe(78);
+  });
+
+  it("własny rozmiar z oprawą: tombstone stawki za m² daje brak ceny", () => {
+    tombstone("canvas-framed-custom-m2");
+    const result = calculateCanvas({
+      modeId: "framed",
+      formatId: "custom",
+      quantity: 1,
+      widthMm: 1000,
+      heightMm: 1000,
+      express: false,
+    });
+    expect(result.totalPrice).toBe(0);
   });
 });
 
