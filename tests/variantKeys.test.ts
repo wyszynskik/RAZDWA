@@ -15,6 +15,7 @@ import {
   hasDuplicatedCategoryPrefixSegment,
   hasCrossCategoryPrefixCollision,
   isEmptySubgroupSegment,
+  isDuzyCanonOrSatynaLookalikeName,
 } from "../src/core/variantKeys";
 
 describe("slugifyKeySegment", () => {
@@ -380,5 +381,21 @@ describe("isEmptySubgroupSegment", () => {
   it("zwraca false dla nazwy z przynajmniej jedna litera lub cyfra", () => {
     expect(isEmptySubgroupSegment("Kreda 350g")).toBe(false);
     expect(isEmptySubgroupSegment("A4")).toBe(false);
+  });
+});
+
+describe("isDuzyCanonOrSatynaLookalikeName", () => {
+  it("wykrywa 'canon'/'satyn' bez wzgledu na wielkosc liter i ogonki", () => {
+    expect(isDuzyCanonOrSatynaLookalikeName("Duży Canon A4 200g -> satyna 200g")).toBe(true);
+    expect(isDuzyCanonOrSatynaLookalikeName("canon")).toBe(true);
+    expect(isDuzyCanonOrSatynaLookalikeName("Satyna")).toBe(true);
+    expect(isDuzyCanonOrSatynaLookalikeName("SATYNA 200G")).toBe(true);
+    expect(isDuzyCanonOrSatynaLookalikeName("CANON")).toBe(true);
+  });
+
+  it("nie wykrywa nazw bez tych tokenow", () => {
+    expect(isDuzyCanonOrSatynaLookalikeName("Plakaty eko A3")).toBe(false);
+    expect(isDuzyCanonOrSatynaLookalikeName("Kreda 250g")).toBe(false);
+    expect(isDuzyCanonOrSatynaLookalikeName("")).toBe(false);
   });
 });
