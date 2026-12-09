@@ -3,6 +3,8 @@ import { computeUnrenderedDeletableKeys } from "../src/core/unrenderedPriceKeys"
 import { getFactoryDefaultPriceKeys } from "../src/core/orphanedPriceKeys";
 import { filterPlakatyA4A3SettingsKeys, sortCadCategoryKeys } from "../src/ui/views/ustawienia";
 import { buildSurchargeAssignmentKey } from "../src/core/dynamicSurcharges";
+import { classifyVariantsIntoProducts } from "../src/core/productModel";
+import type { VariantDefinition } from "../src/services/priceService";
 
 const MALY_CANON_GENERIC = "plakaty-maly-canon-margin-170-ekonomiczne-a4-130g-10-szt";
 const MALY_CANON_FORMAT = "plakaty-maly-canon-margin-170-A4-130g-10";
@@ -25,6 +27,63 @@ describe("filterPlakatyA4A3SettingsKeys — mechanizm render-nowhere", () => {
       DUZY_CANON,
       "solwent-115g-1",
     ]);
+  });
+
+  describe("2. argument sellableLegacyKeys (D-208: Plakaty ekonomiczne legacy, ale sprzedawalne)", () => {
+    const LEGACY_PREFIX =
+      "plakaty-maly-canon-margin-170-ekonomiczne-z-marginesem-a4-130g-10-szt-";
+
+    function legacyVariant(qty: string): VariantDefinition {
+      const now = "2026-12-01T00:00:00.000Z";
+      return {
+        key: `${LEGACY_PREFIX}${qty}`,
+        categoryId: "plakaty-a4-a3",
+        subcategoryPrefix: LEGACY_PREFIX,
+        subgroupLabel: "Plakaty ekonomiczne A4",
+        label: `${qty} szt.`,
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+        calcScheme: "interpolated",
+      };
+    }
+
+    it("sufiks czysto numeryczny → classifyVariantsIntoProducts migruje go (sprzedawalny)", () => {
+      const variants = [legacyVariant("1"), legacyVariant("2"), legacyVariant("5")];
+      const prices = { [`${LEGACY_PREFIX}1`]: 10, [`${LEGACY_PREFIX}2`]: 18, [`${LEGACY_PREFIX}5`]: 40 };
+      const report = classifyVariantsIntoProducts(variants, prices);
+      expect(report.needsReview).toHaveLength(0);
+      expect(report.migrated).toHaveLength(1);
+      const sellable = new Set(report.migrated[0].entries.map((e) => e.key));
+      expect(sellable.has(`${LEGACY_PREFIX}5`)).toBe(true);
+
+      // Bez 2. argumentu — stare zachowanie (wycięty, jak dotąd).
+      expect(filterPlakatyA4A3SettingsKeys([`${LEGACY_PREFIX}5`])).toEqual([]);
+      // Z 2. argumentem (sprzedawalny) — zostaje, renderuje się pod swoją podgrupą.
+      expect(filterPlakatyA4A3SettingsKeys([`${LEGACY_PREFIX}5`], sellable)).toEqual([
+        `${LEGACY_PREFIX}5`,
+      ]);
+    });
+
+    it("martwy klucz z sufiksem nie-numerycznym (np. '-10-szt') → needsReview, NIE sprzedawalny", () => {
+      const deadKey = `${LEGACY_PREFIX}10-szt`;
+      const deadVariant: VariantDefinition = {
+        ...legacyVariant("1"),
+        key: deadKey,
+      };
+      const report = classifyVariantsIntoProducts([deadVariant], { [deadKey]: 85 });
+      expect(report.migrated).toHaveLength(0);
+      expect(report.needsReview).toHaveLength(1);
+      const sellable = new Set(
+        report.migrated.flatMap((p) => p.entries.map((e) => e.key))
+      );
+      expect(sellable.has(deadKey)).toBe(false);
+      // Martwy klucz: nawet z (puustym) sellable setem, nadal wycięty → "Pozycje bez zakładki".
+      expect(filterPlakatyA4A3SettingsKeys([deadKey], sellable)).toEqual([]);
+    });
   });
 });
 

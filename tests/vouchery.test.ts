@@ -12,6 +12,16 @@ afterEach(() => {
   resetPrices();
   setVariantDefinitions([]);
   vi.unstubAllGlobals();
+  // Testy w "D-102: brak ceny bazowej" stubują globalThis.localStorage na
+  // świeży mock w swoim beforeEach i nie odstubowują go przed TYM afterEach —
+  // więc powyższy resetPrices() woła applyStorageOverrides() na TYM mocku
+  // (nie na prawdziwym localStorage), merge'ując jego zrzut defaultPrices do
+  // modułowego `_prices`. unstubAllGlobals() przywraca prawdziwy
+  // localStorage, ale `_prices` zostaje z wartościami wymieszanymi z mocka.
+  // Drugi resetPrices() PO unstubAllGlobals() resynchronizuje `_prices` z
+  // prawdziwym localStorage — inaczej kolejny test w tym pliku (poza tym
+  // describe) czytałby zanieczyszczone `_prices.defaultPrices`.
+  resetPrices();
 });
 
 describe("Vouchery Category", () => {
@@ -135,10 +145,16 @@ describe("Vouchery Category", () => {
   });
 
   it("should use a newly added 50 szt voucher tier from stored prices", () => {
+    // Realny klucz bazowy dodany przez kreator (prefiks "vouchery-jed-" +
+    // buildQuantityKey → "vouchery-{qty}-jed", patrz ustawienia.ts). D-207:
+    // getResolvedBaseTiers czyta WYŁĄCZNIE ten kształt — dawny test pisał
+    // dowolnie nazwany klucz ("vouchery-1-jed-50szt-180zl") sparsowany
+    // heurystyką tekstową, czyli właśnie ten mechanizm, który D-207 zawęża,
+    // żeby podkategoria custom nie mogła przypadkiem nadpisać ceny bazowej.
     const prices = getPrice("defaultPrices") as Record<string, number | null>;
     setPrice("defaultPrices", {
       ...prices,
-      "vouchery-1-jed-50szt-180zl": 180,
+      "vouchery-50-jed": 180,
     });
 
     const result = quoteVouchery({

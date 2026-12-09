@@ -1,6 +1,8 @@
 ﻿import { View, ViewContext } from "../types";
 import { escapeHtml } from "../../core/validation";
 import { wizytowkiItemLabelFromKey, wizytowkiGroupLabelFromKey } from "../../core/wizytowkiLabels";
+import { groupContiguousBy } from "../../core/settingsGrouping";
+import { getVoucheryMaterial } from "../../core/voucheryMaterial";
 import { variantSchema } from "../../core/variantSchema";
 import { formatMaterialSizeOption } from "../dynamicSubgroups";
 import {
@@ -843,7 +845,20 @@ function getCustomSubgroupLabel(categoryId: string, key: string): string | null 
   return matches[0]?.[1]?.label ?? null;
 }
 
-function getCategorySectionTitle(category: PriceCategory, key: string): string {
+/** Exported for unit tests only — nagłówek sekcji dla danego klucza/kategorii. */
+export function getCategorySectionTitle(category: PriceCategory, key: string): string {
+  // Vouchery: nagłówek najwyższego poziomu jest MATERIAŁEM (kreda/satyna/
+  // Modigliani/inne), nie etykietą pojedynczej podgrupy custom — inaczej
+  // każda podgrupa klientki (np. "Satyna 300g jednostronna") dostawałaby
+  // własny, osobny nagłówek, mimo że dwie podgrupy tego samego materiału
+  // (jednostronna/dwustronna) mają trafić pod JEDEN nagłówek materiału
+  // (zob. getVoucheryMaterialSectionTitle). Musi więc wyprzedzić ogólny
+  // customTitle short-circuit poniżej, który dla innych kategorii zostaje
+  // bez zmian.
+  if (category.id === "vouchery") {
+    return getVoucheryMaterialSectionTitle(key);
+  }
+
   const customTitle = getCustomSubgroupLabel(category.id, key);
   if (customTitle) return customTitle;
 
@@ -880,6 +895,39 @@ function getCategorySectionTitle(category: PriceCategory, key: string): string {
       return getDyplomySectionTitle(key);
     default:
       return category.label.toUpperCase();
+  }
+}
+
+/**
+ * Tytuł nagłówka sekcji TYLKO dla kategorii, które faktycznie renderują
+ * nagłówki w renderTable (ten sam zestaw `active.id === "..."` co w pętli
+ * poniżej) — `null` dla pozostałych. Używane wyłącznie jako `titleOf` dla
+ * groupContiguousBy: `null` → wywołujący podstawia sam klucz, co robi z
+ * grupowania no-op (każdy klucz unikalnym, jednoelementowym blokiem) i nie
+ * zmienia kolejności kategorii bez nagłówków.
+ */
+function resolveHeaderGroupTitle(category: PriceCategory, key: string): string | null {
+  switch (category.id) {
+    case "druk-cad":
+      return getCustomSubgroupLabel(category.id, key) ?? getCadSectionTitle(key);
+    case "druk-a4-a3":
+    case "solwent":
+    case "plakaty-wf":
+    case "plakaty-a4-a3":
+    case "laminowanie":
+    case "wlepki":
+    case "banner":
+    case "folia":
+    case "zaproszenia":
+    case "ulotki":
+    case "canvas":
+    case "uslugi":
+    case "artykuly":
+    case "wizytowki":
+    case "vouchery":
+      return getCategorySectionTitle(category, key);
+    default:
+      return null;
   }
 }
 
@@ -1217,9 +1265,18 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       );
       break;
     case "vouchery":
+      // Etykiety łopatologiczne (D-207 UX): klientka nie wiedziała, że te
+      // bazowe progi to kreda, i dodała dla kredy osobną, zduplikowaną
+      // podkategorię — "KREDA (cena bazowa)" wprost mówi, co to jest.
       options.push(
-        { value: "vouchery-jed-", label: "Voucher jednostronny – nowy próg ilościowy" },
-        { value: "vouchery-dwu-", label: "Voucher dwustronny – nowy próg ilościowy" }
+        {
+          value: "vouchery-jed-",
+          label: "KREDA (cena bazowa) – jednostronne: dodaj nowy próg ilości",
+        },
+        {
+          value: "vouchery-dwu-",
+          label: "KREDA (cena bazowa) – dwustronne: dodaj nowy próg ilości",
+        }
       );
       break;
     case "wycinanie-folii":
@@ -1254,7 +1311,13 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
 
   if (categorySupportsCustomSubgroups(category.id)) {
     options.push(...getCustomSubgroupDefinitions(category.id, customPriceSubgroups));
-    options.push({ value: CUSTOM_PREFIX_VALUE, label: "Nowa, niezależna podkategoria…" });
+    const customSubgroupLabel =
+      category.id === "vouchery"
+        ? "Nowa, niezależna podkategoria… (tylko dla INNEGO papieru niż kreda — kredę wpisuj w KREDA (cena bazowa))"
+        : category.id === "plakaty-a4-a3"
+          ? "Nowa, niezależna podkategoria… (pojawi się w zakładce Ekonomiczne)"
+          : "Nowa, niezależna podkategoria…";
+    options.push({ value: CUSTOM_PREFIX_VALUE, label: customSubgroupLabel });
   }
   return options;
 }
@@ -1774,36 +1837,38 @@ const PRICE_LABELS: Record<string, string> = {
   "plakaty-duzy-canon-a3-200-satyna-200-250": "Plakaty duży Canon A3 200g satyna – 250 szt.",
   "plakaty-duzy-canon-a3-200-satyna-200-300": "Plakaty duży Canon A3 200g satyna – 300 szt.",
   "plakaty-duzy-canon-a3-200-satyna-200-500": "Plakaty duży Canon A3 200g satyna – 500 szt.",
-  // Vouchery jednostronne
-  "vouchery-1-jed": "Voucher jednostronny – 1 szt.",
-  "vouchery-2-jed": "Voucher jednostronny – 2 szt.",
-  "vouchery-3-jed": "Voucher jednostronny – 3 szt.",
-  "vouchery-4-jed": "Voucher jednostronny – 4 szt.",
-  "vouchery-5-jed": "Voucher jednostronny – 5 szt.",
-  "vouchery-6-jed": "Voucher jednostronny – 6 szt.",
-  "vouchery-7-jed": "Voucher jednostronny – 7 szt.",
-  "vouchery-8-jed": "Voucher jednostronny – 8 szt.",
-  "vouchery-9-jed": "Voucher jednostronny – 9 szt.",
-  "vouchery-10-jed": "Voucher jednostronny – 10 szt.",
-  "vouchery-15-jed": "Voucher jednostronny – 15 szt.",
-  "vouchery-20-jed": "Voucher jednostronny – 20 szt.",
-  "vouchery-25-jed": "Voucher jednostronny – 25 szt.",
-  "vouchery-30-jed": "Voucher jednostronny – 30 szt.",
+  // Vouchery jednostronne — "KREDA (cena bazowa)" bo klientka nie wiedziała,
+  // że te bazowe progi to kreda, i dodała dla kredy osobną, zduplikowaną
+  // podkategorię (D-207 UX).
+  "vouchery-1-jed": "KREDA (cena bazowa) – jednostronne, 1 szt.",
+  "vouchery-2-jed": "KREDA (cena bazowa) – jednostronne, 2 szt.",
+  "vouchery-3-jed": "KREDA (cena bazowa) – jednostronne, 3 szt.",
+  "vouchery-4-jed": "KREDA (cena bazowa) – jednostronne, 4 szt.",
+  "vouchery-5-jed": "KREDA (cena bazowa) – jednostronne, 5 szt.",
+  "vouchery-6-jed": "KREDA (cena bazowa) – jednostronne, 6 szt.",
+  "vouchery-7-jed": "KREDA (cena bazowa) – jednostronne, 7 szt.",
+  "vouchery-8-jed": "KREDA (cena bazowa) – jednostronne, 8 szt.",
+  "vouchery-9-jed": "KREDA (cena bazowa) – jednostronne, 9 szt.",
+  "vouchery-10-jed": "KREDA (cena bazowa) – jednostronne, 10 szt.",
+  "vouchery-15-jed": "KREDA (cena bazowa) – jednostronne, 15 szt.",
+  "vouchery-20-jed": "KREDA (cena bazowa) – jednostronne, 20 szt.",
+  "vouchery-25-jed": "KREDA (cena bazowa) – jednostronne, 25 szt.",
+  "vouchery-30-jed": "KREDA (cena bazowa) – jednostronne, 30 szt.",
   // Vouchery dwustronne
-  "vouchery-1-dwu": "Voucher dwustronny – 1 szt.",
-  "vouchery-2-dwu": "Voucher dwustronny – 2 szt.",
-  "vouchery-3-dwu": "Voucher dwustronny – 3 szt.",
-  "vouchery-4-dwu": "Voucher dwustronny – 4 szt.",
-  "vouchery-5-dwu": "Voucher dwustronny – 5 szt.",
-  "vouchery-6-dwu": "Voucher dwustronny – 6 szt.",
-  "vouchery-7-dwu": "Voucher dwustronny – 7 szt.",
-  "vouchery-8-dwu": "Voucher dwustronny – 8 szt.",
-  "vouchery-9-dwu": "Voucher dwustronny – 9 szt.",
-  "vouchery-10-dwu": "Voucher dwustronny – 10 szt.",
-  "vouchery-15-dwu": "Voucher dwustronny – 15 szt.",
-  "vouchery-20-dwu": "Voucher dwustronny – 20 szt.",
-  "vouchery-25-dwu": "Voucher dwustronny – 25 szt.",
-  "vouchery-30-dwu": "Voucher dwustronny – 30 szt.",
+  "vouchery-1-dwu": "KREDA (cena bazowa) – dwustronne, 1 szt.",
+  "vouchery-2-dwu": "KREDA (cena bazowa) – dwustronne, 2 szt.",
+  "vouchery-3-dwu": "KREDA (cena bazowa) – dwustronne, 3 szt.",
+  "vouchery-4-dwu": "KREDA (cena bazowa) – dwustronne, 4 szt.",
+  "vouchery-5-dwu": "KREDA (cena bazowa) – dwustronne, 5 szt.",
+  "vouchery-6-dwu": "KREDA (cena bazowa) – dwustronne, 6 szt.",
+  "vouchery-7-dwu": "KREDA (cena bazowa) – dwustronne, 7 szt.",
+  "vouchery-8-dwu": "KREDA (cena bazowa) – dwustronne, 8 szt.",
+  "vouchery-9-dwu": "KREDA (cena bazowa) – dwustronne, 9 szt.",
+  "vouchery-10-dwu": "KREDA (cena bazowa) – dwustronne, 10 szt.",
+  "vouchery-15-dwu": "KREDA (cena bazowa) – dwustronne, 15 szt.",
+  "vouchery-20-dwu": "KREDA (cena bazowa) – dwustronne, 20 szt.",
+  "vouchery-25-dwu": "KREDA (cena bazowa) – dwustronne, 25 szt.",
+  "vouchery-30-dwu": "KREDA (cena bazowa) – dwustronne, 30 szt.",
   // Banner
   "banner-powlekany-1-25": "Banner powlekany (standardowy) – 1–25 m²",
   "banner-powlekany-26-50": "Banner powlekany (standardowy) – 26–50 m²",
@@ -2332,6 +2397,48 @@ function getWizytowkiSectionTitle(key: string): string {
   return wizytowkiGroupLabelFromKey(key) ?? "Wizytówki";
 }
 
+const VOUCHERY_BASE_KEY_RE = /^vouchery-\d+-(jed|dwu)$/;
+
+/**
+ * Materiał + podgrupa (strona/custom) dla jednego klucza Vouchera — czyta
+ * WYŁĄCZNIE getVariantDefinitions() (nie customPriceSubgroups/registry
+ * zależny od mount()), żeby funkcja była czysto testowalna przez
+ * setVariantDefinitions() bez montowania widoku. subgroupLabel na wariancie
+ * jest tym samym tekstem, który admin wpisał przy tworzeniu podgrupy (D-108
+ * pattern — denormalizowany na każdym progu podgrupy).
+ *
+ * Exported for unit tests only.
+ */
+export function resolveVoucheryKeyContext(key: string): { material: string; subgroupTitle: string } {
+  const base = key.match(VOUCHERY_BASE_KEY_RE);
+  if (base) {
+    return { material: "KREDA", subgroupTitle: base[1] === "jed" ? "JEDNOSTRONNE" : "DWUSTRONNE" };
+  }
+
+  const variant = getVariantDefinitions().find((v) => v.key === key);
+  const material = getVoucheryMaterial(key, {
+    materialSizeOptionText: variant?.materialSizeOptions?.[0]?.material,
+    subcategoryPrefix: variant?.subcategoryPrefix,
+    subgroupLabel: variant?.subgroupLabel,
+  });
+  return { material, subgroupTitle: variant?.subgroupLabel || "" };
+}
+
+/** Nagłówek najwyższego poziomu (materiał) dla tabeli cennika Voucherów. */
+function getVoucheryMaterialSectionTitle(key: string): string {
+  const { material } = resolveVoucheryKeyContext(key);
+  if (material === "KREDA") {
+    return "KREDA – CENA BAZOWA (wszystkie gramatury kredy; satyna i Modigliani = dopłata % od tej ceny)";
+  }
+  if (material === "INNE MATERIAŁY") return "INNE MATERIAŁY";
+  return `${material} – WŁASNA TABELA CEN`;
+}
+
+/** Podnagłówek (strona/custom podgrupa) wewnątrz grupy materiału Vouchera. */
+function getVoucherySubgroupTitle(key: string): string {
+  return resolveVoucheryKeyContext(key).subgroupTitle;
+}
+
 function getDrukA4A3SkanSectionTitle(key: string): string {
   if (key.startsWith("druk-bw-a4-")) return "DRUK CZARNO-BIAŁY A4";
   if (key.startsWith("druk-bw-a3-")) return "DRUK CZARNO-BIAŁY A3";
@@ -2618,23 +2725,54 @@ function sortDrukA4A3CategoryKeys(keys: string[]): string[] {
   });
 }
 
-function sortVoucheryCategoryKeys(keys: string[]): string[] {
-  const parse = (key: string) => {
-    const m = key.match(/^vouchery-(\d+)-(jed|dwu)$/);
-    if (!m) return { qty: Number.POSITIVE_INFINITY, side: 99, raw: key };
-    return {
-      qty: Number.parseInt(m[1], 10),
-      side: m[2] === "jed" ? 0 : 1,
-      raw: key,
-    };
-  };
+/** KREDA pierwsza, inne materiały alfabetycznie, INNE MATERIAŁY na końcu. */
+function voucheryMaterialWeight(material: string): number {
+  if (material === "KREDA") return 0;
+  if (material === "INNE MATERIAŁY") return 2;
+  return 1;
+}
 
+/** Bazowe jednostronne/dwustronne przed podgrupami custom tego samego materiału. */
+function voucherySubgroupWeight(key: string): number {
+  if (!VOUCHERY_BASE_KEY_RE.test(key)) return 2;
+  return key.endsWith("-jed") ? 0 : 1;
+}
+
+function voucheryQtyFromKey(key: string): number {
+  const base = key.match(/^vouchery-(\d+)-(jed|dwu)$/);
+  if (base) return Number.parseInt(base[1], 10);
+  const tail = key.match(/-(\d+)$/);
+  return tail ? Number.parseInt(tail[1], 10) : Number.POSITIVE_INFINITY;
+}
+
+function sortVoucheryCategoryKeys(keys: string[]): string[] {
   return [...keys].sort((a, b) => {
-    const pa = parse(a);
-    const pb = parse(b);
-    if (pa.side !== pb.side) return pa.side - pb.side;
-    if (pa.qty !== pb.qty) return pa.qty - pb.qty;
-    return pa.raw.localeCompare(pb.raw, "pl");
+    const ca = resolveVoucheryKeyContext(a);
+    const cb = resolveVoucheryKeyContext(b);
+
+    if (ca.material !== cb.material) {
+      const wa = voucheryMaterialWeight(ca.material);
+      const wb = voucheryMaterialWeight(cb.material);
+      if (wa !== wb) return wa - wb;
+      return ca.material.localeCompare(cb.material, "pl");
+    }
+
+    const sa = voucherySubgroupWeight(a);
+    const sb = voucherySubgroupWeight(b);
+    if (sa !== sb) return sa - sb;
+
+    // Dwie różne podgrupy custom tego samego materiału (np. "Satyna 300g
+    // jednostronna" vs "...dwustronna") nie mogą przeplatać się mimo
+    // wspólnej wagi (2) — grupujemy je po własnym podtytule.
+    if (sa === 2 && ca.subgroupTitle !== cb.subgroupTitle) {
+      return ca.subgroupTitle.localeCompare(cb.subgroupTitle, "pl");
+    }
+
+    const qa = voucheryQtyFromKey(a);
+    const qb = voucheryQtyFromKey(b);
+    if (qa !== qb) return qa - qb;
+
+    return a.localeCompare(b, "pl");
   });
 }
 
@@ -2743,11 +2881,17 @@ function sortCanvasCategoryKeys(keys: string[]): string[] {
 }
 
 function sortWizytowkiCategoryKeys(keys: string[]): string[] {
+  // DELUXE to osobne, jednoznaczne rangi PO 6 natywnych grupach (none/matt_gloss/
+  // softtouch × 85x55/90x50) — `-softtouch-` (z myślnikami) nie matchuje DELUXE
+  // (podkreślniki: "deluxe_uv3d_softtouch"), więc bez tego rozdzielenia obie
+  // opcje DELUXE dostawały tę samą rangę 3 i przeplatały się czysto po ilości.
   const laminatRank = (key: string): number => {
     if (key.includes("-none-")) return 0;
     if (key.includes("-matt_gloss-")) return 1;
     if (key.includes("-softtouch-")) return 2;
-    return 3;
+    if (key.startsWith(deluxeStoragePrefix("uv3d_softtouch"))) return 3;
+    if (key.startsWith(deluxeStoragePrefix("uv3d_gold_softtouch"))) return 4;
+    return 5; // klucze custom (poza DELUXE/natywnymi) — po wszystkich znanych grupach
   };
 
   const formatRank = (key: string): number => {
@@ -2765,6 +2909,14 @@ function sortWizytowkiCategoryKeys(keys: string[]): string[] {
     const la = laminatRank(a);
     const lb = laminatRank(b);
     if (la !== lb) return la - lb;
+
+    // Klucze custom (rank 5): grupowane po właścicielskim prefiksie podgrupy,
+    // żeby dwie różne podgrupy nie przeplatały się mimo wspólnej rangi.
+    if (la === 5) {
+      const oa = resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), a) ?? a;
+      const ob = resolveOwningSubgroupPrefix(Object.keys(customPriceSubgroups["wizytowki"] ?? {}), b) ?? b;
+      if (oa !== ob) return oa.localeCompare(ob, "pl");
+    }
 
     const fa = formatRank(a);
     const fb = formatRank(b);
@@ -2937,18 +3089,60 @@ function getPlakatyDetailOrder(key: string): number {
 }
 
 /**
+ * Klucze `plakaty-maly-canon-*` kategorii plakaty-a4-a3, które kalkulator
+ * FAKTYCZNIE sprzedaje — czyli trafiają do `report.migrated` w
+ * classifyVariantsIntoProducts (sufiks po subcategoryPrefix jest czystym
+ * integerem; D-208 nie zmienia tego, kto jest "sprzedawalny", tylko że
+ * ekonomiczne plakaty nie są scalane z innymi wariantami plakatów). Martwe
+ * klucze (np. historyczny sufiks "-10-szt" z incydentu A2B) kończą jako
+ * needsReview i NIE wchodzą do wyniku.
+ */
+function getSellableMalyCanonKeys(prices: PriceMap): ReadonlySet<string> {
+  const malyCanonVariants = getVariantDefinitions().filter(
+    (v) => v.categoryId === "plakaty-a4-a3" && v.key.startsWith("plakaty-maly-canon-")
+  );
+  if (malyCanonVariants.length === 0) return new Set();
+
+  const report = classifyVariantsIntoProducts(malyCanonVariants, prices);
+  const sellable = new Set<string>();
+  for (const product of report.migrated) {
+    for (const entry of product.entries) sellable.add(entry.key);
+  }
+  return sellable;
+}
+
+/**
  * Wycina ogólne klucze `plakaty-maly-canon-*` (bez jawnego formatu `-A4-/-A3-`)
- * z renderu kategorii `plakaty-a4-a3`. Historycznie zapobiegało duplikatom
- * względem starszych kluczy ogólnych. Klucze te są zmatchowane do kategorii
- * (przez custom-subgroup wariantu), więc po odfiltrowaniu nie trafiają też do
- * „Pozostałe" — renderują się NIGDZIE i bez sekcji „Pozycje bez zakładki"
+ * z renderu kategorii `plakaty-a4-a3`, Z WYJĄTKIEM kluczy, które kalkulator
+ * faktycznie sprzedaje (`sellableLegacyKeys`, patrz getSellableMalyCanonKeys)
+ * — te renderują się pod nagłówkiem swojej podgrupy jak każdy inny klucz.
+ * Historycznie (bez 2. argumentu) zapobiegało duplikatom względem starszych
+ * kluczy ogólnych; sprzedawalne, ale niewielkie-literą klucze były przez to
+ * fałszywie wycinane do „Pozycje bez zakładki" (D-208: to osobna, żywa
+ * podgrupa — ma mieć osiągalny przycisk ✕ w swojej zakładce). Klucze
+ * NIESPRZEDAWALNE są zmatchowane do kategorii (przez custom-subgroup
+ * wariantu), więc po odfiltrowaniu nie trafiają też do „Pozostałe" —
+ * renderują się NIGDZIE i bez sekcji „Pozycje bez zakładki"
  * (unrenderedPriceKeys.ts) byłyby nieusuwalne.
  *
  * Exported for unit tests only.
  */
-export function filterPlakatyA4A3SettingsKeys(keys: string[]): string[] {
+export function filterPlakatyA4A3SettingsKeys(
+  keys: string[],
+  sellableLegacyKeys: ReadonlySet<string> = new Set()
+): string[] {
   return keys.filter((key) => {
     if (!key.startsWith("plakaty-maly-canon-")) {
+      return true;
+    }
+
+    // Klucz legacy, który kalkulator FAKTYCZNIE sprzedaje (sufiks czysto
+    // numeryczny → classifyVariantsIntoProducts migruje go do produktu, patrz
+    // getSellableMalyCanonKeys) — renderuje się pod nagłówkiem swojej
+    // podgrupy mimo braku wielkiego -A4-/-A3- w kluczu. Martwe klucze (np.
+    // sufiks "-10-szt", needsReview) nie trafiają do `sellableLegacyKeys` i
+    // nadal lądują w „Pozycje bez zakładki".
+    if (sellableLegacyKeys.has(key)) {
       return true;
     }
 
@@ -3231,7 +3425,9 @@ export function getCategoryKeys(prices: PriceMap, category: PriceCategory): stri
   }
 
   if (category.id === "plakaty-a4-a3") {
-    return sortPlakatyCategoryKeys(filterPlakatyA4A3SettingsKeys(keys));
+    return sortPlakatyCategoryKeys(
+      filterPlakatyA4A3SettingsKeys(keys, getSellableMalyCanonKeys(prices))
+    );
   }
 
   if (category.id === "zaproszenia") {
@@ -3842,7 +4038,16 @@ export const UstawieniaView: View = {
     function renderTable(): void {
       refreshNeedsReviewWarning();
       const active = getActiveCategory();
-      const keys = getCategoryKeys(prices, active);
+      // Bezpiecznik: niezależnie od tego, jak kategoryjny sort (np.
+      // sortWizytowkiCategoryKeys) poukładał klucze, każdy unikalny tytuł
+      // nagłówka trafia do jednego, nieprzerwanego bloku — żaden nagłówek
+      // nie może się powtórzyć w tabeli. Dla kategorii bez nagłówków
+      // (resolveHeaderGroupTitle → null) to no-op: tytuł = sam klucz, więc
+      // każdy blok ma jeden element i kolejność wejścia jest zachowana.
+      const keys = groupContiguousBy(
+        getCategoryKeys(prices, active),
+        (key) => resolveHeaderGroupTitle(active, key) ?? key
+      );
       const tbody = container.querySelector<HTMLElement>("#prices-tbody");
       const countEl = container.querySelector<HTMLElement>("#prices-count");
       const activeLabelEl = container.querySelector<HTMLElement>("#active-category-label");
@@ -3901,6 +4106,8 @@ export const UstawieniaView: View = {
       let previousCanvasSection = "";
       let previousUslugiSection = "";
       let previousWizytowkiSection = "";
+      let previousVoucheryMaterial = "";
+      let previousVoucherySubgroup = "";
       let previousBindowanieSubgroup = "";
       let isBoldGroup = false;
 
@@ -4121,6 +4328,33 @@ export const UstawieniaView: View = {
           }
         }
 
+        if (active.id === "vouchery") {
+          // Dwupoziomowy nagłówek jak w Zaproszeniach: materiał (kreda/satyna/
+          // Modigliani/inne) jako główny tytuł, strona/podgrupa custom jako
+          // podtytuł — żeby dwie podgrupy tego samego materiału (np. "Satyna
+          // 300g jednostronna/dwustronna") trafiły pod JEDEN nagłówek materiału.
+          const materialTitle = getCategorySectionTitle(active, key);
+          if (materialTitle !== previousVoucheryMaterial) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3"><strong>${escapeHtml(materialTitle)}</strong></td>
+              </tr>
+            `);
+            previousVoucheryMaterial = materialTitle;
+            previousVoucherySubgroup = "";
+          }
+
+          const subgroupTitle = getVoucherySubgroupTitle(key);
+          if (subgroupTitle && subgroupTitle !== previousVoucherySubgroup) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3">${escapeHtml(subgroupTitle)}</td>
+              </tr>
+            `);
+            previousVoucherySubgroup = subgroupTitle;
+          }
+        }
+
         // Niezapisana edycja nazwy (flushInputs stage'uje do _draftVariantDefs)
         // musi być widoczna po re-renderze tabeli, zanim admin kliknie „Zapisz
         // cennik”. Nadpisujemy WYŁĄCZNIE wyświetlaną etykietę z draftu — reszta
@@ -4145,7 +4379,8 @@ export const UstawieniaView: View = {
           active.id !== "canvas" &&
           active.id !== "artykuly" &&
           active.id !== "uslugi" &&
-          active.id !== "wizytowki"
+          active.id !== "wizytowki" &&
+          active.id !== "vouchery"
         ) {
           const groupLabel = getProductGroupLabel(label);
           if (groupLabel !== previousGroup) {
@@ -4312,6 +4547,7 @@ export const UstawieniaView: View = {
 
       const rendered = new Set<string>();
       const allVariantDefs = getVariantDefinitions();
+      const sellableMalyCanonKeys = getSellableMalyCanonKeys(prices);
       for (const cat of getRenderedCategories(prices)) {
         for (const key of getCategoryKeys(prices, cat)) rendered.add(key);
         // Wariant bez wpisu w `prices` (np. cena "do uzupełnienia" zgubiona w
@@ -4332,7 +4568,7 @@ export const UstawieniaView: View = {
             if (!keyMatchesCategory(variant.key, cat)) continue;
             if (
               cat.id === "plakaty-a4-a3" &&
-              filterPlakatyA4A3SettingsKeys([variant.key]).length === 0
+              filterPlakatyA4A3SettingsKeys([variant.key], sellableMalyCanonKeys).length === 0
             ) {
               continue;
             }
