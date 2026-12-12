@@ -21,6 +21,8 @@ execFileSync(process.execPath, ["scripts/build.mjs"], {
   env: {
     ...process.env,
     GOOGLE_APPS_SCRIPT_URL: E2E_GAS_URL,
+    // To samo środowisko co bundle deployowany (deploy.yml: RAZDWA_ENV=client).
+    RAZDWA_ENV: "client",
     RAZDWA_BUILD_OUTFILE: `${OUT_DIR}/assets/app.js`,
   },
 });
