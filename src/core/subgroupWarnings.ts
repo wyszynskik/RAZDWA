@@ -181,13 +181,26 @@ function isNativeQuantityCluster(
 }
 
 /**
- * Sygnał 2 (decyzja właściciela 2026-12-09): wszystkie klucze klastra są
- * fabryczne — natywny kalkulator czyta je jako nadpisanie wbudowanej ceny
- * (Wlepki standard folia, Wycinanie folii kolorowa nie mają opcji w kreatorze).
- * Jeden dopisany, niefabryczny klucz unieważnia sygnał dla całego klastra.
+ * Sygnał 2: wszystkie klucze klastra są fabryczne, a kalkulator kategorii
+ * czyta je jako nadpisanie wbudowanej ceny. Tylko kategorie z testem odczytu
+ * w tests/nativeClusterReads.test.ts (Wlepki standard folia, Wycinanie folii
+ * kolorowa — nie mają opcji w kreatorze, więc sygnał 1 ich nie obejmuje).
+ * Sama obecność klucza w prices.json nie dowodzi, że kalkulator go czyta,
+ * więc fabryczny klaster z innej kategorii zostaje w ostrzeżeniu. Jeden
+ * dopisany, niefabryczny klucz unieważnia sygnał dla całego klastra.
  */
-function isFactoryCluster(keys: readonly string[], ctx: SubgroupWarningContext): boolean {
+const FACTORY_READ_CONFIRMED_CATEGORIES: ReadonlySet<string> = new Set([
+  "wlepki",
+  "wycinanie-folii",
+]);
+
+function isFactoryCluster(
+  categoryId: string,
+  keys: readonly string[],
+  ctx: SubgroupWarningContext
+): boolean {
   return (
+    FACTORY_READ_CONFIRMED_CATEGORIES.has(categoryId) &&
     keys.length > 0 &&
     keys.every((key) => Object.prototype.hasOwnProperty.call(ctx.factoryPrices, key))
   );
@@ -273,7 +286,7 @@ export function filterSubgroupWarnings(
     if (isNativeQuantityCluster(cluster.categoryId, cluster.subcategoryPrefix, keyNames, ctx)) {
       continue;
     }
-    if (isFactoryCluster(keyNames, ctx)) continue;
+    if (isFactoryCluster(cluster.categoryId, keyNames, ctx)) continue;
     out.push(
       buildWarning("skipped", cluster.categoryId, cluster.subcategoryPrefix, cluster.reason, keys)
     );

@@ -165,6 +165,18 @@ describe("filterSubgroupWarnings — 18 klastrów z żywego ostrzeżenia", () =>
     expect(warnings.map((w) => w.subcategoryPrefix)).toEqual([prefix]);
   });
 
+  it("(b) same klucze fabryczne w kategorii bez testu odczytu (banner) zostają", () => {
+    const factory = getFactoryDefaultPricesMap();
+    const keys = ["banner-powlekany-1-25", "banner-powlekany-26-50"];
+    for (const key of keys)
+      expect(Object.prototype.hasOwnProperty.call(factory, key), key).toBe(true);
+    const variants = keys.map((key) => nativeTier("banner", "banner-powlekany-", key));
+    const { report, warnings } = warningsFor(variants);
+    // Klaster pominięty (skipped) — o jego losie decyduje wyłącznie sygnał fabryczny.
+    expect(report.skipped.map((c) => c.subcategoryPrefix)).toEqual(["banner-powlekany-"]);
+    expect(warnings.map((w) => w.subcategoryPrefix)).toEqual(["banner-powlekany-"]);
+  });
+
   it("(c) prawdziwa podgrupa custom z błędem zostaje", () => {
     const variants = [
       makeVariant({
