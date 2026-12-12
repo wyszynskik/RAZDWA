@@ -70,7 +70,7 @@ async function expectSizeInCalculator(page: Page): Promise<void> {
   const unframedOpt = page.locator(`#cv-format option[value="${SIZE}"]`);
   await expect(unframedOpt).toHaveCount(1);
   await expect(unframedOpt).not.toBeDisabled();
-  await expect.soft(unframedOpt).toHaveText(SIZE_LABEL);
+  await expect(unframedOpt).toHaveText(SIZE_LABEL);
   await page.selectOption("#cv-format", SIZE);
   await page.fill("#cv-qty", "1");
   await page.locator("#cv-qty").dispatchEvent("input");
@@ -80,7 +80,7 @@ async function expectSizeInCalculator(page: Page): Promise<void> {
   const framedOpt = page.locator(`#cv-format option[value="${SIZE}"]`);
   await expect(framedOpt).toHaveCount(1);
   await expect(framedOpt).toBeDisabled();
-  await expect.soft(framedOpt).toHaveText(`${SIZE_LABEL} — (brak ceny)`);
+  await expect(framedOpt).toHaveText(`${SIZE_LABEL} — (brak ceny)`);
 }
 
 test.describe("Canvas: rozmiar z kreatora widoczny u klientki", () => {
@@ -96,9 +96,9 @@ test.describe("Canvas: rozmiar z kreatora widoczny u klientki", () => {
     await page.locator('[data-cat="canvas"]').click();
     const row = page.locator(`#prices-tbody tr[data-key="${PRICE_KEY}"]`);
     await expect(row).toHaveCount(1);
-    await expect
-      .soft(row.locator('input[data-field="label"]'))
-      .toHaveValue(`Canvas bez oprawy – ${SIZE_LABEL}`);
+    await expect(row.locator('input[data-field="label"]')).toHaveValue(
+      `Canvas bez oprawy – ${SIZE_LABEL}`
+    );
 
     await page.goto("/#/canvas");
     await expectSizeInCalculator(page);
@@ -248,4 +248,70 @@ test.describe("Canvas: rozmiar z kreatora widoczny u klientki", () => {
       await ctx2.close();
     }
   });
+
+  test("jedno stanowisko bez reload: nowy rozmiar, zmiana ceny (dynamiczny i statyczny), nazwa w koszyku", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await neutralizeReloadTriggers(page);
+    await seedAdminSession(page);
+    await stubAppsScriptWritesBlocked(page);
+
+    // (1) nowy rozmiar → kalkulator: 80×50 za 150 zł, w trybie z oprawą „— (brak ceny)".
+    await addUnframedSizeAndSave(page);
+    await page.goto("/#/canvas");
+    await expectSizeInCalculator(page);
+
+    // (2) zmiana ceny rozmiaru z kreatora w tabeli Ustawień → kalkulator liczy nową.
+    await setPriceInSettings(page, PRICE_KEY, "170");
+    await page.goto("/#/canvas");
+    await selectUnframed(page, SIZE);
+    await expect(page.locator("#cv-total")).toContainText("170");
+
+    // (4) nazwa pozycji w koszyku (= nazwa w PDF) bez zmian względem main: „x", nie „×".
+    await addToCart(page);
+    await expect(page.locator("#basketList .basketName").last()).toContainText(
+      "Płótno Canvas bez oprawy (ramki) 240g — 80x50"
+    );
+
+    // (3) rozmiar statyczny 70x50 bez oprawy: nowa cena w kalkulatorze.
+    await setPriceInSettings(page, "canvas-unframed-70x50", "66");
+    await page.goto("/#/canvas");
+    await selectUnframed(page, "70x50");
+    await expect(page.locator("#cv-total")).toContainText("66");
+    await addToCart(page);
+    await expect(page.locator("#basketList .basketName").last()).toContainText(
+      "Płótno Canvas bez oprawy (ramki) 240g — 50x70"
+    );
+  });
 });
+
+async function setPriceInSettings(page: Page, key: string, value: string): Promise<void> {
+  await page.goto("/#/ustawienia");
+  await expect(page.locator("#new-price-category")).toBeVisible();
+  await page.locator('[data-cat="canvas"]').click();
+  const input = page.locator(`#prices-tbody tr[data-key="${key}"] input[data-field="unitPrice"]`);
+  await expect(input).toHaveCount(1);
+  await input.fill(value);
+  await input.dispatchEvent("change");
+  await page.click("#btn-save");
+  await expect(page.locator("#save-msg")).toBeVisible();
+  await expect(page.locator("#save-msg")).not.toContainText("⏳");
+  const saved = await page.evaluate(
+    (k) => JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}")[k],
+    key
+  );
+  expect(saved).toBe(Number(value));
+}
+
+async function selectUnframed(page: Page, formatId: string): Promise<void> {
+  await page.selectOption("#cv-mode", "unframed");
+  await page.selectOption("#cv-format", formatId);
+  await page.fill("#cv-qty", "1");
+  await page.locator("#cv-qty").dispatchEvent("input");
+}
+
+async function addToCart(page: Page): Promise<void> {
+  await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "false");
+  await page.click("#cv-add");
+}
