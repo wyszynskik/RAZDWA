@@ -13,7 +13,10 @@ import {
 } from "../../core/productCat";
 import { categoryAppliesSurcharges } from "../../core/surchargeCategories";
 import { computeUnrenderedDeletableKeys } from "../../core/unrenderedPriceKeys";
-import { getFactoryDefaultPriceKeys } from "../../core/orphanedPriceKeys";
+import {
+  getFactoryDefaultPriceKeys,
+  getFactoryDefaultPricesMap,
+} from "../../core/orphanedPriceKeys";
 import { logVariantOperation } from "../../core/variantLogger";
 import { deluxeStoragePrefix } from "../../core/compat-logic";
 import { clearAdminSession } from "../../core/adminSession";
@@ -147,6 +150,7 @@ import {
   runMigrationDryRun,
   formatMigrationSummary,
 } from "../../core/productModel";
+import { filterSubgroupWarnings, formatSubgroupWarningHeadline } from "../../core/subgroupWarnings";
 import type { PriceRecord } from "../../types/price-schema";
 import {
   pushPricesToGas,
@@ -1416,6 +1420,25 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
     options.push({ value: CUSTOM_PREFIX_VALUE, label: "Nowa, niezależna podkategoria…" });
   }
   return options;
+}
+
+/**
+ * Same natywne prefiksy kreatora kategorii (bez podgrup custom i bez „Nowa,
+ * niezależna podkategoria…") — źródło prawdy dla filtra ostrzeżenia o
+ * podgrupach (core/subgroupWarnings.ts): progi pod tymi prefiksami liczy
+ * natywny kalkulator kategorii, nie karta podgrupy. Ogon listy (podgrupy
+ * custom + CUSTOM_PREFIX_VALUE) odcinamy pozycyjnie, nie po wartości: natywny
+ * prefiks, który trafił też do rejestru podgrup (np. przez nadaną etykietę),
+ * nadal liczy natywny kalkulator i nie może wrócić do ostrzeżenia.
+ */
+export function getNativePrefixValues(categoryId: string): string[] {
+  const category = BASE_PRICE_CATEGORIES.find((c) => c.id === categoryId);
+  if (!category) return [];
+  const options = getAddablePrefixOptions(category);
+  const tailLength = categorySupportsCustomSubgroups(categoryId)
+    ? getCustomSubgroupDefinitions(categoryId, customPriceSubgroups).length + 1
+    : 0;
+  return options.slice(0, options.length - tailLength).map((o) => o.value);
 }
 
 /**
@@ -4318,21 +4341,65 @@ export const UstawieniaView: View = {
       if (!box) return;
 
       const report = runMigrationDryRun();
-      const total = report.needsReview.length + report.skipped.length;
-      if (total === 0) {
+      // Klastry liczone przez natywny kalkulator kategorii odsiewa filtr
+      // (core/subgroupWarnings.ts) — klientka widzi tylko realne problemy.
+      const warnings = filterSubgroupWarnings(report, {
+        variants: getVariantDefinitions(),
+        factoryPrices: getFactoryDefaultPricesMap(),
+        isNativePrefix: (categoryId, prefix) => getNativePrefixValues(categoryId).includes(prefix),
+      });
+      if (warnings.length === 0) {
         box.style.display = "none";
         box.replaceChildren();
         return;
       }
 
       const headline = document.createElement("strong");
-      headline.textContent = `⚠️ ${total} podgrup nie załadowano do panelu: ${report.needsReview.length} do przeglądu, ${report.skipped.length} pominięte`;
+      headline.textContent = formatSubgroupWarningHeadline(warnings.length);
+
+      const list = document.createElement("ul");
+      list.className = "needsreview-list";
+      list.style.margin = "6px 0 0";
+      list.style.paddingLeft = "18px";
+      for (const w of warnings) {
+        const item = document.createElement("li");
+        item.className = "needsreview-item";
+        item.style.marginTop = "6px";
+
+        const title = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = `„${w.subgroupLabel}”`;
+        const categoryLabel =
+          BASE_PRICE_CATEGORIES.find((c) => c.id === w.categoryId)?.label ?? w.categoryId;
+        title.append(name, document.createTextNode(` — kategoria: ${categoryLabel}`));
+
+        const problem = document.createElement("div");
+        problem.textContent = w.problem;
+
+        const keys = document.createElement("ul");
+        keys.style.margin = "2px 0";
+        keys.style.paddingLeft = "18px";
+        for (const k of w.keys) {
+          const keyItem = document.createElement("li");
+          const visibility = k.visibleInCalculator
+            ? "widoczny w kalkulatorze"
+            : "ukryty w kalkulatorze";
+          keyItem.textContent = `${k.key} — nazwa podgrupy: „${k.subgroupLabel || "—"}”, etykieta: „${k.label || "—"}”, ${visibility}`;
+          keys.append(keyItem);
+        }
+
+        const action = document.createElement("div");
+        action.textContent = w.action;
+
+        item.append(title, problem, keys, action);
+        list.append(item);
+      }
 
       const details = document.createElement("details");
       details.style.marginTop = "6px";
       const summary = document.createElement("summary");
       summary.style.cursor = "pointer";
-      summary.textContent = "Szczegóły (co i dlaczego)";
+      summary.textContent = "Szczegóły techniczne";
       const pre = document.createElement("pre");
       pre.style.whiteSpace = "pre-wrap";
       pre.style.margin = "6px 0 0";
@@ -4343,10 +4410,9 @@ export const UstawieniaView: View = {
       const note = document.createElement("div");
       note.style.marginTop = "6px";
       note.style.opacity = ".85";
-      note.textContent =
-        "Nic nie naprawiono automatycznie — sprawdź klucze/sufiksy w cenniku lub GAS.";
+      note.textContent = "Nic nie naprawiono automatycznie.";
 
-      box.replaceChildren(headline, details, note);
+      box.replaceChildren(headline, list, details, note);
       box.style.display = "";
     }
 

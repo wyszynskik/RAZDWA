@@ -3,7 +3,9 @@ import { test, expect, type Page } from "@playwright/test";
 /**
  * H17: podgrupy odrzucone przez klasyfikację (needsReview/skipped) nie mogą
  * znikać po cichu — panel pokazuje ostrzeżenie #needsreview-warning: ile, które,
- * dlaczego (tekst z formatMigrationSummary). Tylko prezentacja, bez zmiany
+ * dlaczego (po polsku; surowy formatMigrationSummary w „Szczegółach
+ * technicznych"). Klastry liczone przez natywny kalkulator kategorii nie są
+ * pokazywane (core/subgroupWarnings.ts). Tylko prezentacja, bez zmiany
  * logiki klasyfikacji. Weryfikujemy OBA stany: ostrzeżenie dla katalogu z
  * odrzuconym klastrem oraz jego brak dla katalogu czystego.
  */
@@ -68,8 +70,10 @@ test("katalog z odrzuconym klastrem: ostrzeżenie widoczne z kategorią i powode
 
   const warning = page.locator("#needsreview-warning");
   await expect(warning).toBeVisible();
-  await expect(warning).toContainText("nie załadowano");
-  // Szczegóły (formatMigrationSummary) zawierają kategorię i prefix klastra.
+  await expect(warning).toContainText("⚠️ 1 podgrupa wymaga uwagi");
+  await expect(warning).toContainText("Część progów ma klucz niepasujący do tej podgrupy");
+  await expect(warning).toContainText("plakaty-broken");
+  // Szczegóły techniczne (formatMigrationSummary) zawierają kategorię i prefix klastra.
   await expect(warning).toContainText("plakaty-a4-a3/plakaty-mix-");
 });
 
@@ -90,6 +94,68 @@ test("katalog czysty: ostrzeżenie ukryte", async ({ page }) => {
   await page.goto("/#/ustawienia");
 
   // Panel zamontowany (tabela obecna), a ostrzeżenie ukryte.
+  await expect(page.locator("#prices-tbody")).toBeAttached();
+  await expect(page.locator("#needsreview-warning")).toBeHidden();
+});
+
+// Próg dodany kreatorem do natywnej grupy (Ulotki jednostronne A5): wpis w
+// rejestrze bez calcScheme → klasyfikator go pomija, ale liczy go natywny
+// kalkulator Ulotek — to nie jest problem dla klientki.
+const NATIVE_ULOTKI = variant({
+  key: "ulotki-jed-a5-7777",
+  categoryId: "ulotki",
+  subcategoryPrefix: "ulotki-jed-a5-",
+  subgroupLabel: "",
+  label: "7777 szt",
+});
+
+test("natywny klaster + zepsuta podgrupa Plakatów: tylko podgrupa Plakatów, po polsku", async ({
+  page,
+}) => {
+  const prefix = "plakaty-a4-a3-plakaty-ekonomiczne-a4-";
+  await seedAdminPanel(
+    page,
+    [
+      NATIVE_ULOTKI,
+      variant({
+        key: `${prefix}10`,
+        categoryId: "plakaty-a4-a3",
+        subcategoryPrefix: prefix,
+        subgroupLabel: "Plakaty ekonomiczne A4",
+        label: "10 szt",
+      }),
+      variant({
+        key: `${prefix}20`,
+        categoryId: "plakaty-a4-a3",
+        subcategoryPrefix: prefix,
+        subgroupLabel: "Plakaty eko A4",
+        label: "20 szt",
+        visibleInCalculator: false,
+      }),
+    ],
+    { "ulotki-jed-a5-7777": 100, [`${prefix}10`]: 10, [`${prefix}20`]: 20 }
+  );
+  await page.goto("/#/ustawienia");
+
+  const warning = page.locator("#needsreview-warning");
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText("⚠️ 1 podgrupa wymaga uwagi");
+  const list = warning.locator(".needsreview-list");
+  await expect(list.locator(".needsreview-item")).toHaveCount(1);
+  await expect(list).toContainText("„Plakaty ekonomiczne A4”");
+  await expect(list).toContainText(
+    "2 progi tej podgrupy mają różne nazwy podgrupy i różną widoczność w kalkulatorze, więc kalkulator jej nie pokazuje."
+  );
+  await expect(list).toContainText(`${prefix}20`);
+  await expect(list).toContainText("ukryty w kalkulatorze");
+  await expect(list).toContainText("ujednolić nazwę i widoczność");
+  await expect(list).not.toContainText("ulotki-jed-a5-");
+});
+
+test("tylko natywny klaster: ostrzeżenie ukryte", async ({ page }) => {
+  await seedAdminPanel(page, [NATIVE_ULOTKI], { "ulotki-jed-a5-7777": 100 });
+  await page.goto("/#/ustawienia");
+
   await expect(page.locator("#prices-tbody")).toBeAttached();
   await expect(page.locator("#needsreview-warning")).toBeHidden();
 });
