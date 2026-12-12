@@ -1,3 +1,4 @@
 docs/
+.e2e-docs/
 node_modules/
 gas/Code.gs
