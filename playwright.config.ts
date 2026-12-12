@@ -27,9 +27,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npx http-server docs -p 8081 -s -c-1",
+    // Serwujemy .e2e-docs (kopia docs/ z bundlem z atrapą URL Apps Script,
+    // scripts/build-e2e.mjs), żeby ścieżki getState/getRevision działały też
+    // lokalnie bez sekretu. Bundle budowany ze świeżego src/ przy każdym starcie.
+    command: "node scripts/build-e2e.mjs && npx http-server .e2e-docs -p 8081 -s -c-1",
     url: "http://localhost:8081",
     reuseExistingServer: !process.env.CI,
-    timeout: 15_000,
+    timeout: 60_000,
   },
 });

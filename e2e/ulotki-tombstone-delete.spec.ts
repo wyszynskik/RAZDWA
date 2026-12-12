@@ -118,13 +118,12 @@ test.describe("Ulotki — trwałe usunięcie wbudowanego progu (tombstone, pilot
     await expect.poll(() => legendA6Cell(page, 40)).not.toBe("-");
   });
 
-  // Znany, niestabilny: drugi kontekst (newContext + stub action=getState) nie
-  // odzwierciedla w DOM zastosowanego stanu w tym lokalnym sandboxie Playwright
-  // (poll przez 10 s, licznik wierszy nigdy nie spada do 0) — reprodukowane
-  // 1:1 na świeżym origin/main (PR #310, przed tym PR) i ponownie przy planie
-  // E-trwale-usuwanie (PR1, canvas/wycinanie-folii mają identyczny wzorzec).
-  // W GitHub Actions CI ten test przechodzi.
-  test.fixme("drugi kontekst: znacznik przychodzi razem z cennikiem przez getState i dalej tłumi próg", async ({
+  // Dawniej test.fixme jako „niestabilny lokalnie”: prawdziwa przyczyna to
+  // lokalny build bez GOOGLE_APPS_SCRIPT_URL — aplikacja w ogóle nie wołała
+  // getRevision/getState, więc stub nie miał czego przechwycić (w CI build ma
+  // sekret, stąd tam przechodził). Playwright serwuje teraz .e2e-docs z atrapą
+  // URL (scripts/build-e2e.mjs), więc test działa tak samo lokalnie i w CI.
+  test("drugi kontekst: znacznik przychodzi razem z cennikiem przez getState i dalej tłumi próg", async ({
     page,
     browser,
   }) => {

@@ -60,6 +60,15 @@ export function resolveCanvasUnitPrice(
     : flatPrice;
 }
 
+/**
+ * „80x50” → „80×50” wyłącznie do wyświetlenia w selectach. id i
+ * MaterialDefinition.name zostają z „x”, bo name trafia do formatLabel —
+ * nazwy pozycji w koszyku/PDF, której ta zmiana nie może ruszyć.
+ */
+export function formatCanvasSizeLabel(name: string): string {
+  return name.replace(/^(\d+)x(\d+)$/, "$1×$2");
+}
+
 export interface CanvasFormatOption {
   id: string;
   name: string;

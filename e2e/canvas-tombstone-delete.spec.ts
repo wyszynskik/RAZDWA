@@ -109,15 +109,12 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
     await expect(page.locator("#cv-total")).toContainText("78");
   });
 
-  // Znany, niestabilny: drugi kontekst (newContext + stub action=getState) nie
-  // odzwierciedla w DOM zastosowanego stanu w tym lokalnym sandboxie Playwright
-  // (23× poll przez 10 s, licznik wierszy nigdy nie spada do 0) — identyczna,
-  // 1:1 reprodukowalna niestabilność istnieje już w e2e/ulotki-tombstone-delete
-  // .spec.ts i e2e/dyplomy-tombstone-delete.spec.ts (potwierdzone na świeżym
-  // origin/main, przed tym PR, patrz PR #310). W GitHub Actions CI te testy
-  // przechodzą. Mechanizm (tombstone przeżywa pull z arkusza) jest pokryty na
-  // poziomie jednostkowym przez tests/canvasTombstone.test.ts.
-  test.fixme("drugi kontekst: znacznik przychodzi razem z cennikiem przez getState i dalej tłumi próg", async ({
+  // Dawniej test.fixme jako „niestabilny lokalnie”: prawdziwa przyczyna to
+  // lokalny build bez GOOGLE_APPS_SCRIPT_URL — aplikacja w ogóle nie wołała
+  // getRevision/getState, więc stub nie miał czego przechwycić (w CI build ma
+  // sekret, stąd tam przechodził). Playwright serwuje teraz .e2e-docs z atrapą
+  // URL (scripts/build-e2e.mjs), więc test działa tak samo lokalnie i w CI.
+  test("drugi kontekst: znacznik przychodzi razem z cennikiem przez getState i dalej tłumi próg", async ({
     page,
     browser,
   }) => {

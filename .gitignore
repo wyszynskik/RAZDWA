@@ -40,3 +40,6 @@ dist-client/
 # Przypadkowe pliki
 result-display
 \#e2e8f0
+
+# Build testowy Playwright (scripts/build-e2e.mjs)
+.e2e-docs/
