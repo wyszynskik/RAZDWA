@@ -38,6 +38,7 @@ import {
   MATERIAL_ASSIGNMENT_PREFIX,
   QUANTITY_BASED_CATEGORIES,
 } from "../../core/variantKeys";
+import { formatCanvasSizeLabel } from "../../categories/canvas";
 import {
   getCombinedMaterials,
   buildMaterialAssignmentKey,
@@ -2197,8 +2198,26 @@ export function isLegacyModifierDynLabel(key: string, label: string): boolean {
  *
  * Exported for unit tests only.
  */
+/**
+ * „Zapisz cennik” utrwala etykietę KAŻDEGO klucza (customPriceLabels[key] ||
+ * getPriceLabel(key)), więc rozmiar Canvas zapisany przed czytelną etykietą ma
+ * w magazynie surowy fallback „canvas unframed 80x50 1+”. Dokładne dopasowanie
+ * do dawnego generatora — etykieta wpisana ręcznie przez klientkę zostaje.
+ *
+ * Exported for unit tests only.
+ */
+export function isLegacyCanvasSizeLabel(key: string, label: string): boolean {
+  return /^canvas-(?:framed|unframed)-\d+x\d+-/.test(key) && label === key.replace(/-/g, " ");
+}
+
 export function resolvePriceLabelFor(key: string, customLabel: string | undefined): string {
-  if (customLabel && !isLegacyModifierDynLabel(key, customLabel)) return customLabel;
+  if (
+    customLabel &&
+    !isLegacyModifierDynLabel(key, customLabel) &&
+    !isLegacyCanvasSizeLabel(key, customLabel)
+  ) {
+    return customLabel;
+  }
   return getAutoPriceLabel(key);
 }
 
@@ -2359,6 +2378,20 @@ export function getAutoPriceLabel(key: string): string {
       ? `${tierMin}+`
       : `${tierMin}–${dyplomyPapierMatch[4]}`;
     return `Dyplomy ${format} – Kreda ${gramatura}g – ${tierSuffix} szt.`;
+  }
+
+  // Canvas — rozmiar dodany kreatorem (dynamicMaterials canvasFramed/canvasUnframed,
+  // klucz progu canvas-{tryb}-{W}x{H}-{próg}). Bez tego surowy fallback
+  // „canvas unframed 80x50 1+” — ten sam błąd co wcześniej przy dyplomy-papier-*.
+  const canvasSizeMatch = key.match(/^canvas-(framed|unframed)-(\d+)x(\d+)-(.+)$/);
+  const canvasTier = canvasSizeMatch ? parseTierSuffix(canvasSizeMatch[4]) : null;
+  if (canvasSizeMatch && canvasTier) {
+    const mode = canvasSizeMatch[1] === "framed" ? "z oprawą" : "bez oprawy";
+    const base = `Canvas ${mode} – ${canvasSizeMatch[2]}×${canvasSizeMatch[3]}`;
+    if (canvasTier.max === null) {
+      return canvasTier.min === 1 ? base : `${base} – od ${canvasTier.min} szt.`;
+    }
+    return `${base} – ${canvasTier.min}–${canvasTier.max} szt.`;
   }
 
   if (key.startsWith("artykuly-")) {
@@ -7619,7 +7652,10 @@ export const UstawieniaView: View = {
           continue;
         }
         const id = v.key.slice(assignmentPrefix.length);
-        if (id) result.push({ id, label: v.label || id });
+        if (!id) continue;
+        const label = v.label || id;
+        const isCanvas = categoryId === "canvasFramed" || categoryId === "canvasUnframed";
+        result.push({ id, label: isCanvas ? formatCanvasSizeLabel(label) : label });
       }
       return result;
     }

@@ -96,8 +96,8 @@ test.describe("Canvas — dwa nagłówki Z OPRAWĄ/BEZ OPRAWY + kreator 'Dodaj r
     await savePrices(page);
     await page.goto("/#/canvas");
     await page.selectOption("#cv-mode", "unframed");
-    await expect(page.locator("#cv-format")).toContainText("60x40");
-    await page.selectOption("#cv-format", { label: "60x40" });
+    await expect(page.locator("#cv-format")).toContainText("60×40");
+    await page.selectOption("#cv-format", { label: "60×40" });
     await page.fill("#cv-qty", "1");
     await page.locator("#cv-qty").dispatchEvent("input");
     await expect(page.locator("#cv-unit")).toContainText("150");
@@ -159,22 +159,22 @@ test.describe("Canvas — usuwanie rozmiaru (kreator + stary sentinel) przez 'Us
     // Oba rozmiary widoczne u klienta przed usunięciem.
     await page.goto("/#/canvas");
     await page.selectOption("#cv-mode", "framed");
-    await expect(page.locator("#cv-format")).toContainText("61x91");
+    await expect(page.locator("#cv-format")).toContainText("61×91");
     await page.selectOption("#cv-mode", "unframed");
-    await expect(page.locator("#cv-format")).toContainText("72x52");
+    await expect(page.locator("#cv-format")).toContainText("72×52");
 
     await openSettings(page);
     await openMaterialGroup(page);
 
     // Usuń stary sentinel "z oprawą" przez select "Usuń dodany materiał".
     await page.selectOption("#delete-material-category", "canvasFramed");
-    await page.selectOption("#delete-material-select", { label: "61x91" });
+    await page.selectOption("#delete-material-select", { label: "61×91" });
     await page.click("#btn-delete-material");
     await expect(page.locator("#save-msg")).toContainText("Usunięto materiał");
 
     // Usuń rozmiar z kreatora "bez oprawy" tą samą drogą.
     await page.selectOption("#delete-material-category", "canvasUnframed");
-    await page.selectOption("#delete-material-select", { label: "72x52" });
+    await page.selectOption("#delete-material-select", { label: "72×52" });
     await page.click("#btn-delete-material");
     await expect(page.locator("#save-msg")).toContainText("Usunięto materiał");
 
@@ -195,9 +195,9 @@ test.describe("Canvas — usuwanie rozmiaru (kreator + stary sentinel) przez 'Us
 
     await page.goto("/#/canvas");
     await page.selectOption("#cv-mode", "framed");
-    await expect(page.locator("#cv-format")).not.toContainText("61x91");
+    await expect(page.locator("#cv-format")).not.toContainText("61×91");
     await page.selectOption("#cv-mode", "unframed");
-    await expect(page.locator("#cv-format")).not.toContainText("72x52");
+    await expect(page.locator("#cv-format")).not.toContainText("72×52");
   });
 });
 

@@ -497,8 +497,8 @@ test.describe("Canvas: nowy format (Nowy materiał) trafia do kalkulatora po zap
 
     await page.goto("/#/canvas");
     await page.selectOption("#cv-mode", "framed");
-    await expect(page.locator("#cv-format")).toContainText("60x90");
-    await page.selectOption("#cv-format", { label: "60x90" });
+    await expect(page.locator("#cv-format")).toContainText("60×90");
+    await page.selectOption("#cv-format", { label: "60×90" });
     await page.fill("#cv-qty", "1");
     await page.locator("#cv-qty").dispatchEvent("input");
 

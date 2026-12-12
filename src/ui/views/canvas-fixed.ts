@@ -4,6 +4,7 @@ import {
   calculateCanvas,
   CanvasOptions,
   CanvasResult,
+  formatCanvasSizeLabel,
   getCanvasFormatOptions,
   getCanvasMaterials,
   resolveCanvasUnitPrice,
@@ -164,9 +165,9 @@ export const CanvasView: View = {
           const opt = document.createElement("option");
           opt.value = f.id;
           if (f.available) {
-            opt.text = f.name;
+            opt.text = formatCanvasSizeLabel(f.name);
           } else {
-            opt.text = `${f.name} — (brak ceny)`;
+            opt.text = `${formatCanvasSizeLabel(f.name)} — (brak ceny)`;
             opt.disabled = true;
           }
           formatSel.appendChild(opt);
