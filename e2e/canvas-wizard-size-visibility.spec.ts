@@ -96,9 +96,9 @@ test.describe("Canvas: rozmiar z kreatora widoczny u klientki", () => {
     await page.locator('[data-cat="canvas"]').click();
     const row = page.locator(`#prices-tbody tr[data-key="${PRICE_KEY}"]`);
     await expect(row).toHaveCount(1);
-    await expect.soft(row.locator('input[data-field="label"]')).toHaveValue(
-      `Canvas bez oprawy – ${SIZE_LABEL}`
-    );
+    await expect
+      .soft(row.locator('input[data-field="label"]'))
+      .toHaveValue(`Canvas bez oprawy – ${SIZE_LABEL}`);
 
     await page.goto("/#/canvas");
     await expectSizeInCalculator(page);
