@@ -149,14 +149,30 @@ export function describeSubgroupProblem(
  * buduje dla progu ilościowego (buildQuantityKey) — tylko taki kalkulator
  * kategorii odczyta (np. "dyplomy-qty-abc" ma natywny prefiks, ale nie jest
  * czytany, więc zostaje w ostrzeżeniu).
+ *
+ * Tylko kategorie, których kalkulator scala DOWOLNĄ nową ilość spod
+ * natywnego prefiksu (każda potwierdzona testem w
+ * tests/nativeClusterReads.test.ts). Solwent i Plakaty WF mają natywne
+ * prefiksy, ale czytają wyłącznie istniejące progi/formaty — próg z samą
+ * liczbą jest tam martwy i musi zostać w ostrzeżeniu.
  */
+const NATIVE_ANY_QTY_CONFIRMED_CATEGORIES: ReadonlySet<string> = new Set([
+  "dyplomy",
+  "dyplomy-eko",
+  "ulotki",
+  "zaproszenia",
+  "wizytowki",
+  "broszury-katalogi",
+]);
+
 function isNativeQuantityCluster(
   categoryId: string,
   prefix: string,
   keys: readonly string[],
   ctx: SubgroupWarningContext
 ): boolean {
-  if (keys.length === 0 || !ctx.isNativePrefix(categoryId, prefix)) return false;
+  if (keys.length === 0 || !NATIVE_ANY_QTY_CONFIRMED_CATEGORIES.has(categoryId)) return false;
+  if (!ctx.isNativePrefix(categoryId, prefix)) return false;
   return keys.every((key) => {
     if (!key.startsWith(prefix)) return false;
     const qty = key.slice(prefix.length).match(/^\d+/)?.[0];

@@ -9,6 +9,8 @@ import { calculateZaproszeniaKreda } from "../src/categories/zaproszenia-kreda";
 import { calculateWlepki } from "../src/categories/wlepki-naklejki";
 import { calculateWycinanieFolii } from "../src/categories/wycinanie-folii";
 import { quoteVouchery } from "../src/categories/vouchery";
+import { calculateDyplomyEko } from "../src/categories/dyplomy";
+import { resolveTierPrice } from "../src/ui/views/broszury-katalogi";
 
 // (d) Dowód „czytany przez natywny kalkulator": cena pod kluczem z klastra
 // zmienia wynik wyceny. Seed w localStorage (stub) jak w testach kategorii.
@@ -184,5 +186,72 @@ describe("(d) natywny kalkulator czyta klucze klastrów pominiętych w ostrzeże
     expect(getSurchargeDefinitions().map((s) => s.id)).not.toContain("e2e-doplata");
     setVariantDefinitions([buildSurchargeVariant("e2e-doplata", "Dopłata", ["ulotki"])]);
     expect(getSurchargeDefinitions().map((s) => s.id)).toContain("e2e-doplata");
+  });
+
+  // Pozostałe natywne prefiksy kategorii z NATIVE_ANY_QTY_CONFIRMED_CATEGORIES
+  // (subgroupWarnings.ts) — każdy musi czytać dowolną nową ilość.
+  it.each(["A5", "A4", "A3"] as const)("dyplomy-eko-%s-qty- (nowy próg)", (format) => {
+    differsWithKey(
+      `dyplomy-eko-${format}-qty-7777`,
+      1234.56,
+      () => calculateDyplomyEko({ format, qty: 7777, isSatin: false, express: false }).totalPrice
+    );
+  });
+
+  it.each(["a4", "a5", "dl"] as const)("broszury-katalogi-%s- (nowy próg)", (format) => {
+    differsWithKey(`broszury-katalogi-${format}-7777`, 1234.56, () =>
+      resolveTierPrice(format, 7777)
+    );
+  });
+
+  it("ulotki-jed-a4- i ulotki-dwu-a4- (nowy próg)", () => {
+    differsWithKey(
+      "ulotki-jed-a4-7777",
+      1234.56,
+      () => quoteJednostronne({ qty: 7777, format: "A4", express: false }).totalPrice
+    );
+    differsWithKey(
+      "ulotki-dwu-a4-7777",
+      1234.56,
+      () => quoteUlotkiDwustronne({ qty: 7777, format: "A4", express: false }).totalPrice
+    );
+  });
+
+  it.each([
+    ["85x55", "none"],
+    ["85x55", "softtouch"],
+    ["90x50", "none"],
+    ["90x50", "matt_gloss"],
+  ] as const)("wizytowki-%s-%s- (nowy próg)", (format, finish) => {
+    differsWithKey(
+      `wizytowki-${format}-${finish}-7777szt`,
+      1234.56,
+      () =>
+        quoteWizytowki(
+          finish === "softtouch"
+            ? { format, finish: "softtouch", qty: 7777, express: false }
+            : { format, folia: finish, qty: 7777, express: false }
+        ).totalPrice
+    );
+  });
+
+  it.each(["A6", "A5", "DL"])("zaproszenia kreda i satyna %s (nowy próg)", (format) => {
+    for (const isSatin of [false, true]) {
+      const prefix = isSatin ? "zaproszenia-satyna" : "zaproszenia";
+      differsWithKey(
+        `${prefix}-${format.toLowerCase()}-double-skladane-7777`,
+        1234.56,
+        () =>
+          calculateZaproszeniaKreda({
+            format,
+            qty: 7777,
+            sides: 2,
+            isFolded: true,
+            isSatin,
+            isModigliani: false,
+            express: false,
+          }).totalPrice
+      );
+    }
   });
 });

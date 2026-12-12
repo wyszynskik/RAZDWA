@@ -152,6 +152,19 @@ describe("filterSubgroupWarnings — 18 klastrów z żywego ostrzeżenia", () =>
     expect(warnings).toHaveLength(1);
   });
 
+  // Natywne prefiksy, których kalkulator NIE scala nowej ilości: Solwent i
+  // Plakaty WF czytają tylko istniejące progi/formaty (overrideTiersWithStoredPrices,
+  // klucz formatu w plakaty.ts), banner — klucz z etykiety złożonej z cyfr.
+  it.each([
+    ["solwent", "solwent-115g-", "solwent-115g-7777"],
+    ["plakaty-wf", "plakaty-format-120g-formatowe-", "plakaty-format-120g-formatowe-5"],
+    ["banner", "banner-powlekany-", "banner-powlekany-100"],
+  ])("(b) %s: próg z samą liczbą pod natywnym prefiksem zostaje", (categoryId, prefix, key) => {
+    const { report, warnings } = warningsFor([nativeTier(categoryId, prefix, key)]);
+    expect(report.skipped.map((c) => c.subcategoryPrefix)).toEqual([prefix]);
+    expect(warnings.map((w) => w.subcategoryPrefix)).toEqual([prefix]);
+  });
+
   it("(c) prawdziwa podgrupa custom z błędem zostaje", () => {
     const variants = [
       makeVariant({
@@ -181,6 +194,10 @@ describe("getNativePrefixValues — tylko natywne opcje kreatora", () => {
     expect(getNativePrefixValues("ulotki")).not.toContain("__custom_prefix__");
     expect(getNativePrefixValues("ulotki")).toContain("ulotki-jed-a5-");
     expect(getNativePrefixValues("vouchery")).toContain("vouchery-jed-");
+    // Testy (b) Solwent/Plakaty WF/banner mają sens tylko, gdy prefiks jest natywny.
+    expect(getNativePrefixValues("solwent")).toContain("solwent-115g-");
+    expect(getNativePrefixValues("plakaty-wf")).toContain("plakaty-format-120g-formatowe-");
+    expect(getNativePrefixValues("banner")).toContain("banner-powlekany-");
     expect(getNativePrefixValues("wlepki")).toEqual([]);
     expect(getNativePrefixValues("nieistniejaca")).toEqual([]);
   });
