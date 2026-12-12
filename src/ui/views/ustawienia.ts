@@ -1419,6 +1419,25 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
 }
 
 /**
+ * Same natywne prefiksy kreatora kategorii (bez podgrup custom i bez „Nowa,
+ * niezależna podkategoria…") — źródło prawdy dla filtra ostrzeżenia o
+ * podgrupach (core/subgroupWarnings.ts): progi pod tymi prefiksami liczy
+ * natywny kalkulator kategorii, nie karta podgrupy. Ogon listy (podgrupy
+ * custom + CUSTOM_PREFIX_VALUE) odcinamy pozycyjnie, nie po wartości: natywny
+ * prefiks, który trafił też do rejestru podgrup (np. przez nadaną etykietę),
+ * nadal liczy natywny kalkulator i nie może wrócić do ostrzeżenia.
+ */
+export function getNativePrefixValues(categoryId: string): string[] {
+  const category = BASE_PRICE_CATEGORIES.find((c) => c.id === categoryId);
+  if (!category) return [];
+  const options = getAddablePrefixOptions(category);
+  const tailLength = categorySupportsCustomSubgroups(categoryId)
+    ? getCustomSubgroupDefinitions(categoryId, customPriceSubgroups).length + 1
+    : 0;
+  return options.slice(0, options.length - tailLength).map((o) => o.value);
+}
+
+/**
  * Dopisek-podpowiedź (tooltip `title`) dla opcji „Nowa, niezależna
  * podkategoria…" w konkretnej kategorii — pusty string dla kategorii bez
  * dodatkowego kontekstu. Osobno od etykiety <option>, żeby nie psuć e2e
