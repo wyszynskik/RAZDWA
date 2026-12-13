@@ -261,6 +261,81 @@ describe("Zaproszenia za sztukę — migracja (bez ceny -1 liczy po staremu)", (
   });
 });
 
+describe("Zaproszenia za sztukę — Składane = stary mechanizm (decyzja 2026-12-13)", () => {
+  const legacyFolded = (over: Partial<ZaproszeniaKredaOptions>) => {
+    const { material: _m, ...rest } = opts({ ...over, isFolded: true });
+    return calculateZaproszeniaKreda(rest);
+  };
+
+  const cases: Array<[string, Partial<ZaproszeniaKredaOptions>]> = [
+    ["kreda350", {}],
+    ["kreda200", {}],
+    ["satyna350", { isSatin: true }],
+    ["modigliani260", { isModigliani: true }],
+  ];
+
+  it.each(cases)("%s składane = stare progi składane (format × strony × ilość)", (m, flags) => {
+    for (const format of ["A6", "A5", "DL"]) {
+      for (const sides of [1, 2]) {
+        for (const qty of [10, 29, 50, 101, 300]) {
+          for (const express of [false, true]) {
+            const before = legacyFolded({ format, sides, qty, express, ...flags });
+            const after = calculateZaproszeniaKreda(
+              opts({ material: m, format, sides, qty, express, isFolded: true })
+            );
+            expect(after.priceSource).toBe("legacy");
+            expect(after.totalPrice).not.toBeNull();
+            expect(after.totalPrice).toBe(before.totalPrice);
+            expect(after.basePrice).toBe(before.basePrice);
+            expect(after.discountAmount).toBeUndefined();
+            expect(after.belowMinimum).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
+  it("modigliani260 składane = satyna składana × 1,2", () => {
+    const satyna = calculateZaproszeniaKreda(
+      opts({ material: "satyna350", qty: 50, isFolded: true })
+    );
+    const modi = calculateZaproszeniaKreda(
+      opts({ material: "modigliani260", qty: 50, isFolded: true })
+    );
+    expect(modi.totalPrice).toBeCloseTo((satyna.totalPrice ?? 0) * 1.2, 2);
+  });
+
+  it("składane różni się od nieskładanego (inne progi)", () => {
+    const folded = calculateZaproszeniaKreda(opts({ qty: 50, isFolded: true }));
+    const normal = calculateZaproszeniaKreda(opts({ qty: 50 }));
+    expect(folded.totalPrice).not.toBe(normal.totalPrice);
+  });
+
+  it("istniejąca cena za sztukę jest ignorowana dla składanych", () => {
+    for (const [m, flags] of cases) {
+      setKey(`zaproszenia-szt-${m}-a5-single-1`, TEST_UNIT);
+      const before = legacyFolded({ qty: 101, ...flags });
+      const after = calculateZaproszeniaKreda(opts({ material: m, qty: 101, isFolded: true }));
+      expect(after.priceSource).toBe("legacy");
+      expect(after.unitPrice).toBeUndefined();
+      expect(after.totalPrice).toBe(before.totalPrice);
+      // Ta sama kombinacja bez składania dalej bierze cenę za sztukę.
+      expect(calculateZaproszeniaKreda(opts({ material: m, qty: 50 })).totalPrice).toBe(150);
+    }
+  });
+
+  it("15x15 i Winietka składane → null (missing), także z ceną za sztukę", () => {
+    setKey("zaproszenia-szt-kreda350-15x15-single-1", TEST_UNIT);
+    setKey("zaproszenia-szt-kreda350-winietka-single-1", TEST_UNIT);
+    for (const format of ["15x15", "Winietka"]) {
+      const r = calculateZaproszeniaKreda(opts({ format, isFolded: true }));
+      expect(r.mode).toBe("missing");
+      expect(r.totalPrice).toBeNull();
+      expect(r.basePrice).toBeNull();
+    }
+  });
+});
+
 describe("Zaproszenia za sztukę — brak ceny (D-102)", () => {
   it("15x15 i winietka bez ceny → null (missing), nigdy 0", () => {
     for (const format of ["15x15", "Winietka"]) {

@@ -270,7 +270,11 @@ const LEGACY_FORMATS: Readonly<Record<string, string>> = { a6: "A6", a5: "A5", d
  * baza = cena × ilość → rabat (ilość > progu) → × (1 + EXPRESS) → dopłaty
  * globalne. Bez ceny za sztukę liczy się DOKŁADNIE starą ścieżką (bez rabatu
  * i minimum): kreda350/kreda200 → tabela kredy, satyna350 → tabela satyny,
- * modigliani260 → satyna × (1 + modifier-modigliani), zawsze bez składania.
+ * modigliani260 → satyna × (1 + modifier-modigliani), bez składania.
+ *
+ * Składane (isFolded) — decyzja właścicielki 2026-12-13: ZAWSZE stara ścieżka
+ * z isFolded: true (stare progi `…-skladane-`), klucz za sztukę nie jest
+ * czytany; 15x15/Winietka nie mają starych progów → brak ceny (D-102).
  */
 function calculateZaproszeniaByMaterial(
   options: ZaproszeniaKredaOptions & { material: string }
@@ -286,7 +290,9 @@ function calculateZaproszeniaByMaterial(
   const sidesKey = options.sides === 1 ? "single" : "double";
   if (!isZaproszeniaSztCombinationAllowed(material, formatKey, sidesKey)) return missing;
 
-  const unitPrice = resolveZaproszeniaSztUnitPrice(material, formatKey, options.sides);
+  const unitPrice = options.isFolded
+    ? null
+    : resolveZaproszeniaSztUnitPrice(material, formatKey, options.sides);
   if (unitPrice !== null) {
     const basePrice = parseFloat((unitPrice * qty).toFixed(2));
     const discountRate = isZaproszeniaSztDiscountQty(qty) ? resolveZaproszeniaSztDiscountRate() : 0;
@@ -325,7 +331,7 @@ function calculateZaproszeniaByMaterial(
     format: legacyFormat,
     qty,
     sides: options.sides,
-    isFolded: false,
+    isFolded: options.isFolded,
     isSatin: material === "satyna350",
     isModigliani: material === "modigliani260",
     express: options.express,
