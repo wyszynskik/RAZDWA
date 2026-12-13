@@ -17,6 +17,20 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-218 Broszury: cennik papier × format × liczba stron × nakład
+
+- **Data:** 2026-12-13 (decyzje Karola)
+- **Decyzja:** Broszury i katalogi wycenia się z cennika, który właścicielka buduje w Ustawieniach, osobno dla każdej trójki papier × format × liczba stron. Klucz: `broszury-katalogi-{papier}-{format}-{strony}str-{nakład}` (np. `broszury-katalogi-kreda170-a4-12str-100`), papier: `satyna120` (Satyna 120g), `kreda170` (Kreda 170g), `kreda250` (Kreda 250g); format: `a4`, `a5`, `dl`; strony 1–500, nakład ≥ 1, liczby bez zer wiodących. Papier stoi PRZED formatem, żeby klucz nie pasował do dawnych prefiksów `broszury-katalogi-a4-/a5-/dl-` (D-207). Moduł: `src/core/broszuryCennik.ts`.
+- **Formularz:** Format → Papier → Liczba stron → Nakład (szt.) → dopłaty → Dodaj do koszyka. Papier: 3 opcje, domyślnie Satyna 120g. Liczba stron: dotychczasowe 8–64 plus liczby stron obecne w cenniku. Żadna dotychczasowa opcja nie znika.
+- **Cena:** wartość klucza = cena za CAŁY nakład (D-110). Punkty nakładu jednej trójki są interpolowane liniowo (`getInterpolatedPrice(points, qty, "per-unit")`): poniżej pierwszego punktu cena pierwszego punktu, powyżej ostatniego cena/szt ostatniego × nakład. Między liczbami stron NIE interpolujemy.
+- **Brak ceny (D-102):** brak punktów, wszystkie ≤ 0 albo znacznik `__deleted__` = „—" i zablokowany koszyk. Nigdy fallback na inny papier, format ani liczbę stron.
+- **Kolejność (D-113):** baza z cennika → dopłaty globalne → EXPRESS, jedno zaokrąglenie na krok. EXPRESS jest osobną linią w „Jak liczona jest cena" (`EXPRESS +X% × cena po dopłatach = kwota`), Razem = cena po dopłatach + EXPRESS. Pozycja koszyka ma `baseTotalPrice` = cena po dopłatach i `expressRate`, więc przełącznik EXPRESS w koszyku nie dolicza go drugi raz.
+- **Stary schemat zastąpiony:** 12 kluczy `broszury-katalogi-{a4|a5|dl}-{1-50|51-100|101-200|201-500}` (wszystkie 0.0) usunięte z `prices.json` razem z kodem odczytu. Klucz Broszur spoza schematu (np. stary klucz wrócił z arkusza albo localStorage) kalkulator ignoruje; w Ustawieniach trafia do sekcji „BROSZURY — STARE KLUCZE (DO USUNIĘCIA ✕)". Podgrupy custom („Nowa, niezależna podkategoria…") działają jak dotąd.
+- **Kreator:** papier · format z listy (9 pozycji), liczba stron z listy z pozycją „Inna liczba stron…" (pole liczbowe 1–500), nakład i cena za cały nakład wpisywane. Istniejący klucz nie jest nadpisywany („Ta cena już istnieje — zmień ją w tabeli poniżej."). Tabela: papier → „{FORMAT} · {N} STRON" → nakład.
+- **✕:** nowe klucze nie są fabryczne, więc zwykłe usunięcie propaguje się przez D-214. Kalkulator i tak pomija klucze ze znacznikiem `__deleted__` przed interpolacją (D-216).
+- **Poza zakresem:** dopłaty za stronę, wspólny mechanizm papieru z D-206 (ADR), „Papier do kilku kategorii".
+- **Status:** OBOWIĄZUJE.
+
 ### D-217 Zaproszenia: cennik za sztukę 4 materiały × 5 formatów
 
 - **Data:** 2026-12-13 (decyzje Karola)
@@ -158,6 +172,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Data:** 2026-11-22
 - **Decyzja:** kolejność liczenia pozycji: baza z papierem → modyfikatory kategorii (satyna, Modigliani, dwustronne, okładka) → dopłaty globalne (%) = cena pozycji. EXPRESS to osobna warstwa na poziomie **koszyka**, nie pozycji, z jednym zaokrągleniem. Stawki z cennika (D-105), etykiety z kluczy (D-104). W UI EXPRESS włącza się jednym przełącznikiem w koszyku (#globalExpress) dla całego zamówienia.
 - **Powód:** EXPRESS dotyczy całego zlecenia, nie pojedynczej pozycji; liczenie per pozycja rozjeżdża sumę i zaokrąglenia.
+- **Broszury (D-218):** liczą EXPRESS po dopłatach globalnych (baza → dopłaty → EXPRESS), osobną linią w rozbiciu ceny.
 - **Status:** OBOWIĄZUJE. Zrealizowane w UI przez globalny przełącznik EXPRESS w koszyku (#globalExpress, jedna dopłata dla zamówienia). Wewnętrznie EXPRESS jest nakładany na każdą pozycję osobno (cart.setExpressForAll); refaktor na jedną operację koszyka odłożony (devdocs/discovery/faza4/T7-express-per-koszyk.md). Zmieniać tylko z testami liczbowymi i migracją localStorage. Otwarte (do klientki): czy EXPRESS liczy się przed czy po rabacie/dopłacie podsumowania (applySummaryPercentAdjustments).
 
 ---
@@ -200,14 +215,15 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 ### D-206 Papier jako wymiar ceny w pozostałych kategoriach
 
 - **Data:** 2026-11-14
-- **Decyzja:** Vouchery docelowo jak Dyplomy. Ulotki bez wariantów gramatury, cena od ilości. Zaproszenia wyceniane indywidualnie, bez zmian (zaktualizowane przez D-217: cennik za sztukę wg materiału). Plakaty A4-A3 bez zmian w modelu. Broszury: model nieustalony, czeka na klientkę. Kolejne kategorie korzystają z jednego wspólnego mechanizmu, nie z kopii logiki Dyplomów.
+- **Decyzja:** Vouchery docelowo jak Dyplomy. Ulotki bez wariantów gramatury, cena od ilości. Zaproszenia wyceniane indywidualnie, bez zmian (zaktualizowane przez D-217: cennik za sztukę wg materiału). Plakaty A4-A3 bez zmian w modelu. Broszury: model nieustalony, czeka na klientkę (zaktualizowane przez D-218: model ustalony — cennik papier × format × liczba stron × nakład). Kolejne kategorie korzystają z jednego wspólnego mechanizmu, nie z kopii logiki Dyplomów.
 - **Status:** KIERUNEK. Wspólny mechanizm wymaga ADR w `devdocs/adr/`.
 
 ### D-207 Vouchery i Broszury w „Papier do kilku kategorii"
 
 - **Data:** 2026-11-14
 - **Decyzja:** obie kategorie zostają włączone do mechanizmu po dwóch zabezpieczeniach: zawężeniu odczytu progów Voucherów do kluczy bazowych oraz kontroli kolizji nazwy podkategorii z wbudowanym prefiksem (Broszury: „A4", „A5", „DL").
-- **Status:** DO POTWIERDZENIA (właściciel), po audycie.
+- **Broszury (2026-12-13, D-218):** Broszury NIE wchodzą do „Papieru do kilku kategorii" — mają własny cennik papier × format × liczba stron × nakład i zostają w wykluczeniu `BULK_PAPER_CATEGORY_IDS`. Klucz z papierem przed formatem nie koliduje z prefiksami „A4"/„A5"/„DL".
+- **Status:** część o Broszurach ROZSTRZYGNIĘTE (D-218); część o Voucherach DO POTWIERDZENIA (właściciel), po audycie.
 
 ### D-208 Plakaty ekonomiczne: zostają, niezależne
 
