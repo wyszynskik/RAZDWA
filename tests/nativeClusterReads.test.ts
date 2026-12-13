@@ -10,7 +10,7 @@ import { calculateWlepki } from "../src/categories/wlepki-naklejki";
 import { calculateWycinanieFolii } from "../src/categories/wycinanie-folii";
 import { quoteVouchery } from "../src/categories/vouchery";
 import { calculateDyplomyEko } from "../src/categories/dyplomy";
-import { resolveTierPrice } from "../src/ui/views/broszury-katalogi";
+import { buildBroszuryKey, quoteBroszury } from "../src/core/broszuryCennik";
 
 // (d) Dowód „czytany przez natywny kalkulator": cena pod kluczem z klastra
 // zmienia wynik wyceny. Seed w localStorage (stub) jak w testach kategorii.
@@ -198,11 +198,24 @@ describe("(d) natywny kalkulator czyta klucze klastrów pominiętych w ostrzeże
     );
   });
 
-  it.each(["a4", "a5", "dl"] as const)("broszury-katalogi-%s- (nowy próg)", (format) => {
-    differsWithKey(`broszury-katalogi-${format}-7777`, 1234.56, () =>
-      resolveTierPrice(format, 7777)
-    );
-  });
+  it.each(["a4", "a5", "dl"] as const)(
+    "broszury-katalogi-kreda170-%s-12str- (nowy próg)",
+    (format) => {
+      differsWithKey(
+        buildBroszuryKey("kreda170", format, 12, 7777),
+        1234.56,
+        () =>
+          quoteBroszury({
+            paper: "kreda170",
+            format,
+            pages: 12,
+            qty: 7777,
+            surchargeIds: [],
+            express: false,
+          }).totalPrice
+      );
+    }
+  );
 
   it("ulotki-jed-a4- i ulotki-dwu-a4- (nowy próg)", () => {
     differsWithKey(

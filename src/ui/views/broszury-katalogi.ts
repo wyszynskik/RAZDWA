@@ -1,15 +1,28 @@
 import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
 import { formatPLN } from "../../core/money";
-import { resolveStoredPrice, mergeStoredNumericTiers } from "../../core/compat";
+import { getDefaultPricesMap } from "../../core/compat";
 import { formatRatePercent } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
   formatCheckedSurchargeSummary,
-  applySurcharges,
 } from "../../core/dynamicSurcharges";
+import {
+  BROSZURY_DEFAULT_PAGES,
+  BROSZURY_FORMAT_LABELS,
+  BROSZURY_PAPER_LABELS,
+  formatBroszuryPages,
+  getBroszuryPoints,
+  isBroszuryFormat,
+  isBroszuryPaper,
+  listBroszuryPageCounts,
+  quoteBroszury,
+  type BroszuryFormat,
+  type BroszuryPaper,
+  type BroszuryQuote,
+} from "../../core/broszuryCennik";
 import {
   setFieldHint,
   flashFieldHints,
@@ -54,55 +67,123 @@ function renderBreakdownRows(target: HTMLElement, rows: BreakdownRow[]): void {
   }
 }
 
-type FormatKey = "a4" | "a5" | "dl";
+export const BROSZURY_UNAVAILABLE_HINT =
+  "Brak ceny dla tego papieru, formatu i liczby stron — skontaktuj się z nami.";
 
-const FORMAT_LABELS: Record<FormatKey, string> = {
-  a4: "A4",
-  a5: "A5",
-  dl: "DL",
+/**
+ * Opcje #bk-pages: dotychczasowe 8–64 PLUS liczby stron z cennika Broszur
+ * (unia, rosnąco, bez duplikatów). Exported for unit tests.
+ */
+export function buildBroszuryPagesOptions(prices: Readonly<Record<string, unknown>>): number[] {
+  const set = new Set<number>([...BROSZURY_DEFAULT_PAGES, ...listBroszuryPageCounts(prices)]);
+  return [...set].sort((a, b) => a - b);
+}
+
+/**
+ * Legenda dla WYBRANEGO papieru i formatu: tabela na każdą liczbę stron
+ * z cennika. Exported for unit tests.
+ */
+export function buildBroszuryLegendHtml(
+  prices: Readonly<Record<string, unknown>>,
+  paper: BroszuryPaper,
+  format: BroszuryFormat
+): string {
+  const title = `${BROSZURY_PAPER_LABELS[paper]} ${BROSZURY_FORMAT_LABELS[format]}`;
+  const tables = listBroszuryPageCounts(prices, { paper, format })
+    .map((pages) => ({ pages, points: getBroszuryPoints(prices, paper, format, pages) }))
+    .filter((t) => t.points.length > 0)
+    .map(({ pages, points }) => {
+      const rows = points
+        .map(
+          (p) =>
+            `<tr><td>${p.qty} szt.</td><td>${formatPLN(p.price)}</td><td>${formatPLN(Math.round((p.price / p.qty) * 100) / 100)}</td></tr>`
+        )
+        .join("");
+      return `<h4 style="margin:10px 0 6px;">${formatBroszuryPages(pages)}</h4><table><tr><th>Nakład</th><th>Cena za nakład</th><th>Cena za szt.</th></tr>${rows}</table>`;
+    })
+    .join("");
+  const body = tables
+    ? `<h3 style="margin:0 0 6px;font-size:15px;">${title}</h3>${tables}`
+    : `<div class="hint">Brak cen dla ${title} — ceny dodaje się w Ustawieniach.</div>`;
+  return `${body}<div class="hint" style="margin-top:8px;">EXPRESS: +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</div>`;
+}
+
+/**
+ * Wiersze „Jak liczona jest cena" (dopłaty dopisuje updateSurchargeSummary).
+ * EXPRESS jest osobną linią liczoną od ceny po dopłatach (D-113).
+ * Exported for unit tests.
+ */
+export function buildBroszuryBreakdownRows(opts: {
+  paper: BroszuryPaper;
+  format: BroszuryFormat;
+  pages: number;
+  qty: number;
+  quote: BroszuryQuote;
+  express: boolean;
+}): BreakdownRow[] {
+  const { quote } = opts;
+  const rows: BreakdownRow[] = [
+    { label: "Format", value: BROSZURY_FORMAT_LABELS[opts.format] },
+    { label: "Papier", value: BROSZURY_PAPER_LABELS[opts.paper] },
+    { label: "Liczba stron", value: `${opts.pages}` },
+    { label: "Nakład", value: `${opts.qty} szt.` },
+    {
+      label: "Cena bazowa (z cennika)",
+      value: quote.basePrice !== null ? formatPLN(quote.basePrice) : "—",
+    },
+  ];
+  if (opts.express && quote.afterSurcharges !== null) {
+    rows.push({
+      label: "EXPRESS",
+      value: `+${formatRatePercent(quote.expressRate)}% × ${formatPLN(quote.afterSurcharges)} = ${formatPLN(quote.expressCost)}`,
+    });
+  }
+  rows.push({
+    label: "Razem",
+    value: quote.totalPrice !== null ? formatPLN(quote.totalPrice) : "—",
+    separatorTop: true,
+    strongValue: true,
+  });
+  return rows;
+}
+
+/** Odświeża opcje #bk-pages, zachowując wybraną wartość, jeśli nadal istnieje. */
+function syncPagesOptions(
+  select: HTMLSelectElement,
+  prices: Readonly<Record<string, unknown>>
+): void {
+  const previous = select.value;
+  const pages = buildBroszuryPagesOptions(prices);
+  select.replaceChildren(
+    ...pages.map((n) => {
+      const option = document.createElement("option");
+      option.value = String(n);
+      option.textContent = formatBroszuryPages(n);
+      return option;
+    })
+  );
+  if (pages.some((n) => String(n) === previous)) select.value = previous;
+}
+
+type BroszuryCartResult = BroszuryQuote & {
+  basePrice: number;
+  afterSurcharges: number;
+  totalPrice: number;
+  unitPrice: number;
 };
 
-const QTY_TIERS: Array<{ min: number; max: number | null; suffix: string }> = [
-  { min: 1, max: 50, suffix: "1-50" },
-  { min: 51, max: 100, suffix: "51-100" },
-  { min: 101, max: 200, suffix: "101-200" },
-  { min: 201, max: null, suffix: "201-500" },
-];
-
-type BroszuryTier = { min: number; max: number | null; suffix: string; price: number };
-
-export function getResolvedBroszuryTiers(format: FormatKey): BroszuryTier[] {
-  const baseTiers: BroszuryTier[] = QTY_TIERS.map((t) => ({
-    ...t,
-    price: resolveStoredPrice(`broszury-katalogi-${format}-${t.suffix}`, 0),
-  }));
-
-  return mergeStoredNumericTiers(
-    `broszury-katalogi-${format}-`,
-    baseTiers,
-    (key) => {
-      const suffix = key.slice(`broszury-katalogi-${format}-`.length);
-      const n = Number(suffix);
-      return Number.isFinite(n) ? n : null;
-    },
-    (tier) => tier.min,
-    (qty, price) => ({ min: qty, max: null, suffix: String(qty), price })
-  );
-}
-
-export function resolveTierPrice(format: FormatKey, qty: number): number {
-  const tiers = getResolvedBroszuryTiers(format);
-  const matching = tiers.filter((t) => qty >= t.min && (t.max === null || qty <= t.max));
-  if (matching.length === 0) return 0;
-  return matching[matching.length - 1].price;
-}
-
-export function broszuryExpressCost(basePrice: number): number {
-  return parseFloat((basePrice * resolveStoredPrice("modifier-express", 0.2)).toFixed(2));
-}
+type BroszuryOptions = {
+  format: BroszuryFormat;
+  paper: BroszuryPaper;
+  pages: number;
+  qty: number;
+  express: boolean;
+  checkedSurchargeIds: string[];
+};
 
 function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
   const formatSelect = container.querySelector("#bk-format") as HTMLSelectElement;
+  const paperSelect = container.querySelector("#bk-paper") as HTMLSelectElement;
   const pagesSelect = container.querySelector("#bk-pages") as HTMLSelectElement;
   const qtyInput = container.querySelector("#bk-qty") as HTMLInputElement;
   const addToCartBtn = container.querySelector("#bk-add-to-cart") as HTMLButtonElement;
@@ -124,6 +205,7 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
 
   if (
     !formatSelect ||
+    !paperSelect ||
     !pagesSelect ||
     !qtyInput ||
     !addToCartBtn ||
@@ -135,7 +217,12 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
     return;
   }
 
-  const ensureLegend = () => {
+  const selectedPaper = (): BroszuryPaper =>
+    isBroszuryPaper(paperSelect.value) ? paperSelect.value : "satyna120";
+  const selectedFormat = (): BroszuryFormat =>
+    isBroszuryFormat(formatSelect.value) ? formatSelect.value : "a4";
+
+  const ensureLegend = (): void => {
     let legend = container.querySelector<HTMLElement>("#bk-dynamic-legend");
     if (!legend) {
       legend = document.createElement("div");
@@ -144,32 +231,18 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       legend.style.marginTop = "16px";
       breakdownDisplay.insertAdjacentElement("afterend", legend);
     }
-
-    const formats: FormatKey[] = ["a4", "a5", "dl"];
-    const rows = formats
-      .map((fmt) => {
-        const tiers = getResolvedBroszuryTiers(fmt);
-        const tierRows = tiers
-          .map((tier) => {
-            const rangeLabel =
-              tier.max === null ? `${tier.min}+ szt.` : `${tier.min}–${tier.max} szt.`;
-            return `<tr><td>${rangeLabel}</td><td>${tier.price > 0 ? formatPLN(tier.price) : "—"}</td></tr>`;
-          })
-          .join("");
-        return `<h4 style="margin:10px 0 6px;">${FORMAT_LABELS[fmt]}</h4><table><tr><th>Nakład</th><th>Cena za szt.</th></tr>${tierRows}</table>`;
-      })
-      .join("");
-
-    legend.innerHTML = `
-      ${rows}
-      <div class="hint" style="margin-top:8px;">Ceny dotyczą nakładu bez uwzględnienia liczby stron. EXPRESS: +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</div>
-    `;
+    legend.innerHTML = buildBroszuryLegendHtml(
+      getDefaultPricesMap(),
+      selectedPaper(),
+      selectedFormat()
+    );
   };
 
+  syncPagesOptions(pagesSelect, getDefaultPricesMap());
   ensureLegend();
 
-  let currentResult: any = null;
-  let currentOptions: any = null;
+  let currentResult: BroszuryCartResult | null = null;
+  let currentOptions: BroszuryOptions | null = null;
   let blockedHints: (HTMLElement | null)[] = [];
 
   const parsePositiveInt = (value: string): number | null => {
@@ -177,7 +250,7 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   };
 
-  const performCalculation = () => {
+  const performCalculation = (): void => {
     const qty = parsePositiveInt(qtyInput.value);
     if (!qty) {
       resultDisplay.style.display = "none";
@@ -189,65 +262,53 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
 
-    const format = formatSelect.value as FormatKey;
+    const format = selectedFormat();
+    const paper = selectedPaper();
     const pages = Number.parseInt(pagesSelect.value, 10) || 8;
-    const unitPrice = resolveTierPrice(format, qty);
-    const basePrice = parseFloat((unitPrice * qty).toFixed(2));
-    const expressCost = ctx.expressMode ? broszuryExpressCost(basePrice) : 0;
-    const totalPriceBeforeSurcharges = parseFloat((basePrice + expressCost).toFixed(2));
     const checkedSurchargeIds = collectCheckedSurchargeIds(surchargesBox);
-    const totalPrice = parseFloat(
-      applySurcharges("broszury-katalogi", totalPriceBeforeSurcharges, checkedSurchargeIds).toFixed(
-        2
-      )
-    );
-
-    currentOptions = { format, pages, qty, express: ctx.expressMode, checkedSurchargeIds };
-    currentResult = { unitPrice, basePrice, expressCost, totalPrice };
-
-    if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
-
-    const lines: BreakdownRow[] = [
-      { label: "Format", value: FORMAT_LABELS[format] },
-      { label: "Liczba stron", value: `${pages}` },
-      { label: "Nakład", value: `${qty} szt.` },
-      {
-        label: "Cena za szt.",
-        value: unitPrice > 0 ? formatPLN(unitPrice) : "— (do uzupełnienia)",
-      },
-      {
-        label: "Cena bazowa",
-        value:
-          unitPrice > 0 ? `${qty} szt. × ${formatPLN(unitPrice)} = ${formatPLN(basePrice)}` : "—",
-      },
-    ];
-
-    if (ctx.expressMode) {
-      lines.push({
-        label: "EXPRESS",
-        value: `${formatRatePercent(resolveStoredPrice("modifier-express", 0.2))}% × ${formatPLN(basePrice)} = ${formatPLN(expressCost)}`,
-      });
-    }
-
-    lines.push({
-      label: "Razem",
-      value: totalPrice > 0 ? formatPLN(totalPrice) : "—",
-      separatorTop: true,
-      strongValue: true,
+    const express = !!ctx.expressMode;
+    // Kolejność (D-113): baza z cennika → dopłaty globalne → EXPRESS.
+    const quote = quoteBroszury({
+      paper,
+      format,
+      pages,
+      qty,
+      surchargeIds: checkedSurchargeIds,
+      express,
     });
 
-    renderBreakdownRows(breakdownLines, lines);
+    currentOptions = { format, paper, pages, qty, express, checkedSurchargeIds };
+    currentResult =
+      quote.basePrice !== null &&
+      quote.afterSurcharges !== null &&
+      quote.totalPrice !== null &&
+      quote.unitPrice !== null
+        ? {
+            ...quote,
+            basePrice: quote.basePrice,
+            afterSurcharges: quote.afterSurcharges,
+            totalPrice: quote.totalPrice,
+            unitPrice: quote.unitPrice,
+          }
+        : null;
+
+    if (expressHint) expressHint.style.display = express ? "block" : "none";
+
+    renderBreakdownRows(
+      breakdownLines,
+      buildBroszuryBreakdownRows({ paper, format, pages, qty, quote, express })
+    );
     breakdownDisplay.style.display = "block";
     resultDisplay.style.display = "block";
     setFieldHint(qtyHint, null);
     const isValid = renderPriceResult({
-      totalPrice,
+      totalPrice: quote.totalPrice,
       totalEl: totalPriceSpan,
-      unitPrice,
+      unitPrice: quote.unitPrice ?? undefined,
       unitEl: unitPriceSpan,
       button: addToCartBtn,
       hintEl: formatHint,
-      unavailableHint: "Brak ceny dla tego formatu i nakładu — skontaktuj się z nami.",
+      unavailableHint: BROSZURY_UNAVAILABLE_HINT,
       placeholder: "—",
     });
     blockedHints = isValid ? [] : [formatHint];
@@ -257,12 +318,17 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       isValid ? formatCheckedSurchargeSummary("broszury-katalogi", checkedSurchargeIds) : []
     );
 
-    ctx.updateLastCalculated(totalPrice, "Broszury i katalogi");
+    ctx.updateLastCalculated(quote.totalPrice ?? 0, "Broszury i katalogi");
   };
 
   autoCalc({ root: container, calc: performCalculation, cancelOn: [addToCartBtn] });
 
+  // Legenda dotyczy wybranego papieru i formatu.
+  paperSelect.addEventListener("change", ensureLegend);
+  formatSelect.addEventListener("change", ensureLegend);
+
   ctx?.on?.("prices-updated", () => {
+    syncPagesOptions(pagesSelect, getDefaultPricesMap());
     ensureLegend();
     renderSurcharges();
     performCalculation();
@@ -274,24 +340,7 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     if (!currentResult || !currentOptions) return;
-    const formatLabel = FORMAT_LABELS[currentOptions.format as FormatKey];
-    const surchargeNames = formatCheckedSurchargeNames(
-      "broszury-katalogi",
-      currentOptions.checkedSurchargeIds ?? []
-    );
-    const hint = `${formatLabel}, ${currentOptions.pages} stron, ${currentOptions.qty} szt.${currentOptions.express ? ", EXPRESS" : ""}${surchargeNames ? `, ${surchargeNames}` : ""}`;
-    ctx.cart.addItem({
-      id: `broszury-katalogi-${Date.now()}`,
-      category: "Broszury i katalogi",
-      name: `Broszura/katalog ${formatLabel}`,
-      quantity: currentOptions.qty,
-      unit: "szt",
-      unitPrice: currentResult.unitPrice,
-      isExpress: currentOptions.express,
-      totalPrice: currentResult.totalPrice,
-      optionsHint: hint,
-      payload: currentResult,
-    });
+    ctx.cart.addItem(buildBroszuryCartItem(currentOptions, currentResult, Date.now()));
 
     currentResult = null;
     currentOptions = null;
@@ -302,6 +351,33 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
     setButtonGuarded(addToCartBtn, false);
     blockedHints = [qtyHint];
     container.dispatchEvent(new CustomEvent("view:reset"));
+  };
+}
+
+/** Pozycja koszyka. Exported for unit tests. */
+export function buildBroszuryCartItem(
+  options: BroszuryOptions,
+  result: BroszuryCartResult,
+  now: number
+) {
+  const formatLabel = BROSZURY_FORMAT_LABELS[options.format];
+  const paperLabel = BROSZURY_PAPER_LABELS[options.paper];
+  const surchargeNames = formatCheckedSurchargeNames(
+    "broszury-katalogi",
+    options.checkedSurchargeIds ?? []
+  );
+  const hint = `${formatLabel}, ${paperLabel}, ${options.pages} stron, ${options.qty} szt.${options.express ? ", EXPRESS" : ""}${surchargeNames ? `, ${surchargeNames}` : ""}`;
+  return {
+    id: `broszury-katalogi-${now}`,
+    category: "Broszury i katalogi",
+    name: `Broszura/katalog ${formatLabel}`,
+    quantity: options.qty,
+    unit: "szt",
+    unitPrice: result.unitPrice,
+    isExpress: options.express,
+    totalPrice: result.totalPrice,
+    optionsHint: hint,
+    payload: result,
   };
 }
 
