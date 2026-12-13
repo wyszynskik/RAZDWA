@@ -149,6 +149,24 @@ import {
   parseZaproszeniaSztPrefix,
 } from "../../core/zaproszeniaSzt";
 import {
+  BROSZURY_DEFAULT_PAGES,
+  BROSZURY_FORMATS,
+  BROSZURY_FORMAT_LABELS,
+  BROSZURY_MAX_PAGES,
+  BROSZURY_PAPERS,
+  BROSZURY_PAPER_LABELS,
+  buildBroszuryKey,
+  buildBroszuryPagesPrefix,
+  buildBroszuryPrefix,
+  formatBroszuryPages,
+  isBroszuryKeyTaken,
+  listBroszuryCombinations,
+  listBroszuryPageCounts,
+  parseBroszuryKey,
+  parseBroszuryPagesPrefix,
+  parseBroszuryPrefix,
+} from "../../core/broszuryCennik";
+import {
   checkCatalogRevision,
   ensureAppliedRevision,
   applyRemoteCatalog,
@@ -491,7 +509,9 @@ const DELETE_MATERIAL_CATEGORY_OPTIONS: { value: DynamicMaterialCategoryId; labe
  *    "vouchery-jed-"/"vouchery-dwu-" — świeżo utworzony bulk-prefiks nigdy
  *    go nie dopasuje, więc wpadłby w zwykły format i zepsuł wyświetlanie.
  *  - "broszury-katalogi": jej ilość bywa zakresem ("51-1000"), osobna logika,
- *    poza zakresem tego formularza.
+ *    poza zakresem tego formularza. Od D-218 Broszury mają własny cennik
+ *    papier × format × liczba stron × nakład i NIE wchodzą do tego formularza
+ *    (D-207).
  * Progi ILOŚCIOWE nie są wspólne między kategoriami (każda ma własny,
  * niezależnie wpisany zestaw), więc formularz zbiera osobny zestaw
  * próg+cena PER zaznaczoną kategorię — bulk-dodawacz oszczędza tylko
@@ -965,6 +985,12 @@ export function getCategorySectionTitle(category: PriceCategory, key: string): s
     return dyplomyFormatSectionTitle("dyplomy-eko", resolveDyplomyFormatGroup("dyplomy-eko", key));
   }
 
+  // Broszury (D-218): klucz cennika papier × format × strony zawsze pod
+  // nagłówkiem papieru, nawet gdy jego prefiks trafił do rejestru podgrup.
+  if (category.id === "broszury-katalogi" && parseBroszuryKey(key)) {
+    return getBroszuryKatalogiSectionTitle(key);
+  }
+
   const customTitle = getCustomSubgroupLabel(category.id, key);
   if (customTitle) return customTitle;
 
@@ -1031,6 +1057,7 @@ function resolveHeaderGroupTitle(category: PriceCategory, key: string): string |
     case "vouchery":
     case "dyplomy":
     case "dyplomy-eko":
+    case "broszury-katalogi":
       return getCategorySectionTitle(category, key);
     default:
       return null;
@@ -1252,11 +1279,14 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       );
       break;
     case "broszury-katalogi":
-      options.push(
-        { value: "broszury-katalogi-a4-", label: "Broszury i katalogi A4" },
-        { value: "broszury-katalogi-a5-", label: "Broszury i katalogi A5" },
-        { value: "broszury-katalogi-dl-", label: "Broszury i katalogi DL" }
-      );
+      // Cennik papier × format (D-218). Liczbę stron wybiera się osobnym
+      // polem kreatora; klucz = `${prefiks}${strony}str-${nakład}`.
+      for (const c of listBroszuryCombinations()) {
+        options.push({
+          value: buildBroszuryPrefix(c.paper, c.format),
+          label: `${BROSZURY_PAPER_LABELS[c.paper]} · ${BROSZURY_FORMAT_LABELS[c.format]}`,
+        });
+      }
       break;
     case "wlepki":
       // Nowa grupa m² i nowa tabela sztukowa dodaje się przez formularz
@@ -1461,6 +1491,80 @@ export function getNativePrefixValues(categoryId: string): string[] {
     ? getCustomSubgroupDefinitions(categoryId, customPriceSubgroups).length + 1
     : 0;
   return options.slice(0, options.length - tailLength).map((o) => o.value);
+}
+
+/**
+ * Natywny prefiks kreatora albo — w Broszurach — prefiks podgrupy z liczbą
+ * stron (`…-{papier}-{format}-{N}str-`), pod którym kreator zapisuje punkty
+ * nakładu (D-218). Źródło dla filtra ostrzeżenia o podgrupach (#316): takie
+ * punkty liczy natywny kalkulator Broszur, nie karta podgrupy.
+ */
+export function isNativeWizardPrefix(categoryId: string, prefix: string): boolean {
+  if (categoryId === "broszury-katalogi" && parseBroszuryPagesPrefix(prefix)) return true;
+  return getNativePrefixValues(categoryId).includes(prefix);
+}
+
+/** Wartość opcji „Inna liczba stron…" w kreatorze Broszur. */
+export const BROSZURY_OTHER_PAGES_VALUE = "__other__";
+
+/**
+ * Liczba stron z pola kreatora Broszur: wybrana opcja albo — przy „Inna
+ * liczba stron…" — wpisana liczba. Całkowita w [1; 500], inaczej null.
+ * Exported for unit tests.
+ */
+export function parseBroszuryPagesField(selectValue: string, customValue: string): number | null {
+  const raw = selectValue === BROSZURY_OTHER_PAGES_VALUE ? customValue.trim() : selectValue.trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 && n <= BROSZURY_MAX_PAGES ? n : null;
+}
+
+/** Liczby stron w kreatorze Broszur: 8–64 + liczby stron już obecne w cenniku. */
+export function listBroszuryWizardPages(prices: Record<string, unknown>): number[] {
+  return [...new Set([...BROSZURY_DEFAULT_PAGES, ...listBroszuryPageCounts(prices)])].sort(
+    (a, b) => a - b
+  );
+}
+
+function readBroszuryPagesField(container: HTMLElement): number | null {
+  const select = container.querySelector<HTMLSelectElement>("#new-price-pages-select");
+  const custom = container.querySelector<HTMLInputElement>("#new-price-pages-custom");
+  return parseBroszuryPagesField(select?.value ?? "", custom?.value ?? "");
+}
+
+/**
+ * Pole „Liczba stron" kreatora (tylko prefiks Broszur): lista + „Inna liczba
+ * stron…", która dopiero wtedy pokazuje pole liczbowe. Etykieta ceny zmienia
+ * się na „Cena za cały nakład (zł)".
+ */
+function syncBroszuryPagesField(
+  container: HTMLElement,
+  active: boolean,
+  prices: Record<string, unknown>
+): void {
+  const priceLabel = container.querySelector<HTMLElement>("#new-price-value-label");
+  if (priceLabel) {
+    priceLabel.textContent = active ? "4. Cena za cały nakład (zł)" : "4. Cena (zł) — opcjonalnie";
+  }
+  const wrapper = container.querySelector<HTMLElement>("#new-price-pages-wrapper");
+  const select = container.querySelector<HTMLSelectElement>("#new-price-pages-select");
+  const custom = container.querySelector<HTMLInputElement>("#new-price-pages-custom");
+  if (!wrapper || !select || !custom) return;
+  wrapper.style.display = active ? "" : "none";
+  if (!active) return;
+  const previous = select.value;
+  const options = listBroszuryWizardPages(prices).map((n) => {
+    const option = document.createElement("option");
+    option.value = String(n);
+    option.textContent = formatBroszuryPages(n);
+    return option;
+  });
+  const other = document.createElement("option");
+  other.value = BROSZURY_OTHER_PAGES_VALUE;
+  other.textContent = "Inna liczba stron…";
+  select.replaceChildren(...options, other);
+  if (Array.from(select.options).some((o) => o.value === previous)) select.value = previous;
+  custom.style.display = select.value === BROSZURY_OTHER_PAGES_VALUE ? "" : "none";
 }
 
 /**
@@ -2405,13 +2509,8 @@ export function getAutoPriceLabel(key: string): string {
     return zaproszeniaMatch[5] === "1" ? "Cena za 1 szt" : `${zaproszeniaMatch[5]} szt.`;
   }
 
-  const broszuryKatalogiMatch = key.match(/^broszury-katalogi-(a4|a5|dl)-(\d+)-(\d+)$/);
-  if (broszuryKatalogiMatch) {
-    const format = broszuryKatalogiMatch[1].toUpperCase();
-    const from = broszuryKatalogiMatch[2];
-    const to = broszuryKatalogiMatch[3];
-    return `Broszury i katalogi ${format} – ${from}–${to} szt.`;
-  }
+  const broszuryKey = parseBroszuryKey(key);
+  if (broszuryKey) return `${broszuryKey.qty} szt.`;
 
   // Dyplomy — papier (dynamicMaterials, kategorie "dyplomyA4"/"dyplomyA5").
   // Bez tego dopasowania te klucze dostają surowy, nieczytelny fallback
@@ -2674,11 +2773,22 @@ function getFoliaSectionTitle(key: string): string {
   return "FOLIA SZRONIONA / OWV";
 }
 
+export const BROSZURY_LEGACY_SECTION_TITLE = "BROSZURY — STARE KLUCZE (DO USUNIĘCIA ✕)";
+
 function getBroszuryKatalogiSectionTitle(key: string): string {
-  if (key.startsWith("broszury-katalogi-a4-")) return "FORMAT A4";
-  if (key.startsWith("broszury-katalogi-a5-")) return "FORMAT A5";
-  if (key.startsWith("broszury-katalogi-dl-")) return "FORMAT DL";
-  return "BROSZURY I KATALOGI";
+  const parsed = parseBroszuryKey(key);
+  if (parsed) return `BROSZURY — ${BROSZURY_PAPER_LABELS[parsed.paper].toUpperCase()}`;
+  // Klucz Broszur spoza schematu D-218 (np. stary `broszury-katalogi-a4-1-50`
+  // wrócił z arkusza albo został w localStorage): kalkulator go nie czyta,
+  // zostaje widoczny tylko po to, żeby dało się go usunąć ✕.
+  return BROSZURY_LEGACY_SECTION_TITLE;
+}
+
+/** Podnagłówek „{FORMAT} · {N} STRON" klucza cennika Broszur; "" dla innych. */
+export function getBroszurySubgroupTitle(key: string): string {
+  const parsed = parseBroszuryKey(key);
+  if (!parsed) return "";
+  return `${BROSZURY_FORMAT_LABELS[parsed.format]} · ${formatBroszuryPages(parsed.pages).toUpperCase()}`;
 }
 
 type DyplomyFormatGroup = "A5" | "A4" | "A3" | "FLAT" | "OTHER";
@@ -3732,24 +3842,33 @@ export function sortUslugiCategoryKeys(keys: string[]): string[] {
   });
 }
 
-function sortBroszuryKatalogiCategoryKeys(keys: string[]): string[] {
-  const formatRank = (key: string): number => {
-    if (key.startsWith("broszury-katalogi-a4-")) return 0;
-    if (key.startsWith("broszury-katalogi-a5-")) return 1;
-    if (key.startsWith("broszury-katalogi-dl-")) return 2;
-    return 99;
-  };
-
-  const qtyStart = (key: string): number => {
-    const m = key.match(/broszury-katalogi-(?:a4|a5|dl)-(\d+)-\d+$/);
-    return m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY;
+/**
+ * Kolejność (D-218): papier → format → strony → nakład; potem podgrupy
+ * custom; nierozpoznane klucze Broszur („stare klucze") na końcu.
+ * Exported for unit tests only.
+ */
+export function sortBroszuryKatalogiCategoryKeys(keys: string[]): string[] {
+  const rank = (key: string): number[] => {
+    const p = parseBroszuryKey(key);
+    if (p) {
+      return [
+        0,
+        BROSZURY_PAPERS.indexOf(p.paper),
+        BROSZURY_FORMATS.indexOf(p.format),
+        p.pages,
+        p.qty,
+      ];
+    }
+    return [getCustomSubgroupLabel("broszury-katalogi", key) ? 1 : 2, 0, 0, 0, 0];
   };
 
   return [...keys].sort((a, b) => {
-    const fa = formatRank(a);
-    const fb = formatRank(b);
-    if (fa !== fb) return fa - fb;
-    return qtyStart(a) - qtyStart(b);
+    const ra = rank(a);
+    const rb = rank(b);
+    for (let i = 0; i < ra.length; i++) {
+      if (ra[i] !== rb[i]) return ra[i] - rb[i];
+    }
+    return a.localeCompare(b, "pl", { numeric: true });
   });
 }
 
@@ -4295,15 +4414,23 @@ export const UstawieniaView: View = {
           else if (qtyInput.readOnly) qtyInput.value = "";
           qtyInput.readOnly = isZaproszeniaSzt;
         }
+        // Broszury (D-218): liczba stron z listy (+ „Inna liczba stron…"),
+        // nakład i cena za cały nakład wpisywane.
+        const isBroszuryPick =
+          chosenCatId === "broszury-katalogi" &&
+          parseBroszuryPrefix(addPrefixSelect.value) !== null;
+        syncBroszuryPagesField(container, isBroszuryPick, prices);
 
         const qtyLabelEl = qtyWrapper.querySelector<HTMLElement>("#new-price-qty-label");
         if (qtyLabelEl && qtyInput) {
           const isFoliowanieTier = isQuantityTieredPickerPrefix(addPrefixSelect.value);
           qtyLabelEl.textContent = isZaproszeniaSzt
             ? "3. Ilość: 1 szt. (cena za sztukę)"
-            : isFoliowanieTier
-              ? "3. Do ilości (szt.)"
-              : "3. Ilość (szt.)";
+            : isBroszuryPick
+              ? "3. Nakład (szt.)"
+              : isFoliowanieTier
+                ? "3. Do ilości (szt.)"
+                : "3. Ilość (szt.)";
           qtyInput.placeholder = isFoliowanieTier ? "górna granica przedziału, np. 5" : "np. 500";
         }
 
@@ -4405,7 +4532,7 @@ export const UstawieniaView: View = {
       const warnings = filterSubgroupWarnings(report, {
         variants: getVariantDefinitions(),
         factoryPrices: getFactoryDefaultPricesMap(),
-        isNativePrefix: (categoryId, prefix) => getNativePrefixValues(categoryId).includes(prefix),
+        isNativePrefix: isNativeWizardPrefix,
       });
       if (warnings.length === 0) {
         box.style.display = "none";
@@ -4542,6 +4669,8 @@ export const UstawieniaView: View = {
       let previousWlepkiSection = "";
       let previousZaproszeniaMaterial = "";
       let previousZaproszeniaSubgroup = "";
+      let previousBroszurySection = "";
+      let previousBroszurySubgroup = "";
       let previousUlotkiSection = "";
       let previousCanvasSection = "";
       let previousCanvasSubgroup = "";
@@ -4704,6 +4833,31 @@ export const UstawieniaView: View = {
               </tr>
             `);
             previousZaproszeniaSubgroup = subgroupTitle;
+          }
+        }
+
+        if (active.id === "broszury-katalogi") {
+          // Papier → „{FORMAT} · {N} STRON" (D-218); nierozpoznane klucze
+          // w osobnej sekcji „STARE KLUCZE (DO USUNIĘCIA ✕)".
+          const sectionTitle = getCategorySectionTitle(active, key);
+          if (sectionTitle !== previousBroszurySection) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3"><strong>${escapeHtml(sectionTitle)}</strong></td>
+              </tr>
+            `);
+            previousBroszurySection = sectionTitle;
+            previousBroszurySubgroup = "";
+          }
+
+          const subgroupTitle = getBroszurySubgroupTitle(key);
+          if (subgroupTitle && subgroupTitle !== previousBroszurySubgroup) {
+            rows.push(`
+              <tr class="settings-section-row">
+                <td colspan="3">${escapeHtml(subgroupTitle)}</td>
+              </tr>
+            `);
+            previousBroszurySubgroup = subgroupTitle;
           }
         }
 
@@ -5628,6 +5782,12 @@ export const UstawieniaView: View = {
                   <input id="new-subgroup-size" type="text" class="settings-input" placeholder="np. A4">
                 </div>
 
+                <div id="new-price-pages-wrapper" class="settings-field" style="display:none">
+                  <span class="settings-action-label">Liczba stron</span>
+                  <select id="new-price-pages-select" class="settings-input"></select>
+                  <input id="new-price-pages-custom" type="number" min="1" max="500" step="1" inputmode="numeric" class="settings-input" style="display:none; margin-top:6px;" placeholder="np. 36">
+                </div>
+
                 <div id="new-price-qty-wrapper" class="settings-field" style="display:none">
                   <span id="new-price-qty-label" class="settings-action-label">3. Ilość (szt.)</span>
                   <input id="new-price-qty" type="text" inputmode="numeric" class="settings-input" placeholder="np. 500">
@@ -5660,7 +5820,7 @@ export const UstawieniaView: View = {
                 </div>
 
                 <label class="settings-field">
-                  <span class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
+                  <span id="new-price-value-label" class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
                   <input id="new-price-value" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 45.00">
                   <div id="new-price-error" class="hint" style="display:none; color:#dc2626; margin-top:4px;"></div>
                 </label>
@@ -6175,6 +6335,31 @@ export const UstawieniaView: View = {
         return;
       }
 
+      // Broszury (D-218): klucz `${prefiks}${strony}str-${nakład}`.
+      const broszuryPreviewPick =
+        chosenCategoryId === "broszury-katalogi" ? parseBroszuryPrefix(selectedPrefix) : null;
+      if (broszuryPreviewPick) {
+        if (previewWrap) previewWrap.style.display = "";
+        if (previewValue) {
+          const pages = readBroszuryPagesField(container);
+          const qtyOk = /^\d+$/.test(qty) && Number(qty) >= 1;
+          if (pages === null || !qtyOk) {
+            previewValue.textContent =
+              pages === null ? "Uzupełnij: Liczba stron" : "Uzupełnij: Nakład";
+            previewValue.dataset.state = "incomplete";
+          } else {
+            previewValue.textContent = buildBroszuryKey(
+              broszuryPreviewPick.paper,
+              broszuryPreviewPick.format,
+              pages,
+              Number(qty)
+            );
+            previewValue.dataset.state = "ready";
+          }
+        }
+        return;
+      }
+
       const dupeHint = container.querySelector<HTMLElement>("#new-subgroup-dupe-hint");
       if (dupeHint) {
         const existingOptions =
@@ -6301,6 +6486,23 @@ export const UstawieniaView: View = {
         return;
       }
 
+      // Broszury (D-218): liczba stron, nakład i cena > 0 wymagane.
+      if (chosenCategoryId === "broszury-katalogi" && parseBroszuryPrefix(selectedPrefix)) {
+        const qtyRaw = qtyInput?.value.trim() ?? "";
+        const priceInput = parsePriceInput(priceInputEl?.value ?? "");
+        const reason =
+          readBroszuryPagesField(container) === null
+            ? "Wybierz liczbę stron (liczba całkowita od 1 do 500)."
+            : !/^\d+$/.test(qtyRaw) || !(Number(qtyRaw) >= 1)
+              ? "Wpisz nakład (liczba całkowita większa od 0)."
+              : priceInput.state !== "ok" || !((priceInput.value ?? 0) > 0)
+                ? "Wpisz cenę za cały nakład (liczba większa od 0)."
+                : null;
+        addRowBtn.disabled = reason !== null;
+        addRowBtn.title = reason ?? "";
+        return;
+      }
+
       const isCustom = selectedPrefix === CUSTOM_PREFIX_VALUE;
       const subgroupNameRaw = subgroupInput?.value ?? "";
       const existingOptions =
@@ -6398,6 +6600,19 @@ export const UstawieniaView: View = {
     addQtyInput?.addEventListener("input", refreshWizardState);
     addLabelInput?.addEventListener("input", refreshWizardState);
     addPriceInput?.addEventListener("input", refreshWizardState);
+    const broszuryPagesSelect =
+      container.querySelector<HTMLSelectElement>("#new-price-pages-select");
+    const broszuryPagesCustom =
+      container.querySelector<HTMLInputElement>("#new-price-pages-custom");
+    broszuryPagesSelect?.addEventListener("change", () => {
+      if (broszuryPagesCustom) {
+        broszuryPagesCustom.style.display =
+          broszuryPagesSelect.value === BROSZURY_OTHER_PAGES_VALUE ? "" : "none";
+        if (broszuryPagesSelect.value === BROSZURY_OTHER_PAGES_VALUE) broszuryPagesCustom.focus();
+      }
+      refreshWizardState();
+    });
+    broszuryPagesCustom?.addEventListener("input", refreshWizardState);
 
     // Początkowy render: podgląd klucza jest widoczny od razu („Uzupełnij: …")
     // i przycisk ma poprawny stan. Tu, nie przy montażowym syncAddCategorySelection,
@@ -6604,11 +6819,20 @@ export const UstawieniaView: View = {
         );
         return;
       }
-      const selectedPrefix =
+      const pickedPrefix =
         addPrefixSelect?.value ||
         chosenCategory.newKeyPrefix ||
         chosenCategory.prefixes[0] ||
         "nowa-";
+      // Broszury (D-218): liczba stron jest częścią prefiksu podgrupy, więc
+      // klucz = `${prefiks}${strony}str-${nakład}` (buildQuantityKey).
+      const broszuryPick =
+        chosenCategoryId === "broszury-katalogi" ? parseBroszuryPrefix(pickedPrefix) : null;
+      const broszuryPages = broszuryPick ? readBroszuryPagesField(container) : null;
+      const selectedPrefix =
+        broszuryPick && broszuryPages !== null
+          ? buildBroszuryPagesPrefix(broszuryPick.paper, broszuryPick.format, broszuryPages)
+          : pickedPrefix;
       const subgroupName = addSubgroupInput?.value.trim() || "";
       const productLabel = addLabelInput?.value.trim() || "";
       const priceValueRaw = addPriceInput?.value.trim() || "";
@@ -6618,7 +6842,13 @@ export const UstawieniaView: View = {
       // `${prefiks}1`; ilość z formularza ignorowana.
       const isZaproszeniaSztPrefix =
         chosenCategoryId === "zaproszenia" && selectedPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX);
-      const qtyValue = isZaproszeniaSztPrefix ? "1" : addQtyInput?.value.trim() || "";
+      const rawQtyValue = addQtyInput?.value.trim() || "";
+      // Broszury: nakład w kluczu bez zer wiodących (klucz kanoniczny).
+      const qtyValue = isZaproszeniaSztPrefix
+        ? "1"
+        : broszuryPick && /^\d+$/.test(rawQtyValue)
+          ? String(Number(rawQtyValue))
+          : rawQtyValue;
 
       // Cena ujemna/nieliczbowa (R2): twarda blokada z komunikatem, PRZED
       // jakąkolwiek mutacją (rejestr podgrup niżej), żeby odrzucona cena nie
@@ -6632,6 +6862,35 @@ export const UstawieniaView: View = {
         );
         addPriceInput?.focus();
         return;
+      }
+
+      // Broszury: walidacja PRZED jakąkolwiek mutacją; istniejąca cena NIE
+      // jest nadpisywana (zamiast upsertu).
+      if (broszuryPick) {
+        if (broszuryPages === null) {
+          showStatus("⚠️ Wybierz liczbę stron (liczba całkowita od 1 do 500).", "error");
+          return;
+        }
+        if (!/^\d+$/.test(qtyValue) || !(Number(qtyValue) >= 1)) {
+          showStatus("⚠️ Wpisz nakład (liczba całkowita większa od 0).", "error");
+          addQtyInput?.focus();
+          return;
+        }
+        if (priceInput.state !== "ok" || !((priceInput.value ?? 0) > 0)) {
+          showStatus("⚠️ Wpisz cenę za cały nakład (liczba większa od 0).", "error");
+          addPriceInput?.focus();
+          return;
+        }
+        const broszuryKey = buildBroszuryKey(
+          broszuryPick.paper,
+          broszuryPick.format,
+          broszuryPages,
+          Number(qtyValue)
+        );
+        if (isBroszuryKeyTaken(prices, broszuryKey)) {
+          showStatus("⚠️ Ta cena już istnieje — zmień ją w tabeli poniżej.", "error");
+          return;
+        }
       }
 
       if (isZaproszeniaSztPrefix) {

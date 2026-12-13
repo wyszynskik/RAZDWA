@@ -224,8 +224,8 @@ export const BASE_PRICE_CATEGORIES: PriceCategory[] = [
     label: "Broszury i katalogi",
     icon: "assets/icons/book-text.svg",
     prefixes: ["broszury-katalogi-"],
-    description: "Ceny broszur i katalogów wg formatu i nakładu.",
-    newKeyPrefix: "broszury-katalogi-a4-",
+    description: "Ceny broszur i katalogów wg papieru, formatu, liczby stron i nakładu.",
+    newKeyPrefix: "broszury-katalogi-satyna120-a4-",
   },
   {
     id: "modifiers",

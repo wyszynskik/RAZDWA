@@ -143,10 +143,10 @@ describe("buildQuantityKey", () => {
     expect(buildQuantityKey("dyplomy", "dyplomy-qty-", "50")).toBe("dyplomy-qty-50");
   });
 
-  it("broszury-katalogi: prefix + range", () => {
-    expect(buildQuantityKey("broszury-katalogi", "broszury-katalogi-a4-", "51-1000")).toBe(
-      "broszury-katalogi-a4-51-1000"
-    );
+  it("broszury-katalogi: prefix z liczbą stron + nakład (D-218)", () => {
+    expect(
+      buildQuantityKey("broszury-katalogi", "broszury-katalogi-kreda170-a4-12str-", "100")
+    ).toBe("broszury-katalogi-kreda170-a4-12str-100");
   });
 });
 
