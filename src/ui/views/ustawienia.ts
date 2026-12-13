@@ -137,6 +137,18 @@ import {
   stripTombstonedOriginals,
 } from "../../core/tombstones";
 import {
+  ZAPROSZENIA_SZT_FORMATS,
+  ZAPROSZENIA_SZT_FORMAT_LABELS,
+  ZAPROSZENIA_SZT_KEY_PREFIX,
+  ZAPROSZENIA_SZT_MATERIALS,
+  ZAPROSZENIA_SZT_MATERIAL_LABELS,
+  buildZaproszeniaSztPrefix,
+  isZaproszeniaSztKeyTaken,
+  listZaproszeniaSztCombinations,
+  parseZaproszeniaSztKey,
+  parseZaproszeniaSztPrefix,
+} from "../../core/zaproszeniaSzt";
+import {
   checkCatalogRevision,
   ensureAppliedRevision,
   applyRemoteCatalog,
@@ -1326,6 +1338,16 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
         },
         { value: "zaproszenia-satyna-dl-double-skladane-", label: "Satyna DL dwustronne składane" }
       );
+      // Cennik za sztukę: materiał · format · strony → cena za 1 szt. (klucz -1).
+      // Tylko dozwolone kombinacje (Winietka: jednostronna, bez Kredy 200g).
+      // Stare prefiksy wyżej zostają — inaczej ich klucze wróciłyby do
+      // ostrzeżenia o podgrupach (getNativePrefixValues).
+      for (const c of listZaproszeniaSztCombinations()) {
+        options.push({
+          value: buildZaproszeniaSztPrefix(c.material, c.format, c.sides),
+          label: `Za sztukę · ${ZAPROSZENIA_SZT_MATERIAL_LABELS[c.material]} · ${ZAPROSZENIA_SZT_FORMAT_LABELS[c.format]} · ${c.sides === "single" ? "jednostronne" : "dwustronne"}`,
+        });
+      }
       break;
     case "druk-cad":
       options.push(
@@ -2189,6 +2211,7 @@ const PRICE_LABELS: Record<string, string> = {
   "modifier-satyna": "Dopłata papier satynowy (mnożnik, 0.12 = +12%)",
   "modifier-express": "Dopłata tryb express (mnożnik, 0.20 = +20%)",
   "modifier-modigliani": "Dopłata papier Modigliani (mnożnik, 0.20 = +20%)",
+  "modifier-zaproszenia-rabat": "Zaproszenia za sztukę: rabat od 101 szt. (mnożnik, 0.10 = −10%)",
   "modifier-satyna-eko": "Dopłata satyna – Dyplomy Ekonomiczny (mnożnik, 0.07 = +7%)",
 };
 
@@ -2371,6 +2394,8 @@ export function getAutoPriceLabel(key: string): string {
   if (ulotkiDwuMatch) {
     return `Ulotki dwustronne ${ulotkiDwuMatch[1].toUpperCase()} – ${ulotkiDwuMatch[2]} szt.`;
   }
+
+  if (parseZaproszeniaSztKey(key)) return "Cena za 1 szt";
 
   const zaproszeniaMatch = key.match(
     /^zaproszenia-(satyna-)?(a6|a5|dl)-(single|double)-(normal|skladane|folded)-(\d+)$/
@@ -2809,6 +2834,10 @@ function getDyplomySubgroupTitle(categoryId: string, key: string): string {
 }
 
 function getZaproszeniaMaterialTitle(key: string): string {
+  const szt = parseZaproszeniaSztKey(key);
+  if (szt) {
+    return `ZAPROSZENIA ZA SZTUKĘ — ${ZAPROSZENIA_SZT_MATERIAL_LABELS[szt.material].toUpperCase()}`;
+  }
   const m = key.match(
     /^zaproszenia-(satyna-)?(a6|a5|dl)-(single|double)-(normal|skladane|folded)-\d+$/
   );
@@ -2817,6 +2846,10 @@ function getZaproszeniaMaterialTitle(key: string): string {
 }
 
 function getZaproszeniaSubgroupTitle(key: string): string {
+  const szt = parseZaproszeniaSztKey(key);
+  if (szt) {
+    return `${ZAPROSZENIA_SZT_FORMAT_LABELS[szt.format].toUpperCase()} ${szt.sides === "single" ? "JEDNOSTRONNE" : "DWUSTRONNE"}`;
+  }
   const m = key.match(
     /^zaproszenia-(satyna-)?(a6|a5|dl)-(single|double)-(normal|skladane|folded)-\d+$/
   );
@@ -3249,10 +3282,23 @@ function sortWizytowkiCategoryKeys(keys: string[]): string[] {
   });
 }
 
-function sortZaproszeniaCategoryKeys(keys: string[]): string[] {
+/** Exported for unit tests only. */
+export function sortZaproszeniaCategoryKeys(keys: string[]): string[] {
   const formatRank: Record<string, number> = { a6: 0, a5: 1, dl: 2 };
 
   const parse = (key: string) => {
+    // Cennik za sztukę — po starych kluczach, w kolejności materiał → format → strony.
+    const szt = parseZaproszeniaSztKey(key);
+    if (szt) {
+      return {
+        material: 2 + ZAPROSZENIA_SZT_MATERIALS.indexOf(szt.material),
+        format: ZAPROSZENIA_SZT_FORMATS.indexOf(szt.format),
+        sides: szt.sides === "single" ? 0 : 1,
+        folded: 0,
+        qty: 1,
+        raw: key,
+      };
+    }
     const m = key.match(
       /^zaproszenia-(satyna-)?(a6|a5|dl)-(single|double)-(normal|skladane|folded)-(\d+)$/
     );
@@ -4240,11 +4286,24 @@ export const UstawieniaView: View = {
         );
         qtyWrapper.style.display = isQtyBased ? "" : "none";
         if (!isQtyBased && qtyInput) qtyInput.value = "";
+        // Zaproszenia za sztukę: klucz zawsze -1 (cena za 1 szt.), ilość stała.
+        const isZaproszeniaSzt =
+          chosenCatId === "zaproszenia" &&
+          parseZaproszeniaSztPrefix(addPrefixSelect.value) !== null;
+        if (qtyInput) {
+          if (isZaproszeniaSzt) qtyInput.value = "1";
+          else if (qtyInput.readOnly) qtyInput.value = "";
+          qtyInput.readOnly = isZaproszeniaSzt;
+        }
 
         const qtyLabelEl = qtyWrapper.querySelector<HTMLElement>("#new-price-qty-label");
         if (qtyLabelEl && qtyInput) {
           const isFoliowanieTier = isQuantityTieredPickerPrefix(addPrefixSelect.value);
-          qtyLabelEl.textContent = isFoliowanieTier ? "3. Do ilości (szt.)" : "3. Ilość (szt.)";
+          qtyLabelEl.textContent = isZaproszeniaSzt
+            ? "3. Ilość: 1 szt. (cena za sztukę)"
+            : isFoliowanieTier
+              ? "3. Do ilości (szt.)"
+              : "3. Ilość (szt.)";
           qtyInput.placeholder = isFoliowanieTier ? "górna granica przedziału, np. 5" : "np. 500";
         }
 
@@ -6555,7 +6614,11 @@ export const UstawieniaView: View = {
       const priceValueRaw = addPriceInput?.value.trim() || "";
       const legendText = addLegendInput?.value.trim() || "";
 
-      const qtyValue = addQtyInput?.value.trim() || "";
+      // Zaproszenia za sztukę (materiał · format · strony): klucz zawsze
+      // `${prefiks}1`; ilość z formularza ignorowana.
+      const isZaproszeniaSztPrefix =
+        chosenCategoryId === "zaproszenia" && selectedPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX);
+      const qtyValue = isZaproszeniaSztPrefix ? "1" : addQtyInput?.value.trim() || "";
 
       // Cena ujemna/nieliczbowa (R2): twarda blokada z komunikatem, PRZED
       // jakąkolwiek mutacją (rejestr podgrup niżej), żeby odrzucona cena nie
@@ -6569,6 +6632,29 @@ export const UstawieniaView: View = {
         );
         addPriceInput?.focus();
         return;
+      }
+
+      if (isZaproszeniaSztPrefix) {
+        if (!parseZaproszeniaSztPrefix(selectedPrefix)) {
+          showStatus(
+            "⚠️ Ta kombinacja nie istnieje — Winietka jest tylko jednostronna i bez Kredy 200g.",
+            "error"
+          );
+          return;
+        }
+        if (priceInput.state !== "ok" || !((priceInput.value ?? 0) > 0)) {
+          showStatus("⚠️ Wpisz cenę za 1 szt. (liczba większa od 0).", "error");
+          addPriceInput?.focus();
+          return;
+        }
+        // Istniejąca cena za sztukę NIE jest nadpisywana (zamiast upsertu).
+        if (isZaproszeniaSztKeyTaken(prices, `${selectedPrefix}1`)) {
+          showStatus(
+            "⚠️ Cena za 1 szt. dla tej kombinacji już istnieje — zmień ją w tabeli cennika poniżej.",
+            "error"
+          );
+          return;
+        }
       }
 
       const isCustomSubgroupForCategory = isCustomSubgroupSelection(

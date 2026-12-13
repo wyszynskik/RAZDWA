@@ -11,6 +11,7 @@
 
 import { formatPLN } from "./money";
 import { formatRatePercent } from "./rateLabels";
+import { buildTombstoneKey } from "./tombstones";
 
 export const ZAPROSZENIA_SZT_KEY_PREFIX = "zaproszenia-szt-";
 
@@ -193,4 +194,16 @@ export function buildZaproszeniaSztLegendRows(
   }
   rows.push(["minimum", `${ZAPROSZENIA_SZT_MIN_QTY} szt.`]);
   return rows;
+}
+
+/**
+ * Kreator „Dodaj cenę" nie nadpisuje istniejącej ceny za sztukę: klucz jest
+ * zajęty, gdy jest w mapie cen i nie niesie znacznika trwałego usunięcia
+ * (po ✕ można dodać cenę ponownie — kreator zdejmuje wtedy znacznik).
+ */
+export function isZaproszeniaSztKeyTaken(prices: Record<string, unknown>, key: string): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(prices, key) &&
+    !Object.prototype.hasOwnProperty.call(prices, buildTombstoneKey(key))
+  );
 }
