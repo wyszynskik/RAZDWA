@@ -75,8 +75,9 @@ test.describe("Broszury — cennik papier × format × liczba stron × nakład",
 
     await addPoint(page, "50", "100");
     await addPoint(page, "100", "160");
-    // Istniejący punkt NIE jest nadpisywany.
-    await page.fill("#new-price-qty", "50");
+    // Istniejący punkt NIE jest nadpisywany — także wpisany z zerem wiodącym
+    // (klucz kanoniczny: „050" → „50").
+    await page.fill("#new-price-qty", "050");
     await page.fill("#new-price-value", "999");
     await page.click("#btn-add-row");
     await expect(page.locator("body")).toContainText("Ta cena już istnieje");
@@ -131,5 +132,54 @@ test.describe("Broszury — cennik papier × format × liczba stron × nakład",
     await page.selectOption("#bk-paper", "kreda170");
     await page.selectOption("#bk-pages", "12");
     await expectQuote(page, "200", "400,00");
+  });
+
+  test("EXPRESS: osobna linia od ceny po dopłatach, przełącznik w koszyku nie liczy podwójnie", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("razdwa_prices")) {
+        localStorage.setItem(
+          "razdwa_prices",
+          JSON.stringify({ "broszury-katalogi-kreda170-a4-12str-50": 100 })
+        );
+      }
+    });
+    const setExpress = (on: boolean) =>
+      page.evaluate((value) => {
+        const box = document.querySelector<HTMLInputElement>("#globalExpress");
+        if (!box) throw new Error("brak #globalExpress");
+        box.checked = value;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+      }, on);
+    const cartTotal = () =>
+      page.evaluate(() => {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith("razdwa-cart__")) {
+            const raw = JSON.parse(localStorage.getItem(key) ?? "{}");
+            const items = Array.isArray(raw) ? raw : (raw.items ?? []);
+            return items[0]?.totalPrice ?? null;
+          }
+        }
+        return null;
+      });
+
+    await page.goto("/#/broszury-katalogi");
+    await expect(page.locator("#bk-paper")).toBeVisible();
+    await setExpress(true);
+    await page.selectOption("#bk-format", "a4");
+    await page.selectOption("#bk-paper", "kreda170");
+    await page.selectOption("#bk-pages", "12");
+    await expectQuote(page, "50", "120,00");
+    await expect(page.locator("#bk-breakdown-lines")).toContainText("EXPRESS:");
+    await expect(page.locator("#bk-breakdown-lines")).toContainText("× 100,00");
+
+    await page.click("#bk-add-to-cart");
+    await expect.poll(cartTotal).toBe(120);
+    await setExpress(false);
+    await expect.poll(cartTotal).toBe(100);
+    await setExpress(true);
+    await expect.poll(cartTotal).toBe(120);
   });
 });

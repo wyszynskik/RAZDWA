@@ -6846,7 +6846,7 @@ export const UstawieniaView: View = {
       // Broszury: nakład w kluczu bez zer wiodących (klucz kanoniczny).
       const qtyValue = isZaproszeniaSztPrefix
         ? "1"
-        : broszuryPick && /^d+$/.test(rawQtyValue)
+        : broszuryPick && /^\d+$/.test(rawQtyValue)
           ? String(Number(rawQtyValue))
           : rawQtyValue;
 
