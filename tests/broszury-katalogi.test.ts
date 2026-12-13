@@ -5,8 +5,11 @@ import {
   BroszuryKatalogiView,
   buildBroszuryBreakdownRows,
   buildBroszuryLegendHtml,
+  buildBroszuryCartItem,
   buildBroszuryPagesOptions,
+  type BroszuryCartResult,
 } from "../src/ui/views/broszury-katalogi";
+import { Cart } from "../src/core/cart";
 import { buildBroszuryKey, quoteBroszury } from "../src/core/broszuryCennik";
 import { buildTombstoneKey } from "../src/core/tombstones";
 import { getDefaultPricesMap } from "../src/core/compat";
@@ -193,5 +196,54 @@ describe("„Jak liczona jest cena”", () => {
     expect(rows.some((r) => r.label === "EXPRESS")).toBe(false);
     expect(rows.find((r) => r.label === "Razem")!.value).toBe("—");
     expect(rows.find((r) => r.label === "Cena bazowa (z cennika)")!.value).toBe("—");
+  });
+});
+
+describe("koszyk Broszur — EXPRESS nie liczy się podwójnie", () => {
+  const prices = { [buildBroszuryKey("kreda170", "a4", 12, 50)]: 100 };
+  const options = {
+    format: "a4" as const,
+    paper: "kreda170" as const,
+    pages: 12,
+    qty: 50,
+    checkedSurchargeIds: [] as string[],
+  };
+
+  function item(express: boolean) {
+    const quote = quoteBroszury(
+      { paper: "kreda170", format: "a4", pages: 12, qty: 50, surchargeIds: [], express },
+      { prices, expressRate: 0.2 }
+    );
+    return buildBroszuryCartItem({ ...options, express }, quote as BroszuryCartResult, 1);
+  }
+
+  it("pozycja z EXPRESS: total z EXPRESS, base = cena po dopłatach, opis", () => {
+    const it1 = item(true);
+    expect(it1.totalPrice).toBe(120);
+    expect(it1.baseTotalPrice).toBe(100);
+    expect(it1.baseUnitPrice).toBe(2);
+    expect(it1.expressRate).toBe(0.2);
+    expect(it1.isExpress).toBe(true);
+    expect(it1.name).toBe("Broszura/katalog A4");
+    expect(it1.optionsHint).toBe("A4, Kreda 170g, 12 stron, 50 szt., EXPRESS");
+  });
+
+  it("przełącznik EXPRESS w koszyku: wyłącz → 100, włącz → 120 (nie 144)", () => {
+    const cart = new Cart();
+    cart.clear();
+    cart.addItem(item(true));
+    cart.setExpressForAll(false);
+    expect(cart.getItems()[0].totalPrice).toBe(100);
+    cart.setExpressForAll(true);
+    expect(cart.getItems()[0].totalPrice).toBe(120);
+  });
+
+  it("pozycja bez EXPRESS włączona w koszyku → 120", () => {
+    const cart = new Cart();
+    cart.clear();
+    cart.addItem(item(false));
+    expect(cart.getItems()[0].totalPrice).toBe(100);
+    cart.setExpressForAll(true);
+    expect(cart.getItems()[0].totalPrice).toBe(120);
   });
 });

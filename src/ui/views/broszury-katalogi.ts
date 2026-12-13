@@ -1,4 +1,5 @@
 import { View, ViewContext } from "../types";
+import type { CartItem } from "../../core/types";
 import { autoCalc } from "../autoCalc";
 import { formatPLN } from "../../core/money";
 import { getDefaultPricesMap } from "../../core/compat";
@@ -165,14 +166,14 @@ function syncPagesOptions(
   if (pages.some((n) => String(n) === previous)) select.value = previous;
 }
 
-type BroszuryCartResult = BroszuryQuote & {
+export type BroszuryCartResult = BroszuryQuote & {
   basePrice: number;
   afterSurcharges: number;
   totalPrice: number;
   unitPrice: number;
 };
 
-type BroszuryOptions = {
+export type BroszuryOptions = {
   format: BroszuryFormat;
   paper: BroszuryPaper;
   pages: number;
@@ -354,12 +355,17 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
   };
 }
 
-/** Pozycja koszyka. Exported for unit tests. */
+/**
+ * Pozycja koszyka. baseTotalPrice/baseUnitPrice = cena po dopłatach (przed
+ * EXPRESS), expressRate = stawka użyta w wycenie — przełącznik EXPRESS
+ * w koszyku (cart.setExpressForAll) liczy od nich i nie dolicza EXPRESS
+ * drugi raz. Exported for unit tests.
+ */
 export function buildBroszuryCartItem(
   options: BroszuryOptions,
   result: BroszuryCartResult,
   now: number
-) {
+): CartItem {
   const formatLabel = BROSZURY_FORMAT_LABELS[options.format];
   const paperLabel = BROSZURY_PAPER_LABELS[options.paper];
   const surchargeNames = formatCheckedSurchargeNames(
@@ -375,6 +381,9 @@ export function buildBroszuryCartItem(
     unit: "szt",
     unitPrice: result.unitPrice,
     isExpress: options.express,
+    ...(options.express ? { expressRate: result.expressRate } : {}),
+    baseUnitPrice: Math.round((result.afterSurcharges / options.qty) * 100) / 100,
+    baseTotalPrice: result.afterSurcharges,
     totalPrice: result.totalPrice,
     optionsHint: hint,
     payload: result,
