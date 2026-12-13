@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { quoteVouchery } from "../src/categories/vouchery";
+import { quoteVouchery, getVoucheryTiers } from "../src/categories/vouchery";
 import {
   getPrice,
   resetPrices,
@@ -121,7 +121,7 @@ describe("Vouchery Category", () => {
       expect(result.totalPrice).toBe(62.8);
     });
 
-    it("qty=35 single: powyżej max (30→84) → clamp do 84 zł", () => {
+    it("qty=35 single: powyżej max (30→84) → per-unit 35×84/30 = 98 zł (D-110)", () => {
       const result = quoteVouchery({
         qty: 35,
         sides: "single",
@@ -129,7 +129,9 @@ describe("Vouchery Category", () => {
         modigliani: false,
         express: false,
       });
-      expect(result.totalPrice).toBe(84);
+      // D-110: powyżej ostatniego progu cena/szt tego progu × ilość,
+      // nie płaska kwota progu. 84/30 = 2,80 zł/szt × 35 = 98,00.
+      expect(result.totalPrice).toBe(98);
     });
 
     it("qty=0 single: poniżej min (1→20) → clamp do 20 zł", () => {
@@ -141,6 +143,89 @@ describe("Vouchery Category", () => {
         express: false,
       });
       expect(result.totalPrice).toBe(20);
+    });
+  });
+
+  describe("Powyżej najwyższego progu: per-unit (D-110)", () => {
+    it("qty=30 single: granica (najwyższy próg) → 84,00 zł bez zmiany", () => {
+      const result = quoteVouchery({
+        qty: 30,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      // Na granicy per-unit = cena progu: 30×84/30 = 84.
+      expect(result.totalPrice).toBe(84);
+    });
+
+    it("qty=31 single: tuż powyżej max → 31×84/30 = 86,80 zł", () => {
+      const result = quoteVouchery({
+        qty: 31,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.totalPrice).toBe(86.8);
+    });
+
+    it("qty=50 double: powyżej max (30→120) → 50×120/30 = 200,00 zł", () => {
+      const result = quoteVouchery({
+        qty: 50,
+        sides: "double",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.totalPrice).toBe(200);
+    });
+
+    it("qty=50 single + satyna: baza per-unit 140 → +12% = 156,80 zł", () => {
+      const result = quoteVouchery({
+        qty: 50,
+        sides: "single",
+        satin: true,
+        modigliani: false,
+        express: false,
+      });
+      // baza = 50×84/30 = 140; satyna 140×1,12 = 156,80.
+      expect(result.basePrice).toBe(140);
+      expect(result.totalPrice).toBe(156.8);
+    });
+
+    it("najwyższy próg wyzerowany → per-unit od najwyższego DODATNIEGO progu", () => {
+      // Override bazy przez localStorage (resolveStoredPrice czyta LS, nie mapę
+      // defaultPrices dla kluczy bazowych vouchery-{qty}-jed).
+      const storage: Record<string, string> = {};
+      vi.stubGlobal("localStorage", {
+        getItem: (k: string) => storage[k] ?? null,
+        setItem: (k: string, v: string) => {
+          storage[k] = String(v);
+        },
+        removeItem: (k: string) => {
+          delete storage[k];
+        },
+      });
+      setPrice("defaultPrices.vouchery-30-jed", 0);
+
+      // Warunek wstępny: najwyższy próg (qty=30) single faktycznie wyzerowany,
+      // a próg 25 (74 zł) pozostaje dodatni — inaczej test przechodziłby próżno.
+      const tiers = getVoucheryTiers();
+      expect(tiers.find((t) => t.qty === 30)?.single).toBe(0);
+      expect(tiers.find((t) => t.qty === 25)?.single).toBe(74);
+
+      const result = quoteVouchery({
+        qty: 50,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      // Próg 30 wycięty (0 zł); per-unit od najwyższego dodatniego = 25→74:
+      // 50×74/25 = 148,00.
+      expect(result.basePrice).toBe(148);
+      expect(result.totalPrice).toBe(148);
     });
   });
 
@@ -288,6 +373,24 @@ describe("Vouchery Category", () => {
       const result = quoteVouchery({
         qty: 5,
         sides: "double",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.basePrice).toBeNull();
+      expect(result.totalPrice).toBeNull();
+      expect(result.modifiersTotal).toBe(0);
+    });
+
+    it("powyżej max + wszystkie progi jednostronne wyzerowane → null (brak dodatnich progów)", () => {
+      // D-110 + D-102: powyżej najwyższego progu per-unit kotwiczy na najwyższym
+      // DODATNIM progu; gdy żaden nie jest dodatni, cena to "—" (null), nie 0 zł.
+      for (const qty of BASE_TIERS) {
+        setPrice(`defaultPrices.vouchery-${qty}-jed`, 0);
+      }
+      const result = quoteVouchery({
+        qty: 50,
+        sides: "single",
         satin: false,
         modigliani: false,
         express: false,

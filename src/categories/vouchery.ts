@@ -97,9 +97,13 @@ function getPriceForQuantity(qty: number, isSingle: boolean): number | null {
   // danych 0 zł — wycinamy go z interpolacji (reguła jak przy progu qty=1 w
   // zaproszenia-kreda.ts), żeby nie zaniżał ceny sąsiednich, wypełnionych progów.
   const validTiers = tiers.filter((t) => Number.isFinite(t[priceKey]) && t[priceKey] > 0);
+  // D-110: powyżej najwyższego progu cena/szt tego progu × ilość (per-unit),
+  // nie płaska kwota ostatniego progu. Zaczepione o najwyższy DODATNI próg
+  // (validTiers już wycięły ≤0), więc wyzerowany szczyt nie daje 0 zł.
   const price = getInterpolatedPrice(
     validTiers.map((t) => ({ qty: t.qty, price: t[priceKey] })),
-    qty
+    qty,
+    "per-unit"
   );
   // Pusta tabela/brak dodatniej ceny tej strony po odfiltrowaniu — wartość ≤0.
   return price !== null && Number.isFinite(price) && price > 0 ? price : null;
