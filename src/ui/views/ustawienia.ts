@@ -5193,14 +5193,18 @@ export const UstawieniaView: View = {
       const sellableMalyCanonKeys = getSellableMalyCanonKeys(prices);
       for (const cat of getRenderedCategories(prices)) {
         for (const key of getCategoryKeys(prices, cat)) rendered.add(key);
-        // Wariant bez wpisu w `prices` (np. cena "do uzupełnienia" zgubiona w
-        // scaleniu z arkusza GAS, applyCatalogState — remotePrices nie
-        // zawiera klucza bez ceny, a VariantDefinition przetrwa osobno)
-        // wciąż matchuje kategorię po samym kluczu, ale getCategoryKeys
-        // (skanujące wyłącznie Object.keys(prices)) go nie widzi — bez tego
-        // fałszywie ląduje w "Pozycje bez zakładki" mimo osiągalnej
-        // zakładki/renderera. Wyłączone dla "inne": jej "prefixes" to lista
-        // DOKŁADNYCH nierozpoznanych kluczy cen, nie prawdziwe prefiksy.
+        // Wariant liczy się jako wyrenderowany TYLKO gdy ma wpis w `prices`:
+        // tabela kategorii buduje wiersze wyłącznie z getCategoryKeys
+        // (Object.keys(prices)), więc wariant bez wpisu (np. cena "do
+        // uzupełnienia" zgubiona w scaleniu z arkusza GAS, applyCatalogState —
+        // remotePrices nie zawiera klucza bez ceny, a VariantDefinition
+        // przetrwa osobno) nie ma w zakładce ani wiersza, ani ✕. Dawniej
+        // dopisywaliśmy go tu po samym dopasowaniu kategorii — powstawał
+        // "duch" niewidoczny nigdzie. Teraz trafia do "Pozycje bez zakładki"
+        // z ✕; klientka usuwa go i w razie potrzeby dodaje od nowa kreatorem.
+        // Wiersze z wpisem (także null "⚠️ do uzupełnienia") bez zmian.
+        // Wyłączone dla "inne": jej "prefixes" to lista DOKŁADNYCH
+        // nierozpoznanych kluczy cen, nie prawdziwe prefiksy.
         // "plakaty-a4-a3" dostaje TEN SAM filtr jak getCategoryKeys
         // (filterPlakatyA4A3SettingsKeys) — inaczej Mały Canon (martwy klucz,
         // zmatchowany przez custom-subgroup wariantu) wróciłby do `rendered`
@@ -5208,6 +5212,7 @@ export const UstawieniaView: View = {
         // dla takich kluczy zbudował.
         if (cat.id !== "inne") {
           for (const variant of allVariantDefs) {
+            if (!(variant.key in prices)) continue;
             if (!keyMatchesCategory(variant.key, cat)) continue;
             if (
               cat.id === "plakaty-a4-a3" &&

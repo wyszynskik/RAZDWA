@@ -147,4 +147,34 @@ test.describe("Ustawienia: duchy wariantów po ✕", () => {
     expect(variants.some((v) => v.key === GHOST_KEY)).toBe(false);
     await expect(page.locator(`#unrendered-tbody tr[data-key="${GHOST_KEY}"]`)).toHaveCount(0);
   });
+
+  test("dopłata globalna (__surcharge__, bez wpisu w prices) NIE trafia do Pozycji bez zakładki", async ({
+    page,
+  }) => {
+    const surchargeKey = "__surcharge__zzz-duch";
+    await page.addInitScript((key) => {
+      const now = new Date().toISOString();
+      const variant = {
+        key,
+        categoryId: "modifiers",
+        subcategoryPrefix: "__surcharge__",
+        subgroupLabel: "",
+        label: "ZZZ dopłata",
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+        appliesToCategoryIds: ["vouchery"],
+      };
+      localStorage.setItem("razdwa_variants", JSON.stringify([variant]));
+    }, surchargeKey);
+
+    await openSettings(page);
+    // Wariant żyje w rejestrze, ale nie ma wiersza w sekcji — ma własne ✕.
+    const variants = await readVariants(page);
+    expect(variants.some((v) => v.key === surchargeKey)).toBe(true);
+    await expect(page.locator(`#unrendered-tbody tr[data-key="${surchargeKey}"]`)).toHaveCount(0);
+  });
 });
