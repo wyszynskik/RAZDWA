@@ -17,6 +17,18 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-217 Zaproszenia: cennik za sztukę 4 materiały × 5 formatów
+
+- **Data:** 2026-12-13 (decyzje Karola)
+- **Decyzja:** Zaproszenia wycenia się ceną za 1 szt., osobną dla materiał × format × strony, pod kluczem `zaproszenia-szt-{materiał}-{format}-{strony}-1` (materiał: `kreda350`, `kreda200` — Kreda 200g ekonomiczna, `satyna350`, `modigliani260`; format: `a6`, `a5`, `dl`, `15x15`, `winietka`; strony: `single`, `double`). Winietka tylko jednostronna i bez Kredy 200g (kalkulator i kreator). Cena za sztukę nie zależy od niczego innego; Modigliani 260g ma własną cenę, bez `modifier-modigliani`. Formularz: 4 materiały (domyślnie Kreda 200g), formaty A6/A5/DL/15x15/Winietka, bez „Składane" (dopłatę za składanie klientka doda jako dopłatę globalną).
+- **Rabat i minimum (tylko cena z klucza za sztukę):** ilość na pozycji > 100 (101+) → rabat −X%, X z klucza `modifier-zaproszenia-rabat` (domyślnie 0,10, edytowalny w Dopłatach globalnych; brak/pusty/spoza (0; 1) = 0% i brak wiersza). Minimum 30 szt.: poniżej cena jest widoczna, koszyk zablokowany, komunikat „Minimum 30 szt. — brakuje N szt.". Próg 100 i minimum 30 to nazwane stałe w `src/core/zaproszeniaSzt.ts`. Koperty nie liczą się do rabatu ani minimum.
+- **Kolejność (cena za sztukę):** baza = cena × ilość → rabat → × (1 + EXPRESS) → dopłaty globalne. EXPRESS jest w tym samym miejscu co wcześniej, tylko liczony od ceny po rabacie.
+- **Migracja (aktualizuje D-212):** kombinacja bez użytecznej ceny za sztukę (brak, ≤ 0, znacznik `__deleted__`) liczy się dokładnie jak przed zmianą: Kreda 350g i 200g → tabela kredy, Satyna 350g → tabela satyny, Modigliani 260g → satyna × (1 + `modifier-modigliani`), zawsze wariant bez składania, łącznie ze starym trybem `${customPrefix}1` z D-212 — bez rabatu i minimum. 15x15 i Winietka nie mają tabeli: bez ceny za sztukę → „—" i blokada koszyka (D-102). Stare klucze `zaproszenia-*`/`zaproszenia-satyna-*` zostają nietknięte.
+- **Aktualizuje D-206:** Zaproszenia mają papier jako wymiar ceny (4 materiały), nie „indywidualnie, bez zmian".
+- **Rozbieżność z D-113 (tylko opis, bez zmiany):** D-113 mówi „EXPRESS per koszyk"; w Zaproszeniach EXPRESS jest nakładany per pozycja (jak w pozostałych kategoriach przez `cart.setExpressForAll`), a w cenie za sztukę po rabacie i przed dopłatami globalnymi.
+- **Do potwierdzenia (klientka):** próg rabatu, stawka 10% i minimum 30 szt. — każde zmienialne w jednym miejscu.
+- **Status:** OBOWIĄZUJE.
+
 ### D-216 Trwałe usunięcie (✕) działa we WSZYSTKICH kategoriach, nie tylko na liście dozwolonej
 
 - **Data:** 2026-12-09
@@ -186,7 +198,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 ### D-206 Papier jako wymiar ceny w pozostałych kategoriach
 
 - **Data:** 2026-11-14
-- **Decyzja:** Vouchery docelowo jak Dyplomy. Ulotki bez wariantów gramatury, cena od ilości. Zaproszenia wyceniane indywidualnie, bez zmian. Plakaty A4-A3 bez zmian w modelu. Broszury: model nieustalony, czeka na klientkę. Kolejne kategorie korzystają z jednego wspólnego mechanizmu, nie z kopii logiki Dyplomów.
+- **Decyzja:** Vouchery docelowo jak Dyplomy. Ulotki bez wariantów gramatury, cena od ilości. Zaproszenia wyceniane indywidualnie, bez zmian (zaktualizowane przez D-217: cennik za sztukę wg materiału). Plakaty A4-A3 bez zmian w modelu. Broszury: model nieustalony, czeka na klientkę. Kolejne kategorie korzystają z jednego wspólnego mechanizmu, nie z kopii logiki Dyplomów.
 - **Status:** KIERUNEK. Wspólny mechanizm wymaga ADR w `devdocs/adr/`.
 
 ### D-207 Vouchery i Broszury w „Papier do kilku kategorii"
@@ -235,7 +247,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Tryb jest niezależny dla kredy i satyny.** Mnożniki Modigliani/EXPRESS i dopłaty globalne liczone są po bazie per-unit, w niezmienionej kolejności (D-113).
 - **Powód:** umożliwia stopniowe przejście cennika Zaproszeń na model „za sztukę" bez psucia aktualnych wariantów — kombinacje bez ceny za 1 szt. działają dokładnie jak wcześniej. Formularz klienta (format, papier, strony, składanie, ilość) bez zmian.
 - **Konsekwencja:** klucz `${customPrefix}1` ma w panelu etykietę „Cena za 1 szt" (nie „próg 1 szt"). Bez zmian modelu danych, GAS ani innych kategorii.
-- **Status:** OBOWIĄZUJE.
+- **Status:** OBOWIĄZUJE. Zaktualizowane przez D-217 (cennik za sztukę `zaproszenia-szt-…-1` ma pierwszeństwo; ta reguła działa dalej jako stara ścieżka, formularz bez „Składane").
 
 ### D-213 Wizytówki DELUXE: wyceniane w kalkulatorze z cennika w Ustawieniach
 
