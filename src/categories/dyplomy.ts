@@ -115,11 +115,16 @@ function kredaGramaturaPriceMap(format: DyplomyPaperFormat, qty: number): Map<nu
     prices.set(table.gramatura, price);
   }
 
-  for (const material of getCombinedMaterials(dyplomyMaterialCategoryId(format))) {
-    const match = /^kreda-(\d+)$/.exec(material.id);
-    if (!match) continue;
-    const price = tierPriceForQty(material.tiers, qty);
-    if (price !== null) prices.set(Number(match[1]), price);
+  // A3 nie ma kategorii materiałów „Dodaj materiał" (dyplomyA3) — jego cennik
+  // pochodzi WYŁĄCZNIE z tabel-podkategorii (size a3), nigdy z „Dodaj materiał".
+  // Dlatego dyplomyMaterialCategoryId NIE jest dla A3 wołane (D-219).
+  if (format !== "A3") {
+    for (const material of getCombinedMaterials(dyplomyMaterialCategoryId(format))) {
+      const match = /^kreda-(\d+)$/.exec(material.id);
+      if (!match) continue;
+      const price = tierPriceForQty(material.tiers, qty);
+      if (price !== null) prices.set(Number(match[1]), price);
+    }
   }
 
   return prices;
@@ -180,11 +185,14 @@ export function getDyplomyKredaMaterials(format: DyplomyPaperFormat): DyplomyKre
     byGramatura.set(table.gramatura, { gramatura: table.gramatura, points: table.points });
   }
 
-  for (const material of getCombinedMaterials(dyplomyMaterialCategoryId(format))) {
-    const match = /^kreda-(\d+)$/.exec(material.id);
-    if (!match) continue;
-    const gramatura = Number(match[1]);
-    byGramatura.set(gramatura, { gramatura, tiers: material.tiers });
+  // A3: tylko tabele-podkategorie, bez „Dodaj materiał" (jak w kredaGramaturaPriceMap, D-219).
+  if (format !== "A3") {
+    for (const material of getCombinedMaterials(dyplomyMaterialCategoryId(format))) {
+      const match = /^kreda-(\d+)$/.exec(material.id);
+      if (!match) continue;
+      const gramatura = Number(match[1]);
+      byGramatura.set(gramatura, { gramatura, tiers: material.tiers });
+    }
   }
 
   return [...byGramatura.values()].sort((a, b) => a.gramatura - b.gramatura);
@@ -199,7 +207,7 @@ export function resolveDyplomyKreda350Price(
 }
 
 export interface DyplomyOptions {
-  format?: "A4" | "A5";
+  format?: "A4" | "A5" | "A3";
   qty: number;
   isSatin: boolean;
   isModigliani?: boolean;
@@ -230,6 +238,21 @@ export function calculateDyplomy(options: DyplomyOptions) {
   const usingNewPaperModel = options.isModigliani
     ? newKreda350Price !== null
     : newKredaPrice !== null;
+
+  // D-219: A3 liczy się WYŁĄCZNIE z tabel papieru A3. Bez wycenionej tabeli
+  // (brak cen, gramatura powyżej najwyższej wycenionej, Modigliani bez kredy
+  // 350g A3) — brak ceny, NIGDY fallback na starą płaską tabelę dyplomy-qty-*
+  // (D-111 dotyczy tylko A4/A5). Widok pokazuje „—" i blokuje koszyk (D-102).
+  if (!usingNewPaperModel && format === "A3") {
+    return {
+      tierPrice: null,
+      basePrice: null,
+      modifiersTotal: 0,
+      totalPrice: null,
+      appliedModifiers: [],
+      usingNewPaperModel,
+    };
+  }
 
   let tierPrice: number | null;
   let basePrice: number | null;
