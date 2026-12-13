@@ -21,6 +21,7 @@ import {
   type VariantDefinition,
 } from "../services/priceService";
 import { classifyPlakatySolwentKey } from "../core/productCat";
+import { ZAPROSZENIA_SZT_KEY_PREFIX } from "../core/zaproszeniaSzt";
 import { surchargeCategoryIdFor } from "../core/surchargeCategories";
 import { getDefaultPricesMap, getInterpolatedPrice } from "../core/compat";
 import { getExpressRate } from "../core/modifiers";
@@ -239,7 +240,18 @@ export function getRenderableProducts(categoryId: string): RenderableProduct[] {
     // Foliowane). Wykluczamy je, żeby Soft touch pojawiał się wyłącznie po
     // wybraniu rodzaju SoftTouch. Freeform klucze custom-podgrup nie pasują
     // do natywnego kształtu i renderują się tu normalnie.
-    .filter((p) => !isWizytowkiNativeProduct(p));
+    .filter((p) => !isWizytowkiNativeProduct(p))
+    // Cennik Zaproszeń „za sztukę" (zaproszenia-szt-…-1) liczy natywny
+    // kalkulator Zaproszeń (materiał × format × strony). Gdyby prefiks trafił
+    // do rejestru podgrup (np. przez nadanie etykiety), nie może wyciec tu
+    // jako osobna karta ilościowa.
+    .filter(
+      (p) =>
+        !(
+          p.categoryId === "zaproszenia" &&
+          p.subcategoryPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX)
+        )
+    );
 
   return sortProductsByOrder(eligible, freshSubgroups, variantsByIdentity)
     .map((p) => {

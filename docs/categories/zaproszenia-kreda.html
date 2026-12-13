@@ -8,8 +8,11 @@
       <option value="A6">A6 (105x148mm)</option>
       <option value="A5">A5 (148x210mm)</option>
       <option value="DL">DL (99x210mm)</option>
+      <option value="15x15">15x15 (150x150mm)</option>
+      <option value="Winietka">Winietka</option>
     </select>
     <div id="zapFormat-hint" class="ghost-hint"></div>
+    <div id="zapWinietka-hint" class="hint" hidden></div>
   </div>
 
   <div class="form-group">
@@ -18,12 +21,6 @@
       <option value="1">Jednostronne</option>
       <option value="2">Dwustronne</option>
     </select>
-  </div>
-
-  <div class="form-group">
-    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-      <input type="checkbox" id="zapFolded"> Składane (2x format)
-    </label>
   </div>
 
   <div class="form-group">
@@ -36,25 +33,10 @@
   <div class="form-group">
     <label for="zapPaper">Papier:</label>
     <select id="zapPaper">
-      <optgroup label="Kreda (standard)">
-        <option value="kreda_130">130g Kreda</option>
-        <option value="kreda_170">170g Kreda</option>
-        <option value="kreda_200" selected>200g Kreda</option>
-        <option value="kreda_250">250g Kreda</option>
-        <option value="kreda_300">300g Kreda</option>
-        <option value="kreda_350">350g Kreda</option>
-      </optgroup>
-      <optgroup label="Satyna">
-        <option value="satyna_130">130g Satyna</option>
-        <option value="satyna_170">170g Satyna</option>
-        <option value="satyna_200">200g Satyna</option>
-        <option value="satyna_250">250g Satyna</option>
-        <option value="satyna_300">300g Satyna</option>
-        <option value="satyna_350">350g Satyna</option>
-      </optgroup>
-      <optgroup label="Premium">
-        <option value="modigliani">Modigliani</option>
-      </optgroup>
+      <option value="kreda350">Kreda 350g</option>
+      <option value="kreda200" selected>Kreda 200g (ekonomiczna)</option>
+      <option value="satyna350">Satyna 350g</option>
+      <option value="modigliani260">Modigliani 260g</option>
     </select>
   </div>
 
@@ -114,7 +96,7 @@
       <thead><tr><th>Ilość (szt)</th><th>Cena</th></tr></thead>
       <tbody id="zap-legend-rows"></tbody>
     </table>
-    <p class="cennik-note">* Cennik jest przełączany wg wybranego formatu, zadruku i opcji składania.</p>
+    <p class="cennik-note">* Cennik jest przełączany wg wybranego formatu, zadruku i papieru.</p>
   </div>
 </div>
 

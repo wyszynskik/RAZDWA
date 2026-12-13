@@ -9,6 +9,9 @@
  * dlatego każda jest w JEDNYM miejscu (stała tutaj albo klucz w cenniku).
  */
 
+import { formatPLN } from "./money";
+import { formatRatePercent } from "./rateLabels";
+
 export const ZAPROSZENIA_SZT_KEY_PREFIX = "zaproszenia-szt-";
 
 /** Rabat przysługuje, gdy ilość na pozycji jest WIĘKSZA niż ten próg (101+). */
@@ -159,4 +162,35 @@ export function isZaproszeniaSztDiscountQty(qty: number): boolean {
 
 export function isZaproszeniaSztBelowMinimum(qty: number): boolean {
   return qty < ZAPROSZENIA_SZT_MIN_QTY;
+}
+
+/** Etykieta wiersza rabatu, np. „Rabat −10% (od 101 szt.)". */
+export function formatZaproszeniaSztDiscountLabel(rate: number): string {
+  return `Rabat −${formatRatePercent(rate)}% (od ${ZAPROSZENIA_SZT_DISCOUNT_THRESHOLD + 1} szt.)`;
+}
+
+/** Komunikat minimum albo null, gdy ilość jest wystarczająca. */
+export function formatZaproszeniaSztMinimumMessage(qty: number): string | null {
+  if (!isZaproszeniaSztBelowMinimum(qty)) return null;
+  return `Minimum ${ZAPROSZENIA_SZT_MIN_QTY} szt. — brakuje ${ZAPROSZENIA_SZT_MIN_QTY - qty} szt.`;
+}
+
+/**
+ * Wiersze legendy w trybie za sztukę. Brak ceny → „—" (D-102), bez linii
+ * rabatu i minimum. Rabat 0% → bez linii rabatu.
+ */
+export function buildZaproszeniaSztLegendRows(
+  unitPrice: number | null,
+  discountRate: number
+): Array<[string, string]> {
+  if (unitPrice === null || !(unitPrice > 0)) return [["Cena za sztukę", "—"]];
+  const rows: Array<[string, string]> = [["Cena za sztukę", `${formatPLN(unitPrice)} / szt`]];
+  if (discountRate > 0) {
+    rows.push([
+      `od ${ZAPROSZENIA_SZT_DISCOUNT_THRESHOLD + 1} szt.`,
+      `−${formatRatePercent(discountRate)}%`,
+    ]);
+  }
+  rows.push(["minimum", `${ZAPROSZENIA_SZT_MIN_QTY} szt.`]);
+  return rows;
 }

@@ -22,6 +22,9 @@ import {
   normalizeZaproszeniaSztDiscountRate,
   parseZaproszeniaSztKey,
   parseZaproszeniaSztPrefix,
+  buildZaproszeniaSztLegendRows,
+  formatZaproszeniaSztDiscountLabel,
+  formatZaproszeniaSztMinimumMessage,
 } from "../src/core/zaproszeniaSzt";
 import pricesJson from "../src/config/prices.json";
 
@@ -284,5 +287,32 @@ describe("Zaproszenia za sztukę — brak ceny (D-102)", () => {
       calculateZaproszeniaKreda(opts({ material: "kreda200", format: "Winietka" })).totalPrice
     ).toBeNull();
     expect(calculateZaproszeniaKreda(opts({ material: "nieznany" })).totalPrice).toBeNull();
+  });
+});
+
+describe("Zaproszenia za sztukę — legenda i wiersze podsumowania", () => {
+  it("brak ceny → „—”, bez linii rabatu i minimum", () => {
+    expect(buildZaproszeniaSztLegendRows(null, 0.1)).toEqual([["Cena za sztukę", "—"]]);
+  });
+
+  it("z ceną: cena / szt, od 101 szt. −X%, minimum 30 szt.", () => {
+    const rows = buildZaproszeniaSztLegendRows(TEST_UNIT, 0.1);
+    expect(rows[0][0]).toBe("Cena za sztukę");
+    expect(rows[0][1]).toContain("/ szt");
+    expect(rows[1]).toEqual(["od 101 szt.", "−10%"]);
+    expect(rows[2]).toEqual(["minimum", "30 szt."]);
+  });
+
+  it("rabat 0% → brak linii rabatu; % bez zaokrąglania", () => {
+    expect(buildZaproszeniaSztLegendRows(TEST_UNIT, 0).map((r) => r[0])).toEqual([
+      "Cena za sztukę",
+      "minimum",
+    ]);
+    expect(formatZaproszeniaSztDiscountLabel(0.125)).toBe("Rabat −12,5% (od 101 szt.)");
+  });
+
+  it("komunikat minimum: 29 → brakuje 1 szt., 30 → brak", () => {
+    expect(formatZaproszeniaSztMinimumMessage(29)).toBe("Minimum 30 szt. — brakuje 1 szt.");
+    expect(formatZaproszeniaSztMinimumMessage(30)).toBeNull();
   });
 });
