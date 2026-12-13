@@ -14,6 +14,7 @@ import {
   formatCheckedSurchargeSummary,
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
+import { hydrateRateLabels } from "../../core/rateLabels";
 import {
   setFieldHint,
   flashFieldHints,
@@ -102,7 +103,7 @@ export const SolwentPlakatyView: View = {
           </div>
           <div class="legend-badges">
             <span class="legend-badge"><strong>Minimum:</strong> 1 m²</span>
-            <span class="legend-badge"><strong>EXPRESS:</strong> +20%</span>
+            <span class="legend-badge"><strong>EXPRESS:</strong> +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</span>
           </div>
         </div>
         ${materials
@@ -129,6 +130,10 @@ export const SolwentPlakatyView: View = {
           })
           .join("")}
       `;
+      // D-104: badge EXPRESS pokazuje żywą stawkę z klucza modifier-express.
+      // innerHTML resetuje span do tekstu domyślnego, więc hydratujemy za
+      // każdym przebudowaniem legendy (mount, zmiana materiału, prices-updated).
+      hydrateRateLabels(legend);
     };
 
     const performCalculation = () => {
