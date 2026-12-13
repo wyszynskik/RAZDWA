@@ -100,9 +100,12 @@ export interface ParsedBroszuryKey extends ParsedBroszuryPagesPrefix {
   qty: number;
 }
 
-const KEY_RE = /^broszury-katalogi-(satyna120|kreda170|kreda250)-(a4|a5|dl)-(\d+)str-(\d+)$/;
+// Liczby bez zer wiodących: jeden kanoniczny klucz na punkt cenowy.
+const KEY_RE =
+  /^broszury-katalogi-(satyna120|kreda170|kreda250)-(a4|a5|dl)-([1-9]\d*)str-([1-9]\d*)$/;
 const PREFIX_RE = /^broszury-katalogi-(satyna120|kreda170|kreda250)-(a4|a5|dl)-$/;
-const PAGES_PREFIX_RE = /^broszury-katalogi-(satyna120|kreda170|kreda250)-(a4|a5|dl)-(\d+)str-$/;
+const PAGES_PREFIX_RE =
+  /^broszury-katalogi-(satyna120|kreda170|kreda250)-(a4|a5|dl)-([1-9]\d*)str-$/;
 
 /** Parsuje klucz ceny; stary schemat, zły papier/format albo 0 → null. */
 export function parseBroszuryKey(key: string): ParsedBroszuryKey | null {
@@ -149,11 +152,13 @@ export function formatBroszuryPages(n: number): string {
 }
 
 /** Klucze Broszur w nowym schemacie, bez kluczy z nagrobkiem. */
-function liveBroszuryKeys(prices: Readonly<Record<string, unknown>>): ParsedBroszuryKey[] {
-  const out: ParsedBroszuryKey[] = [];
+function liveBroszuryKeys(
+  prices: Readonly<Record<string, unknown>>
+): Array<ParsedBroszuryKey & { key: string }> {
+  const out: Array<ParsedBroszuryKey & { key: string }> = [];
   for (const key of Object.keys(prices)) {
     const parsed = parseBroszuryKey(key);
-    if (parsed && !isTombstoned(prices, key)) out.push(parsed);
+    if (parsed && !isTombstoned(prices, key)) out.push({ ...parsed, key });
   }
   return out;
 }
@@ -189,7 +194,7 @@ export function getBroszuryPoints(
   const points: Array<{ qty: number; price: number }> = [];
   for (const k of liveBroszuryKeys(prices)) {
     if (k.paper !== paper || k.format !== format || k.pages !== pages) continue;
-    const raw = prices[buildBroszuryKey(paper, format, pages, k.qty)];
+    const raw = prices[k.key];
     if (typeof raw !== "number" || !Number.isFinite(raw) || raw <= 0) continue;
     points.push({ qty: k.qty, price: raw });
   }

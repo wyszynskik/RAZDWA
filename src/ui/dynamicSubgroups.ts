@@ -22,6 +22,7 @@ import {
 } from "../services/priceService";
 import { classifyPlakatySolwentKey } from "../core/productCat";
 import { ZAPROSZENIA_SZT_KEY_PREFIX } from "../core/zaproszeniaSzt";
+import { parseBroszuryPagesPrefix, parseBroszuryPrefix } from "../core/broszuryCennik";
 import { surchargeCategoryIdFor } from "../core/surchargeCategories";
 import { getDefaultPricesMap, getInterpolatedPrice } from "../core/compat";
 import { getExpressRate } from "../core/modifiers";
@@ -250,6 +251,16 @@ export function getRenderableProducts(categoryId: string): RenderableProduct[] {
         !(
           p.categoryId === "zaproszenia" &&
           p.subcategoryPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX)
+        )
+    )
+    // Cennik Broszur papier × format × strony (D-218) liczy natywny
+    // kalkulator Broszur — punkty nakładu nie mogą wyciec jako osobna karta.
+    .filter(
+      (p) =>
+        !(
+          p.categoryId === "broszury-katalogi" &&
+          (parseBroszuryPagesPrefix(p.subcategoryPrefix) !== null ||
+            parseBroszuryPrefix(p.subcategoryPrefix) !== null)
         )
     );
 

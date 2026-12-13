@@ -69,6 +69,8 @@ describe("broszuryCennik — klucze", () => {
       "broszury-katalogi-kreda170-a4-501str-100",
       "broszury-katalogi-kreda170-a4-12-100",
       "broszury-katalogi-kreda350g-100",
+      "broszury-katalogi-kreda170-a4-012str-100",
+      "broszury-katalogi-kreda170-a4-12str-0100",
     ]) {
       expect(parseBroszuryKey(key), key).toBeNull();
     }
