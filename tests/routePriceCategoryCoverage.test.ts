@@ -32,6 +32,7 @@ const REGISTERED_ROUTE_IDS = [
   "cad-upload",
   "artykuly-biurowe",
   "uslugi",
+  "offset",
 ];
 
 /**

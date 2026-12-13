@@ -35,6 +35,7 @@ const SIDEBAR_IDS = new Set([
   "laminowanie",
   "artykuly-biurowe",
   "uslugi",
+  "offset",
   "zamowienia-zewnetrzne",
 ]);
 
@@ -59,6 +60,7 @@ const ROUTER_TILE_IDS = new Set([
   "laminowanie",
   "artykuly-biurowe",
   "uslugi",
+  "offset",
   "zamowienia-zewnetrzne",
 ]);
 
