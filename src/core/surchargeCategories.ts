@@ -56,6 +56,7 @@ export const SURCHARGE_APPLYING_CATEGORY_IDS: ReadonlySet<string> = new Set([
   "dyplomy-eko",
   "folia",
   "laminowanie",
+  "offset",
   "plakaty-a4-a3",
   "rollup",
   "solwent",

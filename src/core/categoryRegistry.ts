@@ -215,6 +215,9 @@ export const CATEGORY_REGISTRY: CategoryRegistryEntry[] = [
     pricesJsonKeys: [],
     categoriesJsonId: "broszury-katalogi",
   },
+  // OFFSET — pusta kategoria: strukturę daje kod, ceny/progi dodaje
+  // właścicielka w Ustawieniach (D-101). Zero kluczy fabrycznych (D-102).
+  { baseId: "offset", routeIds: ["offset"], pricesJsonKeys: [], categoriesJsonId: "offset" },
 ];
 
 /**

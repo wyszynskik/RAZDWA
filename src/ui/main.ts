@@ -22,6 +22,7 @@ import { CadUploadView } from "./views/cad-upload";
 import { UstawieniaView } from "./views/ustawienia";
 import { artykulyBiuroweCategory } from "../categories/artykuly-biurowe";
 import { uslugiCategory } from "../categories/uslugi";
+import { offsetCategory } from "../categories/offset";
 import { formatPLN } from "../core/money";
 import { EXPRESS_RATE, getExpressRate } from "../core/modifiers";
 import { Cart } from "../core/cart";
@@ -1404,6 +1405,7 @@ document.addEventListener("DOMContentLoaded", () => {
   router.addRoute(UstawieniaView);
   router.addRoute(artykulyBiuroweCategory);
   router.addRoute(uslugiCategory);
+  router.addRoute(offsetCategory);
 
   const viewContainersWithResetListener = new WeakSet<HTMLElement>();
 

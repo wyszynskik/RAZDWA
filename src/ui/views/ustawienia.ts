@@ -1091,6 +1091,7 @@ const CUSTOM_SUBGROUP_CATEGORIES: ReadonlySet<string> = new Set([
   "ulotki",
   "zaproszenia",
   "broszury-katalogi",
+  "offset",
   // Plakaty A3-A0 (wielki format, trasa #/plakaty) oraz Solwent - Plakaty
   // (trasa #/solwent-plakaty) — obie zakładki odblokowane dla kreatora
   // "Dodaj cenę/wariant". Rozdzielone z jednej kategorii "solwent" w

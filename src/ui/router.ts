@@ -466,7 +466,7 @@ export class Router {
       },
       {
         title: "Wykończenie i Inne",
-        ids: ["laminowanie", "artykuly-biurowe", "uslugi", "zamowienia-zewnetrzne"],
+        ids: ["laminowanie", "artykuly-biurowe", "uslugi", "offset", "zamowienia-zewnetrzne"],
       },
     ];
 
