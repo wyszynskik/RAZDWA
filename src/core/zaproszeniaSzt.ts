@@ -1,0 +1,162 @@
+/**
+ * Zaproszenia — cennik „za sztukę" (materiał × format × strony).
+ *
+ * Czysty moduł: stałe reguł, dozwolone kombinacje, budowa i parsowanie kluczy.
+ * Bez cen — ceny są wyłącznie w cenniku (klucze `…-1`), stawka rabatu pod
+ * kluczem ZAPROSZENIA_SZT_DISCOUNT_KEY.
+ *
+ * Reguły rabatu i minimum mogą nie być jeszcze potwierdzone przez klientkę,
+ * dlatego każda jest w JEDNYM miejscu (stała tutaj albo klucz w cenniku).
+ */
+
+export const ZAPROSZENIA_SZT_KEY_PREFIX = "zaproszenia-szt-";
+
+/** Rabat przysługuje, gdy ilość na pozycji jest WIĘKSZA niż ten próg (101+). */
+export const ZAPROSZENIA_SZT_DISCOUNT_THRESHOLD = 100;
+
+/** Minimalna ilość na pozycji; poniżej cena jest widoczna, koszyk zablokowany. */
+export const ZAPROSZENIA_SZT_MIN_QTY = 30;
+
+/** Stawka rabatu (0.10 = −10%), edytowalna w Ustawieniach jak modifier-modigliani. */
+export const ZAPROSZENIA_SZT_DISCOUNT_KEY = "modifier-zaproszenia-rabat";
+
+export type ZaproszeniaSztMaterial = "kreda350" | "kreda200" | "satyna350" | "modigliani260";
+export type ZaproszeniaSztFormat = "a6" | "a5" | "dl" | "15x15" | "winietka";
+export type ZaproszeniaSztSides = "single" | "double";
+
+export const ZAPROSZENIA_SZT_MATERIALS: readonly ZaproszeniaSztMaterial[] = [
+  "kreda350",
+  "kreda200",
+  "satyna350",
+  "modigliani260",
+];
+
+export const ZAPROSZENIA_SZT_FORMATS: readonly ZaproszeniaSztFormat[] = [
+  "a6",
+  "a5",
+  "dl",
+  "15x15",
+  "winietka",
+];
+
+export const ZAPROSZENIA_SZT_SIDES: readonly ZaproszeniaSztSides[] = ["single", "double"];
+
+export const ZAPROSZENIA_SZT_MATERIAL_LABELS: Readonly<Record<ZaproszeniaSztMaterial, string>> = {
+  kreda350: "Kreda 350g",
+  kreda200: "Kreda 200g (ekonomiczna)",
+  satyna350: "Satyna 350g",
+  modigliani260: "Modigliani 260g",
+};
+
+export const ZAPROSZENIA_SZT_FORMAT_LABELS: Readonly<Record<ZaproszeniaSztFormat, string>> = {
+  a6: "A6",
+  a5: "A5",
+  dl: "DL",
+  "15x15": "15x15",
+  winietka: "Winietka",
+};
+
+export function isZaproszeniaSztMaterial(value: string): value is ZaproszeniaSztMaterial {
+  return (ZAPROSZENIA_SZT_MATERIALS as readonly string[]).includes(value);
+}
+
+export function isZaproszeniaSztFormat(value: string): value is ZaproszeniaSztFormat {
+  return (ZAPROSZENIA_SZT_FORMATS as readonly string[]).includes(value);
+}
+
+/**
+ * Winietka jest tylko jednostronna i nie występuje na Kredzie 200g.
+ * Nieznany materiał/format → niedozwolone (nigdy cudza cena).
+ */
+export function isZaproszeniaSztCombinationAllowed(
+  material: string,
+  format: string,
+  sides: string
+): boolean {
+  if (!isZaproszeniaSztMaterial(material) || !isZaproszeniaSztFormat(format)) return false;
+  if (sides !== "single" && sides !== "double") return false;
+  if (format === "winietka") return sides === "single" && material !== "kreda200";
+  return true;
+}
+
+/** Prefiks podgrupy kreatora (bez ilości), np. `zaproszenia-szt-kreda350-a5-single-`. */
+export function buildZaproszeniaSztPrefix(
+  material: ZaproszeniaSztMaterial,
+  format: ZaproszeniaSztFormat,
+  sides: ZaproszeniaSztSides
+): string {
+  return `${ZAPROSZENIA_SZT_KEY_PREFIX}${material}-${format}-${sides}-`;
+}
+
+/** Klucz ceny za 1 szt., np. `zaproszenia-szt-kreda350-a5-single-1`. */
+export function buildZaproszeniaSztKey(
+  material: ZaproszeniaSztMaterial,
+  format: ZaproszeniaSztFormat,
+  sides: ZaproszeniaSztSides
+): string {
+  return `${buildZaproszeniaSztPrefix(material, format, sides)}1`;
+}
+
+export interface ParsedZaproszeniaSztKey {
+  material: ZaproszeniaSztMaterial;
+  format: ZaproszeniaSztFormat;
+  sides: ZaproszeniaSztSides;
+}
+
+const SZT_KEY_RE =
+  /^zaproszenia-szt-(kreda350|kreda200|satyna350|modigliani260)-(a6|a5|dl|15x15|winietka)-(single|double)-1$/;
+const SZT_PREFIX_RE =
+  /^zaproszenia-szt-(kreda350|kreda200|satyna350|modigliani260)-(a6|a5|dl|15x15|winietka)-(single|double)-$/;
+
+function toParsed(m: RegExpMatchArray | null): ParsedZaproszeniaSztKey | null {
+  if (!m) return null;
+  const parsed = {
+    material: m[1] as ZaproszeniaSztMaterial,
+    format: m[2] as ZaproszeniaSztFormat,
+    sides: m[3] as ZaproszeniaSztSides,
+  };
+  return isZaproszeniaSztCombinationAllowed(parsed.material, parsed.format, parsed.sides)
+    ? parsed
+    : null;
+}
+
+/** Parsuje klucz ceny `…-1`; niedozwolona kombinacja → null. */
+export function parseZaproszeniaSztKey(key: string): ParsedZaproszeniaSztKey | null {
+  return toParsed(key.match(SZT_KEY_RE));
+}
+
+/** Parsuje prefiks kreatora `…-` (bez ilości); niedozwolona kombinacja → null. */
+export function parseZaproszeniaSztPrefix(prefix: string): ParsedZaproszeniaSztKey | null {
+  return toParsed(prefix.match(SZT_PREFIX_RE));
+}
+
+/** Wszystkie dozwolone kombinacje w kolejności materiał → format → strony. */
+export function listZaproszeniaSztCombinations(): ParsedZaproszeniaSztKey[] {
+  const out: ParsedZaproszeniaSztKey[] = [];
+  for (const material of ZAPROSZENIA_SZT_MATERIALS) {
+    for (const format of ZAPROSZENIA_SZT_FORMATS) {
+      for (const sides of ZAPROSZENIA_SZT_SIDES) {
+        if (isZaproszeniaSztCombinationAllowed(material, format, sides)) {
+          out.push({ material, format, sides });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Stawka rabatu z surowej wartości cennika: tylko liczba w (0; 1), inaczej 0
+ * (klucz usunięty, pusty, 0, ≥ 1 albo nieliczbowy → brak rabatu i brak wiersza).
+ */
+export function normalizeZaproszeniaSztDiscountRate(raw: unknown): number {
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 && raw < 1 ? raw : 0;
+}
+
+export function isZaproszeniaSztDiscountQty(qty: number): boolean {
+  return qty > ZAPROSZENIA_SZT_DISCOUNT_THRESHOLD;
+}
+
+export function isZaproszeniaSztBelowMinimum(qty: number): boolean {
+  return qty < ZAPROSZENIA_SZT_MIN_QTY;
+}

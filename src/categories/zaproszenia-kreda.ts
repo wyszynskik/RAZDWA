@@ -1,7 +1,17 @@
 import { getPrice } from "../services/priceService";
-import { resolveStoredPrice, getDefaultPricesMap } from "../core/compat";
+import { resolveStoredPrice, resolveStoredPriceOrNull, getDefaultPricesMap } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import { isTombstoned } from "../core/tombstones";
+import {
+  ZAPROSZENIA_SZT_DISCOUNT_KEY,
+  buildZaproszeniaSztKey,
+  isZaproszeniaSztBelowMinimum,
+  isZaproszeniaSztCombinationAllowed,
+  isZaproszeniaSztDiscountQty,
+  normalizeZaproszeniaSztDiscountRate,
+  type ZaproszeniaSztFormat,
+  type ZaproszeniaSztMaterial,
+} from "../core/zaproszeniaSzt";
 
 const pricingData: any = getPrice("zaproszeniaKreda");
 
@@ -14,6 +24,12 @@ export interface ZaproszeniaKredaOptions {
   isModigliani: boolean;
   express: boolean;
   checkedSurchargeIds?: string[];
+  /**
+   * Materiał cennika „za sztukę" (kreda350 | kreda200 | satyna350 |
+   * modigliani260). Bez tego pola liczenie jest dokładnie takie jak przed
+   * wprowadzeniem cennika za sztukę (isSatin/isModigliani/isFolded).
+   */
+  material?: string;
 }
 
 export interface ZaproszeniaKredaResult {
@@ -22,6 +38,15 @@ export interface ZaproszeniaKredaResult {
   interpolated: boolean;
   mode: ZaproszeniaPricingMode;
   unitPrice?: number;
+  /** Tylko ścieżka `material`: skąd baza — nowy klucz za sztukę czy stara tabela. */
+  priceSource?: "szt" | "legacy";
+  /** Tylko cena z klucza za sztukę: stawka i kwota rabatu (0 = brak rabatu). */
+  discountRate?: number;
+  discountAmount?: number;
+  /** Baza po rabacie — od niej liczony jest EXPRESS. */
+  discountedBasePrice?: number;
+  /** Tylko cena z klucza za sztukę: ilość poniżej minimum → koszyk zablokowany. */
+  belowMinimum?: boolean;
 }
 
 export type ZaproszeniaPricingMode = "per-unit" | "tiers" | "missing";
@@ -160,6 +185,9 @@ export function resolveZaproszeniaPricing(
 export function calculateZaproszeniaKreda(
   options: ZaproszeniaKredaOptions
 ): ZaproszeniaKredaResult {
+  if (typeof options.material === "string") {
+    return calculateZaproszeniaByMaterial({ ...options, material: options.material });
+  }
   const paperBase: "kreda" | "satyna" =
     options.isSatin || options.isModigliani ? "satyna" : "kreda";
   const pricing = resolveZaproszeniaPricing(
@@ -193,4 +221,115 @@ export function calculateZaproszeniaKreda(
     ).toFixed(2)
   );
   return { basePrice, totalPrice, interpolated, mode, unitPrice };
+}
+
+/**
+ * Cena za 1 szt. z cennika „za sztukę" (klucz `zaproszenia-szt-…-1`) albo null.
+ * Znacznik __deleted__ i wartość ≤ 0/nieliczbowa → null (D-102), wtedy
+ * wywołujący wraca do starej ścieżki albo pokazuje brak ceny.
+ */
+export function resolveZaproszeniaSztUnitPrice(
+  material: string,
+  format: string,
+  sides: number
+): number | null {
+  const sidesKey = sides === 1 ? "single" : "double";
+  const formatKey = format.toLowerCase();
+  if (!isZaproszeniaSztCombinationAllowed(material, formatKey, sidesKey)) return null;
+  const key = buildZaproszeniaSztKey(
+    material as ZaproszeniaSztMaterial,
+    formatKey as ZaproszeniaSztFormat,
+    sidesKey
+  );
+  // Znacznik __deleted__ sprawdzany też w mapie defaultPrices (jak dla -1 z
+  // D-212) — resolveStoredPriceOrNull widzi tylko IDB/localStorage.
+  const defaults = getDefaultPricesMap();
+  if (isTombstoned(defaults, key)) return null;
+  const fallback = defaults[key];
+  const value = resolveStoredPriceOrNull(key, typeof fallback === "number" ? fallback : NaN);
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** Stawka rabatu za sztukę z cennika; usunięta/pusta/spoza (0; 1) → 0. */
+export function resolveZaproszeniaSztDiscountRate(): number {
+  const defaults = getDefaultPricesMap();
+  if (isTombstoned(defaults, ZAPROSZENIA_SZT_DISCOUNT_KEY)) return 0;
+  const fallback = defaults[ZAPROSZENIA_SZT_DISCOUNT_KEY];
+  return normalizeZaproszeniaSztDiscountRate(
+    resolveStoredPriceOrNull(
+      ZAPROSZENIA_SZT_DISCOUNT_KEY,
+      typeof fallback === "number" ? fallback : NaN
+    )
+  );
+}
+
+const LEGACY_FORMATS: Readonly<Record<string, string>> = { a6: "A6", a5: "A5", dl: "DL" };
+
+/**
+ * Ścieżka z wybranym materiałem. Kolejność (tylko cena z klucza za sztukę):
+ * baza = cena × ilość → rabat (ilość > progu) → × (1 + EXPRESS) → dopłaty
+ * globalne. Bez ceny za sztukę liczy się DOKŁADNIE starą ścieżką (bez rabatu
+ * i minimum): kreda350/kreda200 → tabela kredy, satyna350 → tabela satyny,
+ * modigliani260 → satyna × (1 + modifier-modigliani), zawsze bez składania.
+ */
+function calculateZaproszeniaByMaterial(
+  options: ZaproszeniaKredaOptions & { material: string }
+): ZaproszeniaKredaResult {
+  const missing: ZaproszeniaKredaResult = {
+    basePrice: null,
+    totalPrice: null,
+    interpolated: false,
+    mode: "missing",
+  };
+  const { material, qty } = options;
+  const formatKey = options.format.toLowerCase();
+  const sidesKey = options.sides === 1 ? "single" : "double";
+  if (!isZaproszeniaSztCombinationAllowed(material, formatKey, sidesKey)) return missing;
+
+  const unitPrice = resolveZaproszeniaSztUnitPrice(material, formatKey, options.sides);
+  if (unitPrice !== null) {
+    const basePrice = parseFloat((unitPrice * qty).toFixed(2));
+    const discountRate = isZaproszeniaSztDiscountQty(qty) ? resolveZaproszeniaSztDiscountRate() : 0;
+    const discountAmount = parseFloat((basePrice * discountRate).toFixed(2));
+    const discountedBasePrice = parseFloat((basePrice - discountAmount).toFixed(2));
+    const expressRate = options.express
+      ? resolveStoredPrice("modifier-express", pricingData.modifiers.express)
+      : 0;
+    const totalPriceBeforeSurcharges = parseFloat(
+      (discountedBasePrice * (1 + expressRate)).toFixed(2)
+    );
+    const totalPrice = parseFloat(
+      applySurcharges(
+        "zaproszenia",
+        totalPriceBeforeSurcharges,
+        options.checkedSurchargeIds ?? []
+      ).toFixed(2)
+    );
+    return {
+      basePrice,
+      totalPrice,
+      interpolated: false,
+      mode: "per-unit",
+      unitPrice,
+      priceSource: "szt",
+      discountRate,
+      discountAmount,
+      discountedBasePrice,
+      belowMinimum: isZaproszeniaSztBelowMinimum(qty),
+    };
+  }
+
+  const legacyFormat = LEGACY_FORMATS[formatKey];
+  if (!legacyFormat) return missing;
+  const legacy = calculateZaproszeniaKreda({
+    format: legacyFormat,
+    qty,
+    sides: options.sides,
+    isFolded: false,
+    isSatin: material === "satyna350",
+    isModigliani: material === "modigliani260",
+    express: options.express,
+    checkedSurchargeIds: options.checkedSurchargeIds,
+  });
+  return { ...legacy, priceSource: "legacy" };
 }
