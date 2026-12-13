@@ -103,7 +103,7 @@ test("Zaproszenia: wiersz dopłaty i cena +40%", async ({ page }) => {
   await expect(async () => {
     await page.selectOption("#zapFormat", "A6");
     await page.selectOption("#zapSides", "1");
-    await page.selectOption("#zapPaper", "kreda_130");
+    await page.selectOption("#zapPaper", "kreda_200");
     await page.fill("#zapQty", "50");
     await expect(page.locator("#resTotalPrice")).toContainText("zł", { timeout: 1500 });
   }).toPass({ timeout: 10000 });

@@ -1022,3 +1022,48 @@ describe("resolveProductCardTitle", () => {
     expect(resolveProductCardTitle("Wariant premium", "Grupa")).toBe("Wariant premium");
   });
 });
+
+describe("getRenderableProducts — Zaproszenia za sztukę nie wyciekają jako karta", () => {
+  beforeEach(() => {
+    const storage: Record<string, string> = {};
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storage[k] ?? null,
+      setItem: (k: string, v: string) => {
+        storage[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete storage[k];
+      },
+    };
+    resetPrices();
+  });
+
+  afterEach(() => {
+    setVariantDefinitions([]);
+    delete (globalThis as any).localStorage;
+    resetPrices();
+  });
+
+  it("prefiks zaproszenia-szt- pomijany, zwykła podgrupa zaproszeń renderowana (kontrola)", () => {
+    setVariantDefinitions([
+      makeVariant({
+        key: "zaproszenia-szt-kreda350-a5-single-1",
+        categoryId: "zaproszenia",
+        subcategoryPrefix: "zaproszenia-szt-kreda350-a5-single-",
+        calcScheme: "interpolated",
+      }),
+      makeVariant({
+        key: "zaproszenia-wlasna-10",
+        categoryId: "zaproszenia",
+        subcategoryPrefix: "zaproszenia-wlasna-",
+        calcScheme: "interpolated",
+      }),
+    ]);
+    setPrice("defaultPrices", {
+      "zaproszenia-szt-kreda350-a5-single-1": 3,
+      "zaproszenia-wlasna-10": 30,
+    });
+    const prefixes = getRenderableProducts("zaproszenia").map((p) => p.subcategoryPrefix);
+    expect(prefixes).toEqual(["zaproszenia-wlasna-"]);
+  });
+});
