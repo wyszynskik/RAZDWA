@@ -5239,6 +5239,23 @@ export const UstawieniaView: View = {
       for (const surcharge of getSurchargeDefinitions()) {
         rendered.add(buildSurchargeAssignmentKey(surcharge.id));
       }
+      // Materiały dynamiczne (mat__{kategoria}__{id}) i formaty CAD
+      // (__cad_format__{id}) — ta sama sytuacja co dopłaty: wpis rejestru bez
+      // wpisu w `prices` (ceny pod osobnymi kluczami progów/stawek). Usuwa się
+      // je w „Usuń dodany materiał" / „Usuń format CAD", które kasują wpis
+      // RAZEM z cenami; ✕ tutaj skasowałby sam wpis i osierocił ceny. Lista
+      // z TEGO SAMEGO źródła co te selecty (getDeletableMaterials po
+      // DELETE_MATERIAL_CATEGORY_OPTIONS, getDynamicCadFormats), a klucz
+      // budowany jak w ich przyciskach — wpis, którego selecty nie pokazują
+      // (prawdziwy sierota), zostaje tu z ✕.
+      for (const opt of DELETE_MATERIAL_CATEGORY_OPTIONS) {
+        for (const material of getDeletableMaterials(opt.value)) {
+          rendered.add(buildMaterialAssignmentKey(opt.value, material.id));
+        }
+      }
+      for (const format of getDynamicCadFormats()) {
+        rendered.add(buildCadFormatAssignmentKey(format.id));
+      }
 
       const unrendered = computeUnrenderedDeletableKeys(
         Object.keys(prices),
