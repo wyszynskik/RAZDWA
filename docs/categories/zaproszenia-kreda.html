@@ -24,6 +24,12 @@
   </div>
 
   <div class="form-group">
+    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+      <input type="checkbox" id="zapFolded"> Składane (2x format)
+    </label>
+  </div>
+
+  <div class="form-group">
     <label for="zapQty">Ilość (szt):</label>
     <input type="number" id="zapQty" min="10" step="1" placeholder="ilość" inputmode="numeric">
     <div class="hint">Tabela obejmuje nakłady od 10 do 150 szt.</div>
@@ -96,7 +102,7 @@
       <thead><tr><th>Ilość (szt)</th><th>Cena</th></tr></thead>
       <tbody id="zap-legend-rows"></tbody>
     </table>
-    <p class="cennik-note">* Cennik jest przełączany wg wybranego formatu, zadruku i papieru.</p>
+    <p class="cennik-note">* Cennik jest przełączany wg wybranego formatu, zadruku, papieru i opcji składania.</p>
   </div>
 </div>
 

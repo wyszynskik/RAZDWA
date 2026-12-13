@@ -46,6 +46,8 @@ export const ZaproszeniaKredaView: View = {
       const sidesSel = container.querySelector("#zapSides") as HTMLSelectElement;
       const qtyInput = container.querySelector("#zapQty") as HTMLInputElement;
       const paperSel = container.querySelector("#zapPaper") as HTMLSelectElement;
+      // Składane = stary mechanizm (progi `…-skladane-`), bez ceny za sztukę.
+      const foldedCheck = container.querySelector("#zapFolded") as HTMLInputElement | null;
       const envelopeEnabled = container.querySelector("#zapEnvelopeEnabled") as HTMLInputElement;
       const envelopeFields = container.querySelector("#zapEnvelopeFields") as HTMLElement;
       const envelopeTypeSel = container.querySelector("#zapEnvelopeType") as HTMLSelectElement;
@@ -118,9 +120,10 @@ export const ZaproszeniaKredaView: View = {
         const format = formatSel.value || "A6";
         const sidesNum = parseInt(sidesSel.value, 10) || 1;
         const sidesKey = sidesNum === 1 ? "single" : "double";
-        // Składane zniknęło z formularza (2026-12-13) — zawsze wariant normal.
-        const foldKey = "normal";
-        const foldStorageKey = "normal";
+        // Składane (decyzja 2026-12-13): stare progi składane, bez ceny za sztukę.
+        const isFolded = Boolean(foldedCheck?.checked);
+        const foldKey = isFolded ? "folded" : "normal";
+        const foldStorageKey = isFolded ? "skladane" : "normal";
         const paperVal = paperSel.value;
         const isSatin = paperVal === "satyna350" || paperVal === "modigliani260";
         const paperBase: "kreda" | "satyna" = isSatin ? "satyna" : "kreda";
@@ -150,13 +153,13 @@ export const ZaproszeniaKredaView: View = {
           .sort((a, b) => a - b);
 
         if (legendTitle) {
-          legendTitle.innerText = `CENNIK ZAPROSZENIA ${format.toUpperCase()} ${sidesNum === 1 ? "JEDNOSTRONNE" : "DWUSTRONNE"}`;
+          legendTitle.innerText = `CENNIK ZAPROSZENIA ${format.toUpperCase()} ${sidesNum === 1 ? "JEDNOSTRONNE" : "DWUSTRONNE"}${isFolded ? " SKŁADANE" : ""}`;
         }
         if (legendSubtitle) {
           legendSubtitle.innerText = "Cennik dla aktualnie wybranego wariantu.";
         }
         if (legendModeBadge) {
-          legendModeBadge.textContent = `Wariant: ${format}, ${sidesNum === 1 ? "jednostronne" : "dwustronne"}, ${materialLabel(paperVal)}`;
+          legendModeBadge.textContent = `Wariant: ${format}, ${sidesNum === 1 ? "jednostronne" : "dwustronne"}${isFolded ? ", składane" : ""}, ${materialLabel(paperVal)}`;
         }
 
         legendRows.replaceChildren();
@@ -173,13 +176,19 @@ export const ZaproszeniaKredaView: View = {
         // Cennik za sztukę (materiał × format × strony): cena za 1 szt. + linie
         // rabatu i minimum. Bez ceny: 15x15/Winietka → „—" (D-102), pozostałe
         // formaty → dawna legenda poniżej (stara ścieżka liczenia).
-        const sztUnitPrice = resolveZaproszeniaSztUnitPrice(paperVal, format, sidesNum);
+        // Składane: klucz za sztukę nie jest czytany; 15x15/Winietka nie mają
+        // starych progów składanych → „—".
+        const sztUnitPrice = isFolded
+          ? null
+          : resolveZaproszeniaSztUnitPrice(paperVal, format, sidesNum);
         if (sztUnitPrice !== null || !LEGACY_FORMATS.has(format)) {
           if (legendSubtitle) {
             legendSubtitle.innerText =
               sztUnitPrice !== null
                 ? "Cena liczona za sztukę × ilość."
-                : "Brak ceny za sztukę dla tego wariantu.";
+                : isFolded
+                  ? "Brak cennika składanych dla tego formatu."
+                  : "Brak ceny za sztukę dla tego wariantu.";
           }
           for (const [label, value] of buildZaproszeniaSztLegendRows(
             sztUnitPrice,
@@ -192,7 +201,7 @@ export const ZaproszeniaKredaView: View = {
 
         // Tryb „per-unit": jeśli wariant ma użyteczną cenę za 1 szt., legenda
         // pokazuje jeden wiersz „cena / szt" zamiast tabeli progów (D-212).
-        const pricing = resolveZaproszeniaPricing(format, 1, sidesNum, false, paperBase);
+        const pricing = resolveZaproszeniaPricing(format, 1, sidesNum, isFolded, paperBase);
         if (pricing.mode === "per-unit" && typeof pricing.unitPrice === "number") {
           if (legendSubtitle) {
             legendSubtitle.innerText = "Cena liczona za sztukę × ilość.";
@@ -259,6 +268,7 @@ export const ZaproszeniaKredaView: View = {
       });
       sidesSel?.addEventListener("change", updateLegend);
       paperSel?.addEventListener("change", updateLegend);
+      foldedCheck?.addEventListener("change", updateLegend);
       applyWinietkaConstraints();
       updateEnvelopeVisibility();
 
@@ -302,7 +312,7 @@ export const ZaproszeniaKredaView: View = {
           format: formatSel.value,
           qty,
           sides,
-          isFolded: false,
+          isFolded: Boolean(foldedCheck?.checked),
           isSatin,
           isModigliani,
           express: ctx.expressMode,
@@ -323,7 +333,9 @@ export const ZaproszeniaKredaView: View = {
             fallbackHint,
             LEGACY_FORMATS.has(options.format)
               ? "Brak ceny dla tego wariantu — próg został usunięty w Ustawieniach. Uzupełnij cennik."
-              : "Brak ceny za sztukę dla tego wariantu — uzupełnij cennik w Ustawieniach."
+              : options.isFolded
+                ? "Brak ceny dla składanych w tym formacie."
+                : "Brak ceny za sztukę dla tego wariantu — uzupełnij cennik w Ustawieniach."
           );
           setButtonGuarded(addToCartBtn, false);
           ctx.updateLastCalculated(0, "Zaproszenia");
@@ -362,7 +374,7 @@ export const ZaproszeniaKredaView: View = {
         const breakdownRows: Array<{ label: string; value: string; isTotal?: boolean }> = [
           {
             label: "Parametry",
-            value: `${options.qty} szt, ${options.format}, ${options.sides === 1 ? "jednostronne" : "dwustronne"}, ${materialLabel(paperVal)}`,
+            value: `${options.qty} szt, ${options.format}, ${options.sides === 1 ? "jednostronne" : "dwustronne"}${options.isFolded ? ", składane" : ""}, ${materialLabel(paperVal)}`,
           },
           result.mode === "per-unit" && typeof result.unitPrice === "number"
             ? {
@@ -502,7 +514,7 @@ export const ZaproszeniaKredaView: View = {
         ctx.cart.addItem({
           id: `zap-${Date.now()}`,
           category: "Zaproszenia Kreda",
-          name: `Zaproszenia ${options.format} ${options.sides === 1 ? "1-str" : "2-str"}`,
+          name: `Zaproszenia ${options.format} ${options.sides === 1 ? "1-str" : "2-str"}${options.isFolded ? " składane" : ""}`,
           quantity: options.qty,
           unit: "szt",
           unitPrice: result.totalPrice / options.qty,
