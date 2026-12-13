@@ -17,6 +17,15 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-219 Dyplomy: format A3 tylko z tabel papieru A3
+
+- **Data:** 2026-12-13 (decyzje Karola)
+- **Decyzja:** W głównym formularzu Dyplomów (nie Ekonomicznym) klient wybiera rozmiar A3 obok A4 i A5. A3 wycenia się WYŁĄCZNIE z tabel papieru A3 dodanych w Ustawieniach (kreator „Dodaj wariant", `materialSizeOptions` z rozmiarem `a3`, np. „kreda 250g"). Bez tabeli A3 — cena „—" i zablokowany koszyk (D-102), nigdy fallback na starą płaską tabelę `dyplomy-qty-*` (D-111 dotyczy tylko A4/A5) ani na „Dodaj materiał" (kategoria `dyplomyA3` nie istnieje i nie jest czytana).
+- **Wybór papieru bez zmian:** `#dypPaper` ma te same 13 opcji co dotąd (Kreda 130–350, Satyna 130–350, Modigliani), ta sama kolejność i `value`. A3 dochodzi tylko jako rozmiar w `#dypFormat`. Żadna opcja nie znika.
+- **Cennik A3:** interpolacja po ilości i po gramaturze jak w A4/A5 (D-110): dokładny punkt wprost, między punktami liniowo, powyżej ostatniego punktu cena/szt × ilość; poniżej najniższej wycenionej gramatury — cena tej najniższej (D-201). Satyna gramatury G = cena kredy G (A3) × (1 + `modifier-satyna`); Modigliani = kreda 350g (A3) × (1 + satyna) × (1 + `modifier-modigliani`) (D-201). Gramatura powyżej najwyższej wycenionej tabeli A3 → „—" (bez fallbacku, inaczej niż A4/A5). Modigliani bez wycenionej kredy 350g A3 → „—".
+- **Poza zakresem:** zmiana cen, opcji lub kolejności papierów A4/A5; nowa kategoria materiałów `dyplomyA3`; Dyplomy Ekonomiczne (mają własny format A3).
+- **Status:** OBOWIĄZUJE.
+
 ### D-218 Broszury: cennik papier × format × liczba stron × nakład
 
 - **Data:** 2026-12-13 (decyzje Karola)

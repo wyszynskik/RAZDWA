@@ -421,7 +421,7 @@
     <div class="cad-options-list">
       <label class="cad-option-item">
         <input type="checkbox" id="cad-opt-zadruk25">
-        <span>Zadruk &gt;25% (+50%)</span>
+        <span>Zadruk &gt;25% (+<span data-rate-key="modifier-druk-zadruk25" data-rate-default="0.5">50</span>%)</span>
       </label>
       <label class="cad-option-item">
         <input type="checkbox" id="cad-opt-scale">
@@ -429,7 +429,7 @@
       </label>
       <label class="cad-option-item">
         <input type="checkbox" id="cad-opt-email">
-        <span>Wysyłka e-mail (+1 zł)</span>
+        <span>Wysyłka e-mail (+<span data-rate-fixed="druk-email" data-rate-default="1">1,00</span> zł)</span>
       </label>
     </div>
   </div>
@@ -479,7 +479,7 @@
       <div class="cad-extra-option">
         <label class="cad-option-item">
           <input type="checkbox" id="cad-opt-klient-skladanie">
-          <span>Składanie od klienta (4,00 zł/szt)</span>
+          <span>Składanie od klienta (<span data-rate-fixed="cad-klient-skladanie" data-rate-default="4">4,00</span> zł/szt)</span>
         </label>
         <div id="cad-klient-skladanie-qty-row" style="display:none" class="row cad-row-tight cad-qty-row">
           <label for="cad-klient-skladanie-qty">Ilość (szt):</label>
@@ -489,7 +489,7 @@
       <div class="cad-extra-option">
         <label class="cad-option-item">
           <input type="checkbox" id="cad-opt-nieformatowe-skladanie">
-          <span>Składanie nieformatowych (2,50 zł/m²)</span>
+          <span>Składanie nieformatowych (<span data-rate-fixed="cad-nieformatowe-skladanie" data-rate-default="2.5">2,50</span> zł/m²)</span>
         </label>
         <div id="cad-nieformatowe-skladanie-qty-row" style="display:none" class="row cad-row-tight cad-qty-row">
           <label for="cad-nieformatowe-skladanie-qty">Ilość (m²):</label>
@@ -499,7 +499,7 @@
       <div class="cad-extra-option">
         <label class="cad-option-item">
           <input type="checkbox" id="cad-opt-paski-wzmacniajace">
-          <span>Doklejanie pasków wzmacn. (0,80 zł/szt)</span>
+          <span>Doklejanie pasków wzmacn. (<span data-rate-fixed="cad-paski-wzmacniajace" data-rate-default="0.8">0,80</span> zł/szt)</span>
         </label>
         <div id="cad-paski-wzmacniajace-qty-row" style="display:none" class="row cad-row-tight cad-qty-row">
           <label for="cad-paski-wzmacniajace-qty">Ilość (szt):</label>

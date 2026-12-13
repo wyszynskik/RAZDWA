@@ -85,9 +85,16 @@ export const DyplomyView: View = {
       const breakdownBox = container.querySelector("#dypBreakdown") as HTMLElement;
       const legendRows = container.querySelector("#dyp-legend-rows") as HTMLElement | null;
 
+      // Format wybrany w #dypFormat (A4/A5/A3). A3 liczy się wyłącznie z tabel
+      // papieru A3 (D-219) — bez tabeli: „—" w wycenie i pusty stan w legendzie.
+      const readFormat = (): "A4" | "A5" | "A3" => {
+        const v = formatSel?.value;
+        return v === "A5" ? "A5" : v === "A3" ? "A3" : "A4";
+      };
+
       const updateLegend = () => {
         if (!legendRows) return;
-        const format = formatSel?.value === "A5" ? "A5" : "A4";
+        const format = readFormat();
         const kredaMaterials = getDyplomyKredaMaterials(format);
 
         // Nowy model (papier jako wymiar ceny): legenda odzwierciedla WYBRANY
@@ -133,6 +140,14 @@ export const DyplomyView: View = {
           return;
         }
 
+        // D-219: A3 nie ma starej płaskiej tabeli (dyplomy-qty-*). Bez tabeli
+        // papieru A3 pokazujemy pusty stan, nie dziedziczymy cennika A4/A5.
+        if (format === "A3") {
+          legendRows.innerHTML =
+            '<tr><td colspan="2" style="color:#64748b;padding-top:8px;">Brak cennika A3 — ceny uzupełnisz w Ustawieniach (Dyplomy → Dodaj wariant, rozmiar A3).</td></tr>';
+          return;
+        }
+
         const tiers = getResolvedDyplomyTiers();
         legendRows.innerHTML = tiers
           .map((tier) => `<tr><td>${tier.qty} szt</td><td>${formatPLN(tier.price)}</td></tr>`)
@@ -163,7 +178,7 @@ export const DyplomyView: View = {
         const gramaturaMatch = /_(\d+)$/.exec(paperVal);
         const gramatura = gramaturaMatch ? Number(gramaturaMatch[1]) : undefined;
         const options: DyplomyOptions = {
-          format: formatSel.value === "A5" ? "A5" : "A4",
+          format: readFormat(),
           qty: parseInt(qtyInput.value),
           isSatin,
           isModigliani,

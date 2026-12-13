@@ -23,7 +23,7 @@ import {
 import { getDefaultPricesMap } from "./compat";
 import { classifyVariantsIntoProducts } from "./productModel";
 
-export type DyplomyPaperFormat = "A4" | "A5";
+export type DyplomyPaperFormat = "A4" | "A5" | "A3";
 
 export interface DyplomyPaperOption {
   format: DyplomyPaperFormat;
@@ -45,16 +45,16 @@ export interface DyplomyPaperTable {
  * akceptuje też opcjonalny prefiks "kreda " (wielkość liter/spacje bez
  * znaczenia, np. "kreda 250g", "Kreda 350g") — to wciąż kreda tej gramatury,
  * patrz devdocs/DECYZJE.md. Inny prefiks (np. "satyna 250g", "modigliani")
- * lub brak gramatury w materiale, rozmiar inny niż a4/a5, pola puste → null —
- * wariant NIE jest tabelą papieru i zostaje zwykłą kartą podkategorii.
+ * lub brak gramatury w materiale, rozmiar inny niż a3/a4/a5, pola puste → null
+ * — wariant NIE jest tabelą papieru i zostaje zwykłą kartą podkategorii.
  */
 export function parseDyplomyPaperOption(option: MaterialSizeOption): DyplomyPaperOption | null {
   const materialMatch = /^(?:kreda\s+)?(\d{2,4})\s*g$/i.exec((option.material || "").trim());
   if (!materialMatch) return null;
-  const sizeMatch = /^a([45])$/i.exec((option.size || "").trim());
+  const sizeMatch = /^a([345])$/i.exec((option.size || "").trim());
   if (!sizeMatch) return null;
   return {
-    format: sizeMatch[1] === "4" ? "A4" : "A5",
+    format: `A${sizeMatch[1]}` as DyplomyPaperFormat,
     gramatura: Number(materialMatch[1]),
   };
 }
