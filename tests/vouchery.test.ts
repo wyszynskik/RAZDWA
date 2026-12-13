@@ -382,6 +382,24 @@ describe("Vouchery Category", () => {
       expect(result.modifiersTotal).toBe(0);
     });
 
+    it("powyżej max + wszystkie progi jednostronne wyzerowane → null (brak dodatnich progów)", () => {
+      // D-110 + D-102: powyżej najwyższego progu per-unit kotwiczy na najwyższym
+      // DODATNIM progu; gdy żaden nie jest dodatni, cena to "—" (null), nie 0 zł.
+      for (const qty of BASE_TIERS) {
+        setPrice(`defaultPrices.vouchery-${qty}-jed`, 0);
+      }
+      const result = quoteVouchery({
+        qty: 50,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+      });
+      expect(result.basePrice).toBeNull();
+      expect(result.totalPrice).toBeNull();
+      expect(result.modifiersTotal).toBe(0);
+    });
+
     it("brak ceny tylko strony dwustronnej → double=null, single liczy się normalnie", () => {
       // Jawnie ustawiamy obie strony progu qty=1 (nie tylko "dwu"): setPrice na
       // ścieżce "defaultPrices.*" serializuje CAŁY obiekt defaultPrices do
