@@ -22,7 +22,7 @@ test.describe("Zaproszenia — Składane", () => {
   test("A5 kreda składane liczy się starymi progami składanymi", async ({ page }) => {
     await page.selectOption("#zapFormat", "A5");
     await page.selectOption("#zapSides", "1");
-    await page.selectOption("#zapPaper", "kreda350");
+    await page.selectOption("#zapPaper", "kreda_350");
     await page.fill("#zapQty", "50");
     await page.locator("#zapQty").dispatchEvent("input");
     await expect(page.locator("#zapResult")).toBeVisible();

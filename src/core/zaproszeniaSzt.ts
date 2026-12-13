@@ -64,6 +64,32 @@ export function isZaproszeniaSztMaterial(value: string): value is ZaproszeniaSzt
   return (ZAPROSZENIA_SZT_MATERIALS as readonly string[]).includes(value);
 }
 
+/**
+ * Wartość `#zapPaper` → materiał cennika za sztukę albo stara ścieżka.
+ * Selekt ma 13 opcji z 1cef14e6 (stare `value`: kreda_130 … modigliani);
+ * tylko 4 z nich są materiałami cennika za sztukę. Nowe id (kreda200 …)
+ * też są przyjmowane, żeby nie zgubić zapisanego stanu. Pozostałe papiery
+ * liczą się dokładnie jak na 1cef14e6 (kreda_* → kreda, satyna_* → satyna).
+ */
+const ZAPROSZENIA_PAPER_TO_MATERIAL: Readonly<Record<string, ZaproszeniaSztMaterial>> = {
+  kreda_200: "kreda200",
+  kreda_350: "kreda350",
+  satyna_350: "satyna350",
+  modigliani: "modigliani260",
+};
+
+export type ZaproszeniaPaperSelection =
+  | { material: ZaproszeniaSztMaterial }
+  | { legacy: { isSatin: boolean; isModigliani: boolean } };
+
+export function resolveZaproszeniaPaper(value: string): ZaproszeniaPaperSelection {
+  const v = String(value ?? "").trim();
+  if (isZaproszeniaSztMaterial(v)) return { material: v };
+  const material = ZAPROSZENIA_PAPER_TO_MATERIAL[v];
+  if (material) return { material };
+  return { legacy: { isSatin: v.startsWith("satyna"), isModigliani: false } };
+}
+
 export function isZaproszeniaSztFormat(value: string): value is ZaproszeniaSztFormat {
   return (ZAPROSZENIA_SZT_FORMATS as readonly string[]).includes(value);
 }

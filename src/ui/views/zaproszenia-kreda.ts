@@ -6,13 +6,14 @@ import {
   resolveZaproszeniaSztDiscountRate,
   resolveZaproszeniaSztUnitPrice,
   ZaproszeniaKredaOptions,
+  ZaproszeniaKredaResult,
 } from "../../categories/zaproszenia-kreda";
 import {
   ZAPROSZENIA_SZT_MATERIAL_LABELS,
   buildZaproszeniaSztLegendRows,
   formatZaproszeniaSztDiscountLabel,
   formatZaproszeniaSztMinimumMessage,
-  isZaproszeniaSztMaterial,
+  resolveZaproszeniaPaper,
 } from "../../core/zaproszeniaSzt";
 import { formatRatePercent } from "../../core/rateLabels";
 import { formatPLN } from "../../core/money";
@@ -81,8 +82,24 @@ export const ZaproszeniaKredaView: View = {
 
       // Formaty z dawną tabelą progów; 15x15 i Winietka mają wyłącznie cenę za sztukę.
       const LEGACY_FORMATS = new Set(["A6", "A5", "DL"]);
-      const materialLabel = (value: string): string =>
-        isZaproszeniaSztMaterial(value) ? ZAPROSZENIA_SZT_MATERIAL_LABELS[value] : value;
+      const MISSING_RESULT: ZaproszeniaKredaResult = {
+        basePrice: null,
+        totalPrice: null,
+        interpolated: false,
+        mode: "missing",
+      };
+      // 13 papierów z 1cef14e6: 4 są materiałami cennika za sztukę, pozostałe
+      // liczą się starą ścieżką (etykieta = tekst opcji).
+      const materialLabel = (value: string): string => {
+        const choice = resolveZaproszeniaPaper(value);
+        if ("material" in choice) return ZAPROSZENIA_SZT_MATERIAL_LABELS[choice.material];
+        const opt = Array.from(paperSel.options).find((o) => o.value === value);
+        return opt?.textContent?.trim() || value.replace("_", " ");
+      };
+      const paperMaterial = (value: string) => {
+        const choice = resolveZaproszeniaPaper(value);
+        return "material" in choice ? choice.material : null;
+      };
 
       // Winietka: tylko jednostronna i bez Kredy 200g. Opcje niedozwolone są
       // wyłączone; już wybrana niedozwolona wartość przestawia się na
@@ -91,7 +108,7 @@ export const ZaproszeniaKredaView: View = {
         const isWinietka = formatSel.value === "Winietka";
         const doubleOpt = sidesSel.querySelector('option[value="2"]') as HTMLOptionElement | null;
         const kreda200Opt = paperSel.querySelector(
-          'option[value="kreda200"]'
+          'option[value="kreda_200"]'
         ) as HTMLOptionElement | null;
         if (doubleOpt) doubleOpt.disabled = isWinietka;
         if (kreda200Opt) kreda200Opt.disabled = isWinietka;
@@ -100,8 +117,8 @@ export const ZaproszeniaKredaView: View = {
           sidesSel.value = "1";
           changes.push("zadruk zmieniono na jednostronny");
         }
-        if (isWinietka && paperSel.value === "kreda200") {
-          paperSel.value = "kreda350";
+        if (isWinietka && paperMaterial(paperSel.value) === "kreda200") {
+          paperSel.value = "kreda_350";
           changes.push("papier zmieniono na Kreda 350g");
         }
         if (winietkaHint) {
@@ -125,7 +142,12 @@ export const ZaproszeniaKredaView: View = {
         const foldKey = isFolded ? "folded" : "normal";
         const foldStorageKey = isFolded ? "skladane" : "normal";
         const paperVal = paperSel.value;
-        const isSatin = paperVal === "satyna350" || paperVal === "modigliani260";
+        const paperChoice = resolveZaproszeniaPaper(paperVal);
+        const material = "material" in paperChoice ? paperChoice.material : null;
+        const isSatin =
+          "legacy" in paperChoice
+            ? paperChoice.legacy.isSatin
+            : paperChoice.material === "satyna350" || paperChoice.material === "modigliani260";
         const paperBase: "kreda" | "satyna" = isSatin ? "satyna" : "kreda";
         const tiers =
           (paperBase === "satyna"
@@ -178,9 +200,9 @@ export const ZaproszeniaKredaView: View = {
         // formaty → dawna legenda poniżej (stara ścieżka liczenia).
         // Składane: klucz za sztukę nie jest czytany; 15x15/Winietka nie mają
         // starych progów składanych → „—".
-        const sztUnitPrice = isFolded
-          ? null
-          : resolveZaproszeniaSztUnitPrice(paperVal, format, sidesNum);
+        // Papiery spoza cennika za sztukę (9 z 13): klucz za sztukę nieczytany.
+        const sztUnitPrice =
+          isFolded || !material ? null : resolveZaproszeniaSztUnitPrice(material, format, sidesNum);
         if (sztUnitPrice !== null || !LEGACY_FORMATS.has(format)) {
           if (legendSubtitle) {
             legendSubtitle.innerText =
@@ -188,7 +210,9 @@ export const ZaproszeniaKredaView: View = {
                 ? "Cena liczona za sztukę × ilość."
                 : isFolded
                   ? "Brak cennika składanych dla tego formatu."
-                  : "Brak ceny za sztukę dla tego wariantu.";
+                  : !material
+                    ? "Brak cennika dla tego papieru w tym formacie."
+                    : "Brak ceny za sztukę dla tego wariantu.";
           }
           for (const [label, value] of buildZaproszeniaSztLegendRows(
             sztUnitPrice,
@@ -306,8 +330,14 @@ export const ZaproszeniaKredaView: View = {
         setFieldHint(qtyHint, null);
         setFieldHint(fallbackHint, null);
         const paperVal = paperSel.value;
-        const isSatin = paperVal === "satyna350";
-        const isModigliani = paperVal === "modigliani260";
+        // 4 materiały → ścieżka `material` (#317); pozostałe 9 papierów →
+        // stara ścieżka bez `material`, dokładnie jak na 1cef14e6.
+        const paperChoice = resolveZaproszeniaPaper(paperVal);
+        const material = "material" in paperChoice ? paperChoice.material : undefined;
+        const isSatin =
+          "legacy" in paperChoice ? paperChoice.legacy.isSatin : material === "satyna350";
+        const isModigliani =
+          "legacy" in paperChoice ? paperChoice.legacy.isModigliani : material === "modigliani260";
         const options: ZaproszeniaKredaOptions = {
           format: formatSel.value,
           qty,
@@ -317,12 +347,16 @@ export const ZaproszeniaKredaView: View = {
           isModigliani,
           express: ctx.expressMode,
           checkedSurchargeIds: collectCheckedSurchargeIds(surchargesBox),
-          material: paperVal,
+          ...(material ? { material } : {}),
         };
 
         const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
         const expressRate = resolveStoredPrice("modifier-express", 0.2);
-        const result = calculateZaproszeniaKreda(options);
+        // Stary papier + 15x15/Winietka: brak starych progów → „—" (D-102).
+        const result =
+          !material && !LEGACY_FORMATS.has(options.format)
+            ? MISSING_RESULT
+            : calculateZaproszeniaKreda(options);
 
         // Brak ceny: wszystkie progi tego wariantu zostały trwale usunięte.
         // Pokaż „—", zablokuj koszyk (D-102), nie licz dalej na null.
@@ -335,7 +369,9 @@ export const ZaproszeniaKredaView: View = {
               ? "Brak ceny dla tego wariantu — próg został usunięty w Ustawieniach. Uzupełnij cennik."
               : options.isFolded
                 ? "Brak ceny dla składanych w tym formacie."
-                : "Brak ceny za sztukę dla tego wariantu — uzupełnij cennik w Ustawieniach."
+                : !material
+                  ? "Brak ceny dla tego papieru w tym formacie."
+                  : "Brak ceny za sztukę dla tego wariantu — uzupełnij cennik w Ustawieniach."
           );
           setButtonGuarded(addToCartBtn, false);
           ctx.updateLastCalculated(0, "Zaproszenia");
