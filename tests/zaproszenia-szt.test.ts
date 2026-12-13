@@ -25,8 +25,12 @@ import {
   buildZaproszeniaSztLegendRows,
   formatZaproszeniaSztDiscountLabel,
   formatZaproszeniaSztMinimumMessage,
+  resolveZaproszeniaPaper,
+  resolveZaproszeniaPaperOptions,
 } from "../src/core/zaproszeniaSzt";
 import pricesJson from "../src/config/prices.json";
+import { readFileSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 
 // Wartości wyłącznie testowe — nie są cenami z cennika.
 const TEST_UNIT = 3;
@@ -333,6 +337,131 @@ describe("Zaproszenia za sztukę — Składane = stary mechanizm (decyzja 2026-1
       expect(r.totalPrice).toBeNull();
       expect(r.basePrice).toBeNull();
     }
+  });
+});
+
+describe("Zaproszenia — pełny wybór papieru (13 opcji z 1cef14e6)", () => {
+  // Kolejność i wartości `#zapPaper` z main 1cef14e6.
+  const PAPERS_1CEF = [
+    "kreda_130",
+    "kreda_170",
+    "kreda_200",
+    "kreda_250",
+    "kreda_300",
+    "kreda_350",
+    "satyna_130",
+    "satyna_170",
+    "satyna_200",
+    "satyna_250",
+    "satyna_300",
+    "satyna_350",
+    "modigliani",
+  ];
+  const LEGACY_PAPERS = PAPERS_1CEF.filter(
+    (v) => !["kreda_200", "kreda_350", "satyna_350", "modigliani"].includes(v)
+  );
+
+  // Opcje liczenia dokładnie jak w widoku na 1cef14e6 (bez `material`).
+  const options1cef = (paper: string, over: Partial<ZaproszeniaKredaOptions>) => {
+    const { material: _m, ...rest } = opts({
+      ...over,
+      isSatin: paper.startsWith("satyna"),
+      isModigliani: paper === "modigliani",
+    });
+    return rest;
+  };
+  // Opcje liczenia jak w obecnym widoku (mapowanie wartości papieru).
+  const optionsNow = (paper: string, over: Partial<ZaproszeniaKredaOptions>) => {
+    const { material: _m, ...rest } = opts(over);
+    return { ...rest, ...resolveZaproszeniaPaperOptions(paper) };
+  };
+
+  it("HTML: 13 opcji w kolejności z 1cef14e6, bez duplikatów, domyślnie 200g Kreda", () => {
+    const html = readFileSync(
+      resolvePath(__dirname, "../docs/categories/zaproszenia-kreda.html"),
+      "utf-8"
+    );
+    const select = html.slice(html.indexOf('<select id="zapPaper">'));
+    const body = select.slice(0, select.indexOf("</select>"));
+    const values = [...body.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+    const labels = [...body.matchAll(/<option[^>]*>([^<]+)</g)].map((m) => m[1].trim());
+    expect(values).toEqual(PAPERS_1CEF);
+    expect(new Set(labels).size).toBe(13);
+    const grams = labels.map((l) =>
+      l
+        .match(/^(\d+)g (Kreda|Satyna)/)
+        ?.slice(1)
+        .join(" ")
+    );
+    expect(new Set(grams.filter(Boolean)).size).toBe(12);
+    expect(body).toMatch(/<option value="kreda_200" selected>/);
+    expect([...body.matchAll(/selected/g)]).toHaveLength(1);
+  });
+
+  it("mapowanie: 4 materiały (stare i nowe id), 9 papierów → stara ścieżka", () => {
+    expect(resolveZaproszeniaPaper("kreda_200")).toEqual({ material: "kreda200" });
+    expect(resolveZaproszeniaPaper("kreda_350")).toEqual({ material: "kreda350" });
+    expect(resolveZaproszeniaPaper("satyna_350")).toEqual({ material: "satyna350" });
+    expect(resolveZaproszeniaPaper("modigliani")).toEqual({ material: "modigliani260" });
+    for (const id of ["kreda200", "kreda350", "satyna350", "modigliani260"]) {
+      expect(resolveZaproszeniaPaper(id)).toEqual({ material: id });
+    }
+    for (const v of LEGACY_PAPERS) {
+      expect(resolveZaproszeniaPaper(v)).toEqual({
+        legacy: { isSatin: v.startsWith("satyna"), isModigliani: false },
+      });
+      expect(resolveZaproszeniaPaperOptions(v).material).toBeUndefined();
+    }
+  });
+
+  it.each(PAPERS_1CEF)(
+    "%s bez cen za sztukę = wynik z 1cef14e6 (format × strony × składane × ilość × EXPRESS)",
+    (paper) => {
+      for (const format of ["A6", "A5", "DL"]) {
+        for (const sides of [1, 2]) {
+          for (const isFolded of [false, true]) {
+            for (const qty of [10, 29, 50, 101, 300]) {
+              for (const express of [false, true]) {
+                const over = { format, sides, isFolded, qty, express };
+                const before = calculateZaproszeniaKreda(options1cef(paper, over));
+                const after = calculateZaproszeniaKreda(optionsNow(paper, over));
+                expect(after.totalPrice).not.toBeNull();
+                expect(after.totalPrice).toBe(before.totalPrice);
+                expect(after.basePrice).toBe(before.basePrice);
+                expect(after.discountAmount).toBeUndefined();
+                expect(after.belowMinimum).toBeUndefined();
+              }
+            }
+          }
+        }
+      }
+    }
+  );
+
+  it("9 starych papierów ignoruje ceny za sztukę (cena kreda350 nie zmienia 300g Kreda)", () => {
+    for (const m of ["kreda350", "kreda200", "satyna350", "modigliani260"]) {
+      for (const f of ["a6", "a5", "dl"]) {
+        for (const sd of ["single", "double"]) {
+          setKey(`zaproszenia-szt-${m}-${f}-${sd}-1`, TEST_UNIT);
+        }
+      }
+    }
+    for (const paper of LEGACY_PAPERS) {
+      for (const qty of [10, 50, 101]) {
+        const before = calculateZaproszeniaKreda(options1cef(paper, { qty }));
+        const after = calculateZaproszeniaKreda(optionsNow(paper, { qty }));
+        expect(after.priceSource).toBeUndefined();
+        expect(after.totalPrice).toBe(before.totalPrice);
+      }
+    }
+    // 350g Kreda z ceną za sztukę: zachowanie z #317 (cena × ilość, rabat od 101).
+    const k350 = calculateZaproszeniaKreda(optionsNow("kreda_350", { qty: 50 }));
+    expect(k350.priceSource).toBe("szt");
+    expect(k350.totalPrice).toBe(150);
+    const k350d = calculateZaproszeniaKreda(optionsNow("kreda_350", { qty: 101 }));
+    expect(k350d.discountRate).toBe(0.1);
+    expect(k350d.totalPrice).toBe(272.7);
+    expect(calculateZaproszeniaKreda(optionsNow("kreda_350", { qty: 29 })).belowMinimum).toBe(true);
   });
 });
 

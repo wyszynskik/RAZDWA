@@ -90,6 +90,21 @@ export function resolveZaproszeniaPaper(value: string): ZaproszeniaPaperSelectio
   return { legacy: { isSatin: v.startsWith("satyna"), isModigliani: false } };
 }
 
+/** Pola opcji liczenia dla wybranego papieru (`material` tylko dla 4 materiałów). */
+export function resolveZaproszeniaPaperOptions(value: string): {
+  isSatin: boolean;
+  isModigliani: boolean;
+  material?: ZaproszeniaSztMaterial;
+} {
+  const choice = resolveZaproszeniaPaper(value);
+  if ("legacy" in choice) return { ...choice.legacy };
+  return {
+    isSatin: choice.material === "satyna350",
+    isModigliani: choice.material === "modigliani260",
+    material: choice.material,
+  };
+}
+
 export function isZaproszeniaSztFormat(value: string): value is ZaproszeniaSztFormat {
   return (ZAPROSZENIA_SZT_FORMATS as readonly string[]).includes(value);
 }

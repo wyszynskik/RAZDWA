@@ -14,6 +14,7 @@ import {
   formatZaproszeniaSztDiscountLabel,
   formatZaproszeniaSztMinimumMessage,
   resolveZaproszeniaPaper,
+  resolveZaproszeniaPaperOptions,
 } from "../../core/zaproszeniaSzt";
 import { formatRatePercent } from "../../core/rateLabels";
 import { formatPLN } from "../../core/money";
@@ -89,12 +90,13 @@ export const ZaproszeniaKredaView: View = {
         mode: "missing",
       };
       // 13 papierów z 1cef14e6: 4 są materiałami cennika za sztukę, pozostałe
-      // liczą się starą ścieżką (etykieta = tekst opcji).
+      // liczą się starą ścieżką (etykieta jak w koszyku na 1cef14e6: „Kreda 250g").
       const materialLabel = (value: string): string => {
         const choice = resolveZaproszeniaPaper(value);
         if ("material" in choice) return ZAPROSZENIA_SZT_MATERIAL_LABELS[choice.material];
-        const opt = Array.from(paperSel.options).find((o) => o.value === value);
-        return opt?.textContent?.trim() || value.replace("_", " ");
+        if (value.startsWith("satyna_")) return `Satyna ${value.slice(7)}g`;
+        if (value.startsWith("kreda_")) return `Kreda ${value.slice(6)}g`;
+        return value;
       };
       const paperMaterial = (value: string) => {
         const choice = resolveZaproszeniaPaper(value);
@@ -332,12 +334,7 @@ export const ZaproszeniaKredaView: View = {
         const paperVal = paperSel.value;
         // 4 materiały → ścieżka `material` (#317); pozostałe 9 papierów →
         // stara ścieżka bez `material`, dokładnie jak na 1cef14e6.
-        const paperChoice = resolveZaproszeniaPaper(paperVal);
-        const material = "material" in paperChoice ? paperChoice.material : undefined;
-        const isSatin =
-          "legacy" in paperChoice ? paperChoice.legacy.isSatin : material === "satyna350";
-        const isModigliani =
-          "legacy" in paperChoice ? paperChoice.legacy.isModigliani : material === "modigliani260";
+        const { isSatin, isModigliani, material } = resolveZaproszeniaPaperOptions(paperVal);
         const options: ZaproszeniaKredaOptions = {
           format: formatSel.value,
           qty,
