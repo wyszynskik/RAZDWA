@@ -32,7 +32,10 @@ afterEach(() => {
   setVariantDefinitions([]);
 });
 
-type Paper = { name: string; opt: Record<string, unknown> };
+type Paper = {
+  name: string;
+  opt: { gramatura?: number; isSatin: boolean; isModigliani: boolean };
+};
 const papers: Paper[] = [
   { name: "kreda200", opt: { gramatura: 200, isSatin: false, isModigliani: false } },
   { name: "kreda250", opt: { gramatura: 250, isSatin: false, isModigliani: false } },
@@ -47,7 +50,7 @@ function matrix(): Record<string, number | null> {
   for (const fmt of ["A4", "A5"] as const) {
     for (const p of papers) {
       for (const q of qtys) {
-        const r = calculateDyplomy({ format: fmt, qty: q, express: false, ...(p.opt as object) });
+        const r = calculateDyplomy({ format: fmt, qty: q, express: false, ...p.opt });
         out[`${fmt}|${p.name}|${q}`] = r.totalPrice;
       }
     }

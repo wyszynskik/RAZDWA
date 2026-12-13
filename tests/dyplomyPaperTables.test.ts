@@ -10,8 +10,11 @@ describe("parseDyplomyPaperOption", () => {
     ["Kreda 350g", "A5", 350],
     ["250 g", "A4", 250],
     ["250g", "A5", 250],
+    ["kreda 250g", "A3", 250],
+    ["Kreda 350g", "A3", 350],
+    ["300g", "A3", 300],
   ])("'%s' + size → {format: '%s', gramatura: %i}", (material, format, gramatura) => {
-    const size = format === "A4" ? "a4" : "a5";
+    const size = (format as string).toLowerCase();
     expect(parseDyplomyPaperOption({ material, size })).toEqual({ format, gramatura });
   });
 
@@ -22,8 +25,16 @@ describe("parseDyplomyPaperOption", () => {
     }
   );
 
-  it("rozmiar inny niż a4/a5 → null", () => {
+  it.each([["satyna 250g"], ["modigliani"], ["kreda"], ["kreda250g"]])(
+    "a3 z innym prefiksem materiału '%s' → null",
+    (material) => {
+      expect(parseDyplomyPaperOption({ material, size: "a3" })).toBeNull();
+    }
+  );
+
+  it("rozmiar inny niż a3/a4/a5 → null", () => {
     expect(parseDyplomyPaperOption({ material: "kreda 250g", size: "dl" })).toBeNull();
+    expect(parseDyplomyPaperOption({ material: "kreda 250g", size: "a2" })).toBeNull();
   });
 });
 
