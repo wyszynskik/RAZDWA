@@ -5142,6 +5142,10 @@ export const UstawieniaView: View = {
           delete prices[key];
           delete customPriceLabels[key];
           deleteVariantDefinition(key);
+          // Draft kreatora też: inaczej „Zapisz cennik" (upsert każdego draftu)
+          // przywraca definicję już bez ceny — „duch" bez wiersza i bez ✕.
+          _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key);
+          updateDraftIndicator();
           if (useTombstone) prices[buildTombstoneKey(key)] = 1;
           autoCleanupEmptySubgroupForKey(active.id, key, prices);
           renderTabs();
@@ -5273,6 +5277,9 @@ export const UstawieniaView: View = {
             delete prices[key];
             delete customPriceLabels[key];
             deleteVariantDefinition(key);
+            // Jak przy ✕ wiersza tabeli: bez tego „Zapisz cennik" wskrzesza draft.
+            _draftVariantDefs = _draftVariantDefs.filter((d) => d.key !== key);
+            updateDraftIndicator();
             if (variant) autoCleanupEmptySubgroupForKey(variant.categoryId, key, prices);
             renderTabs();
             renderTable();
