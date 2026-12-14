@@ -212,6 +212,14 @@ export const BASE_PRICE_CATEGORIES: PriceCategory[] = [
     newKeyPrefix: "uslugi-",
   },
   {
+    id: "offset",
+    label: "OFFSET",
+    icon: "assets/icons/offset.svg",
+    prefixes: ["offset-"],
+    description: "Druk offsetowy — pozycje i progi ilości dodaje właścicielka w Ustawieniach.",
+    newKeyPrefix: "offset-",
+  },
+  {
     id: "koperty",
     label: "Koperty",
     icon: "assets/icons/mail.svg",

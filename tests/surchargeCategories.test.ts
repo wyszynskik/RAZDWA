@@ -25,6 +25,7 @@ describe("surchargeCategories — autorytatywny zbiór kategorii naliczających 
       "plakaty-a4-a3",
       "laminowanie",
       "druk-cad",
+      "offset",
     ]) {
       expect(categoryAppliesSurcharges(id)).toBe(true);
     }
@@ -37,8 +38,8 @@ describe("surchargeCategories — autorytatywny zbiór kategorii naliczających 
     }
   });
 
-  it("zbiór liczy 18 kategorii (16 literalnych + ulotki/wizytowki przez satynaPricing)", () => {
-    expect(SURCHARGE_APPLYING_CATEGORY_IDS.size).toBe(18);
+  it("zbiór liczy 19 kategorii (17 literalnych + ulotki/wizytowki przez satynaPricing)", () => {
+    expect(SURCHARGE_APPLYING_CATEGORY_IDS.size).toBe(19);
   });
 
   it("plakaty-wf NIE jest w zbiorze — dopłaty czyta pod aliasem solwent", () => {

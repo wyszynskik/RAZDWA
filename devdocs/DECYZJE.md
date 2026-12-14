@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-220 OFFSET: pusta kategoria z kreatora, progi ilości, dopłaty globalne, zero seedów
+
+- **Data:** 2026-12-13 (decyzja Karola)
+- **Decyzja:** Nowa kategoria „OFFSET" w grupie menu „Wykończenie i Inne" (trasa `#/offset`, ikona `offset.svg`). Kod daje wyłącznie strukturę (rejestr, trasa, widok, test kompletności — D-101); wszystkie pozycje, progi ilości i opisy dodaje właścicielka w Ustawieniach przez kreator „Nowa podkategoria" / „Dodaj wariant". Zero cen i zero seedów w kodzie, nawet 0 zł (D-102).
+- **Stany dla klienta:** brak jakiejkolwiek pozycji → komunikat pustego stanu (podgrupa bez wyceny w ogóle się nie renderuje jako karta). Dla wyrenderowanej karty cena nieokreślona dla danej ilości (ilość poza zdefiniowanym progiem) lub ≤0 → „—" i zablokowany przycisk koszyka (D-102).
+- **Model liczenia:** OFFSET idzie przez GENERYCZNY renderer podgrup (jak plakaty-a4-a3/vouchery/zaproszenia), NIE przez natywny renderer „za sztukę" Usług/Artykułów. Daje to progi ilości z interpolacją (D-110) i dopłaty globalne procentowe przypisywane do kategorii „offset" (D-103, D-113: baza → dopłaty → EXPRESS per koszyk).
+- **Trwałe usuwanie:** offset nie ma kluczy fabrycznych, więc ✕ pozycji to zwykłe usunięcie bez „nagrobka" — po usunięciu wszystkich progów podgrupy wraca pusty stan (D-216 w wariancie dla kategorii bez seedów).
+- **Poza zakresem:** jakiekolwiek ceny/seedy, zmiany GAS, inne kategorie, nowy wymiar ceny (papier/rozmiar) — to wymagałoby osobnej decyzji i kodu.
+- **Status:** OBOWIĄZUJE.
+
 ### D-219 Dyplomy: format A3 tylko z tabel papieru A3
 
 - **Data:** 2026-12-13 (decyzje Karola)

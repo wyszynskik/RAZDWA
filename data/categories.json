@@ -321,6 +321,12 @@
     "implemented": true
   },
   {
+    "id": "offset",
+    "name": "OFFSET",
+    "icon": "assets/icons/offset.svg",
+    "implemented": true
+  },
+  {
     "id": "zamowienia-zewnetrzne",
     "name": "Zamówienia zewnętrzne",
     "icon": "assets/icons/external-link.svg",
