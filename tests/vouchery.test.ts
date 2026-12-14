@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { quoteVouchery, getVoucheryTiers } from "../src/categories/vouchery";
+import {
+  quoteVouchery,
+  getVoucheryTiers,
+  getVoucheryLegendRows,
+  getVoucheryVariantSource,
+} from "../src/categories/vouchery";
 import {
   getPrice,
   resetPrices,
   setPrice,
   setVariantDefinitions,
+  type VariantDefinition,
 } from "../src/services/priceService";
 import { buildSurchargeVariant, surchargeRateKey } from "../src/core/dynamicSurcharges";
 
@@ -530,5 +536,314 @@ describe("Vouchery Category", () => {
       expect(round2(base + satinAmount + modiglianiAmount + expressAmount)).toBe(quote.totalPrice);
       expect(quote.totalPrice).toBe(69.35);
     });
+  });
+});
+
+describe("Vouchery — grupy cen format x papier (D-221)", () => {
+  const now = "2026-12-01T00:00:00.000Z";
+
+  beforeEach(() => {
+    const storage: Record<string, string> = {};
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => storage[k] ?? null,
+      setItem: (k: string, v: string) => {
+        storage[k] = String(v);
+      },
+      removeItem: (k: string) => {
+        delete storage[k];
+      },
+    });
+  });
+
+  function makeGroup(
+    prefix: string,
+    material: string,
+    size: string,
+    points: Record<number, number>
+  ): { variants: VariantDefinition[]; prices: Record<string, number> } {
+    const variants: VariantDefinition[] = Object.keys(points).map((q) => ({
+      key: `${prefix}${q}`,
+      categoryId: "vouchery",
+      subcategoryPrefix: prefix,
+      subgroupLabel: `Voucher ${material} (${size})`,
+      label: "",
+      legend: "",
+      calcScheme: "interpolated",
+      visibleInSettings: true,
+      visibleInCalculator: true,
+      sortOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+      materialSizeOptions: [{ material, size }],
+    }));
+    const prices: Record<string, number> = {};
+    for (const [q, p] of Object.entries(points)) prices[`${prefix}${q}`] = p;
+    return { variants, prices };
+  }
+
+  function seed(groups: ReturnType<typeof makeGroup>[]): void {
+    setVariantDefinitions(groups.flatMap((g) => g.variants));
+    const base = getPrice("defaultPrices") as Record<string, number>;
+    const merged = { ...base };
+    for (const g of groups) Object.assign(merged, g.prices);
+    setPrice("defaultPrices", merged);
+  }
+
+  const A6_350 = () =>
+    makeGroup("vouchery-a6-kreda350-", "350g", "a6", {
+      1: 30,
+      5: 37,
+      10: 43,
+      20: 49,
+      40: 64,
+      50: 80,
+      70: 105,
+      100: 130,
+      150: 170,
+      200: 199,
+    });
+
+  const A6_250 = () =>
+    makeGroup("vouchery-a6-kreda250-", "kreda 250g", "a6", {
+      1: 30,
+      5: 35,
+      10: 40,
+      20: 45,
+      40: 60,
+      50: 80,
+      70: 90,
+      100: 113,
+      150: 149,
+      200: 180,
+    });
+
+  const single = (format: any, paper: string, qty: number, extra: any = {}) =>
+    quoteVouchery({
+      qty,
+      sides: "single",
+      satin: false,
+      modigliani: false,
+      express: false,
+      format,
+      paper,
+      ...extra,
+    });
+
+  it("A6 kreda_350 qty 10 = 43,00 (punkt grupy), variantSource grupa", () => {
+    seed([A6_350()]);
+    const r = single("A6", "kreda_350", 10);
+    expect(r.basePrice).toBe(43);
+    expect(r.totalPrice).toBe(43);
+    expect(r.variantSource).toBe("grupa");
+    expect(r.modifiersTotal).toBe(0);
+  });
+
+  it("A6 kreda_350 qty 15 = interpolacja 10->43 i 20->49 = 46,00", () => {
+    seed([A6_350()]);
+    expect(single("A6", "kreda_350", 15).totalPrice).toBe(46);
+  });
+
+  it("A6 kreda_350 qty 300 = per-unit 199/200*300 = 298,50 (D-110)", () => {
+    seed([A6_350()]);
+    expect(single("A6", "kreda_350", 300).totalPrice).toBe(298.5);
+  });
+
+  it("A6 kreda_250 qty 15 = interpolacja 10->40 i 20->45 = 42,50 (druga tabela)", () => {
+    seed([A6_350(), A6_250()]);
+    expect(single("A6", "kreda_250", 15).totalPrice).toBe(42.5);
+    // Nie miesza tabel: 350g przy tej samej ilosci dalej 46,00.
+    expect(single("A6", "kreda_350", 15).totalPrice).toBe(46);
+  });
+
+  it("A6 kreda_200 (bez grupy) = cena A4 kreda_200, grosz w grosz", () => {
+    seed([A6_350()]);
+    const a6 = single("A6", "kreda_200", 10);
+    const a4 = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: false,
+      modigliani: false,
+      express: false,
+    });
+    expect(a6.totalPrice).toBe(a4.totalPrice);
+    expect(a6.variantSource).toBe("a4");
+  });
+
+  it("A6 kreda_350 DWUSTRONNE = cena A4 dwustronna (grupa tylko jednostronna)", () => {
+    seed([A6_350()]);
+    const dwu = quoteVouchery({
+      qty: 10,
+      sides: "double",
+      satin: false,
+      modigliani: false,
+      express: false,
+      format: "A6",
+      paper: "kreda_350",
+    });
+    const a4 = quoteVouchery({
+      qty: 10,
+      sides: "double",
+      satin: false,
+      modigliani: false,
+      express: false,
+    });
+    expect(dwu.totalPrice).toBe(a4.totalPrice);
+    expect(dwu.variantSource).toBe("a4");
+  });
+
+  it("A5 bez grup = cena A4", () => {
+    seed([A6_350()]);
+    const a5 = single("A5", "kreda_350", 10);
+    const a4 = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: false,
+      modigliani: false,
+      express: false,
+    });
+    expect(a5.totalPrice).toBe(a4.totalPrice);
+  });
+
+  it("A6 satyna_350 bez grupy satyny = A4 satyna_350 (dopłata satyny jak dziś)", () => {
+    seed([A6_350()]);
+    const grp = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: true,
+      modigliani: false,
+      express: false,
+      format: "A6",
+      paper: "satyna_350",
+    });
+    const a4 = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: true,
+      modigliani: false,
+      express: false,
+    });
+    expect(grp.totalPrice).toBe(a4.totalPrice);
+    expect(grp.variantSource).toBe("a4");
+  });
+
+  it("dodanie grupy A5 300g przełącza tylko A5 kreda_300 jednostronne; usuniecie (0) wraca do A4", () => {
+    const a5grp = makeGroup("vouchery-a5-kreda300-", "kreda 300g", "a5", { 10: 55, 20: 90 });
+    seed([a5grp]);
+    const a4 = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: false,
+      modigliani: false,
+      express: false,
+    });
+    // Przełączone tylko A5 kreda_300 single:
+    expect(single("A5", "kreda_300", 10).totalPrice).toBe(55);
+    // Inne kombinacje nietkniete:
+    expect(single("A5", "kreda_300", 10).totalPrice).not.toBe(a4.totalPrice);
+    expect(single("A4", "kreda_300", 10).totalPrice).toBe(a4.totalPrice);
+    expect(single("A5", "kreda_250", 10).totalPrice).toBe(a4.totalPrice);
+    expect(
+      quoteVouchery({
+        qty: 10,
+        sides: "double",
+        satin: false,
+        modigliani: false,
+        express: false,
+        format: "A5",
+        paper: "kreda_300",
+      }).totalPrice
+    ).toBe(
+      quoteVouchery({ qty: 10, sides: "double", satin: false, modigliani: false, express: false })
+        .totalPrice
+    );
+
+    // Usuniecie grupy (ceny 0) => powrot do A4.
+    const base = getPrice("defaultPrices") as Record<string, number>;
+    setPrice("defaultPrices", {
+      ...base,
+      "vouchery-a5-kreda300-10": 0,
+      "vouchery-a5-kreda300-20": 0,
+    });
+    expect(single("A5", "kreda_300", 10).totalPrice).toBe(a4.totalPrice);
+    expect(single("A5", "kreda_300", 10).variantSource).toBe("a4");
+  });
+
+  it("A4 bez formatu w options i A4 jawnie = identyczne (brak regresji)", () => {
+    seed([A6_350()]);
+    const noFormat = quoteVouchery({
+      qty: 5,
+      sides: "double",
+      satin: false,
+      modigliani: false,
+      express: false,
+    });
+    const a4 = quoteVouchery({
+      qty: 5,
+      sides: "double",
+      satin: false,
+      modigliani: false,
+      express: false,
+      format: "A4",
+      paper: "kreda_200",
+    });
+    expect(noFormat.totalPrice).toBe(43);
+    expect(a4.totalPrice).toBe(43);
+  });
+
+  it("dopłata globalna i EXPRESS liczone na bazie z grupy (D-113)", () => {
+    seed([A6_350()]);
+    setVariantDefinitions([
+      ...A6_350().variants,
+      buildSurchargeVariant("globalna", "Globalna", ["vouchery"]),
+    ]);
+    setPrice("defaultPrices." + surchargeRateKey("globalna"), 0.3);
+    const r = quoteVouchery({
+      qty: 10,
+      sides: "single",
+      satin: false,
+      modigliani: false,
+      express: true,
+      format: "A6",
+      paper: "kreda_350",
+      checkedSurchargeIds: ["globalna"],
+    });
+    // 43 * 1.30 * 1.20 = 67,08
+    expect(r.basePrice).toBe(43);
+    expect(r.totalPrice).toBe(67.08);
+  });
+
+  it("legenda grupy = basePrice z quoteVouchery dla kazdego progu", () => {
+    seed([A6_350()]);
+    const rows = getVoucheryLegendRows("A6", "kreda_350", "single");
+    expect(rows.map((r) => r.qty)).toEqual([1, 5, 10, 20, 40, 50, 70, 100, 150, 200]);
+    for (const row of rows) {
+      const q = quoteVouchery({
+        qty: row.qty,
+        sides: "single",
+        satin: false,
+        modigliani: false,
+        express: false,
+        format: "A6",
+        paper: "kreda_350",
+      });
+      expect(row.price).toBe(q.basePrice);
+    }
+    // Konkretny prog:
+    expect(rows.find((r) => r.qty === 10)?.price).toBe(43);
+  });
+
+  it("legenda A4 (bez grupy) = progi A4 jak dziś (baza + satyna)", () => {
+    seed([A6_350()]);
+    const rows = getVoucheryLegendRows("A6", "kreda_200", "single");
+    // Te same progi co getVoucheryTiers (A4), nie progi grupy A6.
+    expect(rows.map((r) => r.qty)).toEqual(getVoucheryTiers().map((t) => t.qty));
+  });
+
+  it("getVoucheryVariantSource: jednostronne+grupa=grupa; dwustronne=a4; brak papieru=a4", () => {
+    seed([A6_350()]);
+    expect(getVoucheryVariantSource("A6", "kreda_350", "single")).toBe("grupa");
+    expect(getVoucheryVariantSource("A6", "kreda_350", "double")).toBe("a4");
+    expect(getVoucheryVariantSource("A6", undefined, "single")).toBe("a4");
+    expect(getVoucheryVariantSource("A6", "kreda_200", "single")).toBe("a4");
   });
 });
