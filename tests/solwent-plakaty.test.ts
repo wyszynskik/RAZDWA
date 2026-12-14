@@ -1,6 +1,11 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { calculateSolwentPlakaty } from "../src/categories/solwent-plakaty";
-import { buildMaterialAssignmentKey, materialTierKeyPrefix } from "../src/core/dynamicMaterials";
+import {
+  buildMaterialAssignmentKey,
+  materialTierKeyPrefix,
+  getCombinedMaterials,
+} from "../src/core/dynamicMaterials";
+import { getPrice } from "../src/services/priceService";
 import { MATERIAL_ASSIGNMENT_PREFIX } from "../src/core/variantKeys";
 import {
   setVariantDefinitions,
@@ -182,5 +187,38 @@ describe("solwent-plakaty — źródło stawki EXPRESS (D-105/PR-5)", () => {
     });
     // 65 * 1.3 = 84.5
     expect(result.totalPrice).toBe(84.5);
+  });
+});
+
+describe("solwent-plakaty — polskie znaki w etykietach (bez mojibake)", () => {
+  // Sekwencje-sygnatury mojibake UTF-8-jako-CP1250/Latin1 (zapisane jako \u,
+  // żeby plik testu był odporny na kodowanie). NIE zawiera poprawnych liter
+  // polskich (ł=ł, ó=ó itd.), tylko znaki, które w poprawnym PL
+  // nie występują: Ã Ä Å Â Ă Ĺ oraz ‚ (dolny cudzysłów z rozbicia ł).
+  const MOJIBAKE = /[ÃÄÅÂĂĹ‚]/;
+
+  it("nazwy materiałów solwentu są poprawne i wolne od mojibake", () => {
+    const names = (getPrice("solwentPlakaty")?.materials ?? []).map((m: any) => m.name);
+    expect(names).toContain("Papier 150g półmat");
+    expect(names).toContain("Papier 200g połysk");
+    for (const n of names) {
+      expect(n, `mojibake w nazwie: ${JSON.stringify(n)}`).not.toMatch(MOJIBAKE);
+    }
+  });
+
+  it("legenda (getCombinedMaterials) nie zawiera sekwencji mojibake", () => {
+    const mats = getCombinedMaterials("solwentPlakaty");
+    for (const m of mats) {
+      expect(m.name, `mojibake w legendzie: ${JSON.stringify(m.name)}`).not.toMatch(MOJIBAKE);
+    }
+  });
+
+  it("kwoty bez zmian: cena po id == cena po poprawnej nazwie (1/3/10 m²)", () => {
+    for (const areaM2 of [1, 3, 10]) {
+      const byId = calculateSolwentPlakaty({ areaM2, material: "150g" });
+      const byName = calculateSolwentPlakaty({ areaM2, material: "Papier 150g półmat" });
+      expect(byName.totalPrice).toBe(byId.totalPrice);
+      expect(byName.totalPrice).toBeGreaterThan(0);
+    }
   });
 });
