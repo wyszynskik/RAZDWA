@@ -1,6 +1,13 @@
 import { getPrice } from "../services/priceService";
 import { getDefaultPricesMap, getInterpolatedPrice, resolveStoredPrice } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import {
+  getVoucheryVariantPoints,
+  type VoucheryFormat,
+  type VoucheryPaperPoint,
+} from "../core/voucheryPaperTables";
+
+export type VoucheryVariantSource = "grupa" | "a4";
 
 /** Klucz bazowy (kreda) — jedyny, który liczy się do ceny bazowej (D-207). */
 const VOUCHERY_BASE_KEY_RE = /^vouchery-(\d+)-(jed|dwu)$/;
@@ -116,9 +123,60 @@ export interface VoucheryOptions {
   modigliani: boolean;
   express: boolean;
   checkedSurchargeIds?: string[];
+  /** Format vouchera; brak = "A4" (zachowanie sprzed D-221). */
+  format?: VoucheryFormat;
+  /** Wartość #v-paper ("kreda_350"/"satyna_250"/"modigliani"); brak = bez grupy. */
+  paper?: string;
+}
+
+/**
+ * Cena bazowa z grupy cen (format × papier) dla danej ilości — interpolacja
+ * D-110 po punktach grupy, powyżej najwyższego progu per-unit. Null gdy grupa
+ * nie istnieje albo cena ≤0 (D-102). To JUŻ cena wybranego papieru (kreda/
+ * satyna/Modigliani tej gramatury), więc modyfikatory materiału się nie
+ * doliczają (D-221).
+ */
+function resolveVoucheryGroupBase(
+  format: VoucheryFormat,
+  paper: string,
+  qty: number
+): number | null {
+  const points: VoucheryPaperPoint[] = getVoucheryVariantPoints(format, paper);
+  if (points.length === 0) return null;
+  const price = getInterpolatedPrice(
+    points.map((p) => ({ qty: p.qty, price: p.price })),
+    qty,
+    "per-unit"
+  );
+  return price !== null && Number.isFinite(price) && price > 0 ? price : null;
 }
 
 export function quoteVouchery(options: VoucheryOptions): any {
+  const format = options.format ?? "A4";
+
+  // D-221: grupa cen podpina się pod formularz TYLKO dla jednostronnych.
+  // Dwustronne i każdy papier bez własnej grupy → ścieżka A4 poniżej, bez zmian.
+  const groupBase =
+    options.sides === "single" && options.paper
+      ? resolveVoucheryGroupBase(format, options.paper, options.qty)
+      : null;
+
+  if (groupBase !== null) {
+    const expressRate = resolveStoredPrice("modifier-express", 0.2);
+    // D-113: baza z grupy → dopłaty globalne → EXPRESS mnożnikiem na końcu.
+    let price = applySurcharges("vouchery", groupBase, options.checkedSurchargeIds ?? []);
+    if (options.express) {
+      price = price * (1 + expressRate);
+    }
+    return {
+      tierQty: options.qty,
+      basePrice: groupBase,
+      modifiersTotal: 0,
+      totalPrice: parseFloat(price.toFixed(2)),
+      variantSource: "grupa" as VoucheryVariantSource,
+    };
+  }
+
   const voucheryData = getResolvedBaseTiers();
   const selectedTier = getSelectedTier(options.qty, voucheryData);
 
@@ -127,7 +185,13 @@ export function quoteVouchery(options: VoucheryOptions): any {
   // D-102: brak ceny bazowej (pusta tabela/brak ceny tej strony/cena 0) —
   // nie liczymy satyny/Modigliani/dopłat/EXPRESS na null.
   if (basePrice === null) {
-    return { tierQty: selectedTier.qty, basePrice: null, modifiersTotal: 0, totalPrice: null };
+    return {
+      tierQty: selectedTier.qty,
+      basePrice: null,
+      modifiersTotal: 0,
+      totalPrice: null,
+      variantSource: "a4" as VoucheryVariantSource,
+    };
   }
 
   const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
@@ -160,7 +224,76 @@ export function quoteVouchery(options: VoucheryOptions): any {
     // są mnożnikami poza tą kwotą, dlatego nie wchodzą do wiersza "+".
     modifiersTotal: parseFloat(materialModifiersTotal.toFixed(2)),
     totalPrice: parseFloat(price.toFixed(2)),
+    variantSource: "a4" as VoucheryVariantSource,
   };
+}
+
+export interface VoucheryLegendRow {
+  qty: number;
+  price: number | null;
+}
+
+/**
+ * Źródło ceny dla wybranej kombinacji: "grupa" (jednostronne + istnieje grupa
+ * cen dla pary format × papier) albo "a4" (każdy inny przypadek — liczy się po
+ * cenie A4). Pozwala widokowi dopisać "wg cennika A4" i ukryć wiersze satyny/
+ * Modigliani, gdy cena pochodzi z grupy (D-221).
+ */
+export function getVoucheryVariantSource(
+  format: VoucheryFormat,
+  paper: string | undefined,
+  sides: "single" | "double"
+): VoucheryVariantSource {
+  if (sides !== "single" || !paper) return "a4";
+  return getVoucheryVariantPoints(format, paper).length > 0 ? "grupa" : "a4";
+}
+
+/**
+ * Progi i ceny bazowe legendy (bez EXPRESS i dopłat globalnych) — tą samą
+ * ścieżką co quoteVouchery, więc grosz w grosz równe jego basePrice.
+ *  - grupa: progi grupy, cena = basePrice z grupy (modyfikatory się nie liczą);
+ *  - A4 (b): progi A4 z bazą kredy + satyna/Modigliani wg papieru, jak dziś.
+ */
+export function getVoucheryLegendRows(
+  format: VoucheryFormat,
+  paper: string | undefined,
+  sides: "single" | "double"
+): VoucheryLegendRow[] {
+  if (sides === "single" && paper) {
+    const points = getVoucheryVariantPoints(format, paper);
+    if (points.length > 0) {
+      return points.map((point) => {
+        const quote = quoteVouchery({
+          qty: point.qty,
+          sides,
+          satin: false,
+          modigliani: false,
+          express: false,
+          format,
+          paper,
+        });
+        return { qty: point.qty, price: quote.basePrice };
+      });
+    }
+  }
+
+  // (b) A4: baza kredy + satyna/Modigliani wg papieru, jak dziś legenda.
+  const isSatin = paper?.startsWith("satyna") ?? false;
+  const isModigliani = paper === "modigliani";
+  return getResolvedBaseTiers().map((tier) => {
+    const quote = quoteVouchery({
+      qty: tier.qty,
+      sides,
+      satin: isSatin,
+      modigliani: isModigliani,
+      express: false,
+    });
+    const price =
+      quote.basePrice === null
+        ? null
+        : parseFloat((quote.basePrice + quote.modifiersTotal).toFixed(2));
+    return { qty: tier.qty, price };
+  });
 }
 
 export function getVoucheryTiers(): VoucherTier[] {
