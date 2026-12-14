@@ -1,10 +1,11 @@
 import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
 import {
-  getVoucheryPriceForQuantity,
-  getVoucheryTiers,
+  getVoucheryLegendRows,
+  getVoucheryVariantSource,
   quoteVouchery,
 } from "../../categories/vouchery";
+import type { VoucheryFormat } from "../../core/voucheryPaperTables";
 import { formatPLN } from "../../core/money";
 import { resolveStoredPrice } from "../../core/compat";
 import {
@@ -73,7 +74,19 @@ export const VoucheryView: View = {
 
   initLogic(container: HTMLElement, ctx: ViewContext) {
     const qtyInput = container.querySelector("#v-qty") as HTMLInputElement;
+    const formatSelect = container.querySelector("#v-format") as HTMLSelectElement | null;
     const paperSelect = container.querySelector("#v-paper") as HTMLSelectElement;
+
+    const readFormat = (): VoucheryFormat => {
+      const v = formatSelect?.value;
+      return v === "DL" || v === "A5" || v === "A6" ? v : "A4";
+    };
+    const readSides = (): "single" | "double" => {
+      const sidesInput = container.querySelector(
+        'input[name="v-sides"]:checked'
+      ) as HTMLInputElement | null;
+      return sidesInput?.value === "double" ? "double" : "single";
+    };
     const envelopeEnabled = container.querySelector("#v-envelope-enabled") as HTMLInputElement;
     const envelopeFields = container.querySelector("#v-envelope-fields") as HTMLElement;
     const envelopeTypeSelect = container.querySelector("#v-envelope-type") as HTMLSelectElement;
@@ -119,43 +132,40 @@ export const VoucheryView: View = {
     const updateLegend = () => {
       if (!legendRows) return;
 
-      const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
-      const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-      const tiers = getVoucheryTiers();
-      const sidesInput = container.querySelector(
-        'input[name="v-sides"]:checked'
-      ) as HTMLInputElement | null;
-      const side = sidesInput?.value === "double" ? "dwu" : "jed";
-      const sideLabel = side === "jed" ? "jednostronne" : "dwustronne";
+      const format = readFormat();
+      const sides = readSides();
+      const sideLabel = sides === "single" ? "jednostronne" : "dwustronne";
       const paperVal = paperSelect?.value ?? "kreda_200";
       const isSatin = paperVal.startsWith("satyna");
       const isModigliani = paperVal === "modigliani";
-      const paperLabel = isModigliani ? "Modigliani" : isSatin ? "Satyna" : "Kreda";
+      const gramatura = /_(\d+)$/.exec(paperVal)?.[1];
+      const paperLabel = isModigliani
+        ? "Modigliani"
+        : isSatin
+          ? `Satyna ${gramatura}g`
+          : `Kreda ${gramatura}g`;
 
       if (legendTitle) {
-        legendTitle.innerText = `CENNIK VOUCHERY A4 ${sideLabel} (${paperLabel})`;
+        legendTitle.innerText = `CENNIK VOUCHERY ${format} ${sideLabel} (${paperLabel})`;
       }
 
-      legendRows.innerHTML = tiers
-        .map((tier) => {
-          const basePrice = getVoucheryPriceForQuantity(tier.qty, side === "jed");
-          if (basePrice === null) {
-            return `<tr><td>${tier.qty} szt</td><td>—</td></tr>`;
-          }
-          let price = basePrice;
+      const source = getVoucheryVariantSource(format, paperVal, sides);
+      const rows = getVoucheryLegendRows(format, paperVal, sides);
+      // Format inny niż A4 bez własnej grupy liczy się po cenniku A4 (D-221) —
+      // sygnalizujemy to dopiskiem pod tytułem (wiersz muted, wzorzec Dyplomów).
+      const note =
+        format !== "A4" && source === "a4"
+          ? `<tr><td colspan="2" style="color:#64748b;padding-top:6px;">wg cennika A4</td></tr>`
+          : "";
 
-          if (isModigliani) {
-            const satinAmount = basePrice * satinRate;
-            const modiglianiAmount = (basePrice + satinAmount) * modiglianiRate;
-            price = basePrice + satinAmount + modiglianiAmount;
-          } else if (isSatin) {
-            price = basePrice + basePrice * satinRate;
-          }
-
-          price = parseFloat(price.toFixed(2));
-          return `<tr><td>${tier.qty} szt</td><td>${formatPLN(price)}</td></tr>`;
-        })
-        .join("");
+      legendRows.innerHTML =
+        note +
+        rows
+          .map(
+            (row) =>
+              `<tr><td>${row.qty} szt</td><td>${row.price === null ? "—" : formatPLN(row.price)}</td></tr>`
+          )
+          .join("");
     };
 
     const updateEnvelopeVisibility = () => {
@@ -169,6 +179,7 @@ export const VoucheryView: View = {
       el.addEventListener("change", updateLegend);
     });
     paperSelect?.addEventListener("change", updateLegend);
+    formatSelect?.addEventListener("change", updateLegend);
 
     const renderBreakdown = (result: any, options: any) => {
       const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
@@ -176,15 +187,18 @@ export const VoucheryView: View = {
       const expressRate = resolveStoredPrice("modifier-express", 0.2);
       const materialLabel = options.sides === "single" ? "jednostronny" : "dwustronny";
       const basePrice = result.basePrice;
+      // Cena z grupy JUŻ zawiera papier — satyna/Modigliani nie są osobną
+      // dopłatą (D-221), więc nie pokazujemy ich wierszy w rozbiciu.
+      const fromGroup = result.variantSource === "grupa";
 
       let satinAmount = 0;
       let modiglianiAmount = 0;
 
-      if (options.modigliani) {
+      if (!fromGroup && options.modigliani) {
         satinAmount = parseFloat((basePrice * satinRate).toFixed(2));
         const satinSubtotal = basePrice + satinAmount;
         modiglianiAmount = parseFloat((satinSubtotal * modiglianiRate).toFixed(2));
-      } else if (options.satin) {
+      } else if (!fromGroup && options.satin) {
         satinAmount = parseFloat((basePrice * satinRate).toFixed(2));
       }
 
@@ -207,7 +221,7 @@ export const VoucheryView: View = {
         { label: "Cena", value: formatPLN(basePrice) },
       ];
 
-      if (options.modigliani) {
+      if (!fromGroup && options.modigliani) {
         lines.push({
           label: "Satyna",
           value: `${Math.round(satinRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(satinAmount)}`,
@@ -216,7 +230,7 @@ export const VoucheryView: View = {
           label: "Modigliani",
           value: `${Math.round(modiglianiRate * 100)}% × (${formatPLN(basePrice)} + ${formatPLN(satinAmount)}) = ${formatPLN(modiglianiAmount)}`,
         });
-      } else if (options.satin) {
+      } else if (!fromGroup && options.satin) {
         lines.push({
           label: "Satyna",
           value: `${Math.round(satinRate * 100)}% × ${formatPLN(basePrice)} = ${formatPLN(satinAmount)}`,
@@ -269,6 +283,7 @@ export const VoucheryView: View = {
       currentOptions = {
         qty: parseInt(qtyInput.value),
         sides,
+        format: readFormat(),
         paper: paperVal,
         satin: isSatin,
         modigliani: isModigliani,
@@ -351,8 +366,12 @@ export const VoucheryView: View = {
         if (tierHint)
           tierHint.innerText = `Dla ${currentOptions.qty} szt cena bazowa: ${formatPLN(result.basePrice)} (papier: ${paperVal.replace("_", " ")})`;
         if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
-        if (satinHint) satinHint.style.display = usesSatinBase ? "block" : "none";
-        if (modiglianiHint) modiglianiHint.style.display = isModigliani ? "block" : "none";
+        // Cena z grupy już zawiera papier — nie pokazujemy dopłaty satyny/
+        // Modigliani (D-221); ścieżka A4 (satyna/Modigliani jako dopłata) bez zmian.
+        const fromGroup = result.variantSource === "grupa";
+        if (satinHint) satinHint.style.display = usesSatinBase && !fromGroup ? "block" : "none";
+        if (modiglianiHint)
+          modiglianiHint.style.display = isModigliani && !fromGroup ? "block" : "none";
         renderBreakdown(currentResult, currentOptions);
         resultDisplay.style.display = "block";
         setFieldHint(fallbackHint, null);
@@ -402,8 +421,14 @@ export const VoucheryView: View = {
             : pv.startsWith("satyna_")
               ? `Satyna ${pv.slice(7)}g`
               : `Kreda ${pv.slice(6)}g`;
+        const format = (currentOptions.format ?? "A4") as VoucheryFormat;
         const sidesLabel = currentOptions.sides === "single" ? "Jednostronne" : "Dwustronne";
-        const parts: string[] = [`${currentOptions.qty} szt`, sidesLabel, paperLabel];
+        const parts: string[] = [
+          `Format ${format}`,
+          `${currentOptions.qty} szt`,
+          sidesLabel,
+          paperLabel,
+        ];
         if (currentOptions.withEnvelopes) {
           parts.push(
             `${currentOptions.envelopeLabel}: ${currentOptions.envelopeQty} szt (+${formatPLN(currentResult.envelopeTotal)})`
@@ -419,7 +444,7 @@ export const VoucheryView: View = {
         ctx.cart.addItem({
           id: `vouchery-${Date.now()}`,
           category: "Vouchery",
-          name: "Vouchery A4",
+          name: `Vouchery ${format}`,
           quantity: currentOptions.qty,
           unit: "szt",
           unitPrice: currentResult.totalPrice / currentOptions.qty,
