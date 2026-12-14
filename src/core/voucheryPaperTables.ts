@@ -21,7 +21,7 @@ import {
   type MaterialSizeOption,
   type VariantCalcScheme,
 } from "../services/priceService";
-import { getDefaultPricesMap } from "./compat";
+import { getDefaultPricesMap, tombstonedQuantities } from "./compat";
 import { classifyVariantsIntoProducts } from "./productModel";
 
 export type VoucheryFormat = "DL" | "A4" | "A5" | "A6";
@@ -107,7 +107,10 @@ export function parseVoucheryPaperVariant(product: {
 
   if (/dwustronn/.test(normalize(`${label} ${option?.material ?? ""}`))) return null;
 
-  const paper = parsePaperToken(option?.material) ?? parsePaperToken(label);
+  // Etykieta uzupełnia TYLKO puste pole materiału (D-221). Materiał wpisany, ale
+  // nierozpoznany (np. „kreda 280g") → null, nie cichy fallback na papier z nazwy.
+  const materialText = option?.material?.trim();
+  const paper = materialText ? parsePaperToken(materialText) : parsePaperToken(label);
   if (!paper) return null;
 
   const format = parseFormat(option?.size, label);
@@ -169,11 +172,19 @@ export function getVoucheryVariantPoints(
     if (variant.format !== format || variant.paper !== paper) continue;
 
     const order = orderByPrefix.get(product.subcategoryPrefix) ?? Number.MAX_SAFE_INTEGER;
+    // D-216: próg z trwałym usunięciem (znacznik __deleted__) wycinamy PRZED
+    // interpolacją — jak gdyby nigdy nie istniał (powrót do cennika A4).
+    const tombstoned = tombstonedQuantities(product.subcategoryPrefix, (key) => {
+      const suffix = key.slice(product.subcategoryPrefix.length);
+      const parsed = Number.parseInt(suffix, 10);
+      return Number.isFinite(parsed) ? parsed : null;
+    });
     for (const entry of product.entries) {
       if (typeof entry.price !== "number" || !Number.isFinite(entry.price) || entry.price <= 0) {
         continue;
       }
       if (entry.qty === null || entry.qty <= 0) continue;
+      if (tombstoned.has(entry.qty)) continue;
       const existing = byQty.get(entry.qty);
       const wins =
         !existing ||

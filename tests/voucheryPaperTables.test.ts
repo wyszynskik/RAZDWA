@@ -65,6 +65,15 @@ describe("parseVoucheryPaperVariant", () => {
     ).toBeNull();
   });
 
+  it("material wpisany ale nierozpoznany (280g) NIE bierze papieru z nazwy => null", () => {
+    expect(
+      parseVoucheryPaperVariant({
+        materialSizeOptions: [{ material: "kreda 280g", size: "a6" }],
+        subgroupLabel: "Voucher 350g (A6)",
+      })
+    ).toBeNull();
+  });
+
   it("dwustronne w nazwie => null (grupy sa jednostronne)", () => {
     expect(
       parseVoucheryPaperVariant({
@@ -208,7 +217,7 @@ describe("getVoucheryVariantPoints", () => {
     ]);
   });
 
-  it("pomija ceny <=0 i znacznik usuniecia (null) — D-102", () => {
+  it("pomija ceny <=0 (D-102)", () => {
     const prefix = "vouchery-a6-kreda350-";
     setup(
       [
@@ -225,6 +234,29 @@ describe("getVoucheryVariantPoints", () => {
       ],
       { [`${prefix}5`]: 0, [`${prefix}10`]: 43 }
     );
+    expect(getVoucheryVariantPoints("A6", "kreda_350")).toEqual([{ qty: 10, price: 43 }]);
+  });
+
+  it("pomija klucz ze znacznikiem usuniecia __deleted__ (D-216)", () => {
+    const prefix = "vouchery-a6-kreda350-";
+    setVariantDefinitions([
+      variant({
+        key: `${prefix}5`,
+        subcategoryPrefix: prefix,
+        materialSizeOptions: [{ material: "350g", size: "a6" }],
+      }),
+      variant({
+        key: `${prefix}10`,
+        subcategoryPrefix: prefix,
+        materialSizeOptions: [{ material: "350g", size: "a6" }],
+      }),
+    ]);
+    // Cena nadal w mapie, ale znacznik __deleted__ wycina klucz z getDefaultPricesMap.
+    setPrice("defaultPrices", {
+      [`${prefix}5`]: 37,
+      [`${prefix}10`]: 43,
+      [`__deleted__${prefix}5`]: 1,
+    } as Record<string, number>);
     expect(getVoucheryVariantPoints("A6", "kreda_350")).toEqual([{ qty: 10, price: 43 }]);
   });
 
