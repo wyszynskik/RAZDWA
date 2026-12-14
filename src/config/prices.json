@@ -2250,7 +2250,7 @@
     "materials": [
       {
         "id": "150g",
-        "name": "Papier 150g pĂłĹ‚mat",
+        "name": "Papier 150g półmat",
         "tiers": [
           {
             "min": 1,
@@ -2281,7 +2281,7 @@
       },
       {
         "id": "200g",
-        "name": "Papier 200g poĹ‚ysk",
+        "name": "Papier 200g połysk",
         "tiers": [
           {
             "min": 1,
