@@ -17,6 +17,15 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-222 Ulotki: podgrupa z papierem nie nadpisuje progów formatu
+
+- **Data:** 2026-12-14
+- **Decyzja:** Do tabeli progów formatu Ulotek (jednostronne/dwustronne, formaty A4/A5/A6/DL) trafia **tylko** klucz dokładnie w postaci `ulotki-{jed|dwu}-{format}-{ilość}` (np. `ulotki-jed-a6-100`). Klucz podgrupy, który ma w nazwie dodatkowy segment papieru (np. `ulotki-jed-a6-kreda-250g-100` utworzony przez kreator pod prefiksem formatu), **nie** nadpisuje już progu tego formatu dla wszystkich papierów ani — przy trwałym usunięciu — nie usuwa progu bazowego. Kwoty dla kluczy bez papieru w nazwie pozostają **bez zmian** (zweryfikowane zrzutem 8 tabel before/after).
+- **Rozpoznanie (`src/categories/ulotki-cyfrowe-{jednostronne,dwustronne}.ts`):** parser ilości w `mergeStoredNumericTiers` zawężony z `^(?:.*-)?(\d+)$` do `^ulotki-{jed|dwu}-{format}-(\d+)$` (format escapowany). Ta sama lambda zasila ścieżkę nadpisania progu i `tombstonedQuantities` w `core/compat.ts`, więc jedna zmiana domyka oba przecieki. `compat.ts` bez zmian (wspólny dla innych kategorii). Parser etykiet/legend w `ustawienia.ts` już wcześniej używał węższego wzorca `^ulotki-jed-([a-z0-9]+)-(\d+)$` — spójne.
+- **Cena podgrupy z papierem:** wartość takiego klucza **zostaje zapisana** (dane niezniszczone), ale jest **nieaktywna** w wycenie — papier nie jest dziś wymiarem ceny Ulotek (poza mnożnikiem satyny). Nie jest to przypadek „braku ceny" z D-102: baza formatu nadal ma cenę i liczy się normalnie.
+- **Poza zakresem:** wariant B (papier jako wymiar wyceny Ulotek, wzorem `voucheryPaperTables.ts`/D-221), zmiany widoku, zmiany danych w `prices.json`, zmiany kluczy cen. Kreator w Ustawieniach nadal pozwala wybrać prefiks formatu i dodać etykietę papieru (`ustawienia.ts` opcje prefiksów) — zablokowanie tworzenia takich kluczy to zmiana UI, odłożona do wariantu B.
+- **Status:** OBOWIĄZUJE. Otwarte osobno: wariant B (cena per papier dla Ulotek).
+
 ### D-221 Vouchery: format DL/A4/A5/A6 i grupy cen podpięte pod formularz
 
 - **Data:** 2026-12-14

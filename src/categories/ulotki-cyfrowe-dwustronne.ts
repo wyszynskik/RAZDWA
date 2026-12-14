@@ -21,6 +21,7 @@ export function getUlotkiDwustronneTable(formatKey: string): PriceTable {
   }
 
   const fk = formatKey.toLowerCase();
+  const escFk = fk.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const tiersWithOverrides = mergeStoredNumericTiers(
     `ulotki-dwu-${fk}-`,
     (formatData.tiers as Array<{ min: number; max: number | null; price: number }>).map((tier) => ({
@@ -28,7 +29,12 @@ export function getUlotkiDwustronneTable(formatKey: string): PriceTable {
       price: resolveStoredPrice(`ulotki-dwu-${fk}-${tier.min}`, tier.price),
     })),
     (key) => {
-      const match = key.match(/^(?:.*-)?(\d+)$/i);
+      // Tylko klucz DOKŁADNIE "ulotki-dwu-{fmt}-{ilość}" należy do tabeli
+      // formatu. Klucz podgrupy z papierem (np. "ulotki-dwu-a6-kreda-250g-100")
+      // ma dodatkowy segment, więc nie nadpisuje bazowego progu formatu — ta
+      // sama lambda zasila też tombstone w compat.ts, więc i usunięcie takiego
+      // klucza nie przecieka do bazy.
+      const match = key.match(new RegExp(`^ulotki-dwu-${escFk}-(\\d+)$`));
       return match ? Number.parseInt(match[1], 10) : null;
     },
     (tier) => tier.min,
