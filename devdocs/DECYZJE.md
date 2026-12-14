@@ -17,6 +17,17 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-221 Vouchery: format DL/A4/A5/A6 i grupy cen podpięte pod formularz
+
+- **Data:** 2026-12-14
+- **Decyzja:** Vouchery mają jeden formularz z wyborem formatu (DL, A4, A5, A6; domyślnie A4) i papieru. Grupy cen, które właścicielka dodaje w Ustawieniach kreatorem podkategorii (np. „Voucher 350g (A6)"), podpinają się pod ten formularz zamiast renderować się jako osobne karty: wybór formatu + papieru + druku **jednostronnego** liczy cenę z pasującej grupy (zastępuje wcześniejszą), a legenda pokazuje jej progi. Wszystko, co nie ma własnej grupy (inny format, inny papier/gramatura, satyna bez własnej grupy, druk dwustronny), liczy się po cenie **A4 dokładnie jak dziś**.
+- **Rozpoznanie grupy (`src/core/voucheryPaperTables.ts`):** wariant podkategorii z `calcScheme: "interpolated"` w kategorii `vouchery`. Para format × papier z `materialSizeOptions[0]` (materiał → papier, rozmiar → format); puste pole uzupełnia etykieta podgrupy (nie prefiks klucza, nie klucze cen). Papier: goła gramatura = kreda (`350g` → `kreda_350`), `satyna 250g` → `satyna_250`, `modigliani`; gramatury dozwolone 130/170/200/250/300/350 (np. 280g → nie-grupa). Format: `a4`/`a5`/`a6`/`dl` dokładnie; rozmiar pusty → A4; A3 i inne → nie-grupa. „Dwustronne" w nazwie → nie-grupa (grupy są jednostronne). Dwie grupy tej samej pary: punkty scalone, przy tej samej ilości wygrywa niższy `subgroupSortOrder`.
+- **Cena (D-110/D-113):** baza z grupy = interpolacja po punktach ilości, powyżej najwyższego progu cena/szt × ilość; to już cena wybranego papieru, więc dopłaty satyny/Modigliani **nie** doliczają się do własnej grupy (`modifiersTotal = 0`). Dalej dopłaty globalne → EXPRESS mnożnikiem na końcu, jedno zaokrąglenie. Ścieżka A4 (każdy inny przypadek) bez zmian. Brak ceny grupy (brak punktów, ≤0, znacznik usunięcia) → cena z grupy się nie aktywuje i kombinacja liczy się po A4 (D-102 tylko gdy i A4 nie ma ceny).
+- **Karty:** grupa dopasowana do pary format × papier jest wykluczona z renderera kart (`dynamicSubgroups.ts`), jak tabele papieru Dyplomów; grupa niedopasowana (np. rozmiar A3) zostaje osobną kartą.
+- **Poza zakresem:** druk dwustronny z grupy (osobna decyzja — docelowo dopłata globalna %), interpolacja między gramaturami, klucze bazowe `vouchery-{qty}-{jed|dwu}` (bez zmian), kreator w Ustawieniach (bez nowych pól), inne kategorie (Ulotki itd.).
+- **DO POTWIERDZENIA (właściciel):** reguła „puste pole uzupełnia etykieta" oraz „rozmiar pusty → A4" sprawiają, że istniejąca żywa grupa klientki bez rozmiaru (np. „Satyna 300g jednostronna") po wdrożeniu dopasuje się do A4 i **nadpisze** cenę A4 tej kombinacji jednostronnej, zamiast dalej być osobną kartą. W repo (prices.json, fixtures) nie ma takich danych — ryzyko dotyczy wyłącznie danych produkcyjnych; do potwierdzenia przy merge, czy to pożądana migracja.
+- **Status:** DO POTWIERDZENIA (właściciel). Draft PR, bez merge.
+
 ### D-220 OFFSET: pusta kategoria z kreatora, progi ilości, dopłaty globalne, zero seedów
 
 - **Data:** 2026-12-13 (decyzja Karola)
@@ -242,7 +253,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Data:** 2026-11-14
 - **Decyzja:** obie kategorie zostają włączone do mechanizmu po dwóch zabezpieczeniach: zawężeniu odczytu progów Voucherów do kluczy bazowych oraz kontroli kolizji nazwy podkategorii z wbudowanym prefiksem (Broszury: „A4", „A5", „DL").
 - **Broszury (2026-12-13, D-218):** Broszury NIE wchodzą do „Papieru do kilku kategorii" — mają własny cennik papier × format × liczba stron × nakład i zostają w wykluczeniu `BULK_PAPER_CATEGORY_IDS`. Klucz z papierem przed formatem nie koliduje z prefiksami „A4"/„A5"/„DL".
-- **Status:** część o Broszurach ROZSTRZYGNIĘTE (D-218); część o Voucherach DO POTWIERDZENIA (właściciel), po audycie.
+- **Status:** część o Broszurach ROZSTRZYGNIĘTE (D-218); część o Voucherach DO POTWIERDZENIA (właściciel), po audycie. Rozszerzenie Voucherów o format i grupy cen podpięte pod formularz: patrz D-221.
 
 ### D-208 Plakaty ekonomiczne: zostają, niezależne
 
