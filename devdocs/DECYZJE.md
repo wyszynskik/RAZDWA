@@ -25,8 +25,8 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Cena (D-110/D-113):** baza z grupy = interpolacja po punktach ilości, powyżej najwyższego progu cena/szt × ilość; to już cena wybranego papieru, więc dopłaty satyny/Modigliani **nie** doliczają się do własnej grupy (`modifiersTotal = 0`). Dalej dopłaty globalne → EXPRESS mnożnikiem na końcu, jedno zaokrąglenie. Ścieżka A4 (każdy inny przypadek) bez zmian. Brak ceny grupy (brak punktów, ≤0, znacznik usunięcia) → cena z grupy się nie aktywuje i kombinacja liczy się po A4 (D-102 tylko gdy i A4 nie ma ceny).
 - **Karty:** grupa dopasowana do pary format × papier jest wykluczona z renderera kart (`dynamicSubgroups.ts`), jak tabele papieru Dyplomów; grupa niedopasowana (np. rozmiar A3) zostaje osobną kartą.
 - **Poza zakresem:** druk dwustronny z grupy (osobna decyzja — docelowo dopłata globalna %), interpolacja między gramaturami, klucze bazowe `vouchery-{qty}-{jed|dwu}` (bez zmian), kreator w Ustawieniach (bez nowych pól), inne kategorie (Ulotki itd.).
-- **DO POTWIERDZENIA (właściciel):** reguła „puste pole uzupełnia etykieta" oraz „rozmiar pusty → A4" sprawiają, że istniejąca żywa grupa klientki bez rozmiaru (np. „Satyna 300g jednostronna") po wdrożeniu dopasuje się do A4 i **nadpisze** cenę A4 tej kombinacji jednostronnej, zamiast dalej być osobną kartą. W repo (prices.json, fixtures) nie ma takich danych — ryzyko dotyczy wyłącznie danych produkcyjnych; do potwierdzenia przy merge, czy to pożądana migracja.
-- **Status:** DO POTWIERDZENIA (właściciel). Draft PR, bez merge.
+- **Grupa bez rozmiaru (decyzja Karola 2026-12-14):** rozmiar pusty = A4, bez ostrzeżenia i bez blokady w Ustawieniach. Cena A4 obowiązuje dla każdej kombinacji, dopóki nie ma przypisanej grupy; przypisana grupa (także bez rozmiaru, np. „Satyna 300g jednostronna”) zastępuje cenę A4 tej kombinacji jednostronnej. System przejściowy: klientka usuwa stare pozycje i dodaje nowe.
+- **Status:** OBOWIĄZUJE. Otwarte osobno: dwustronne jako jednostronne z grupy + dopłata globalna % (osobna decyzja).
 
 ### D-220 OFFSET: pusta kategoria z kreatora, progi ilości, dopłaty globalne, zero seedów
 
