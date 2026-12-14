@@ -43,6 +43,7 @@ import {
 } from "../core/productModel";
 import { buildProductLabel } from "../core/productLabel";
 import { isDyplomyPaperTableProduct } from "../core/dyplomyPaperTables";
+import { isVoucheryPaperTableProduct } from "../core/voucheryPaperTables";
 import { isWizytowkiNativeKey } from "../core/wizytowkiLabels";
 import { isValidSortOrder } from "../core/subgroupOrder";
 import type { CartItem } from "../core/types";
@@ -232,6 +233,9 @@ export function getRenderableProducts(categoryId: string): RenderableProduct[] {
     // Tabele papieru Dyplomów są scalone z głównym formularzem (wybór
     // papieru + jedna ilość) — osobna karta byłaby duplikatem wyceny.
     .filter((p) => !isDyplomyPaperTableProduct(p))
+    // Grupy cen Voucherów (format × papier) są scalone z głównym formularzem
+    // Voucherów (wybór formatu + papieru) — osobna karta byłaby duplikatem (D-221).
+    .filter((p) => !isVoucheryPaperTableProduct(p))
     // Natywne wizytówki (standard / foliowane / Soft touch) mają własny
     // kalkulator i legendy w WizytowkiView, sterowane polem „Rodzaj". Gdy
     // klientka doda im ceny przez „Dodaj wariant" (jedyna droga dla Soft

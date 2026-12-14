@@ -1067,3 +1067,54 @@ describe("getRenderableProducts — Zaproszenia za sztukę nie wyciekają jako k
     expect(prefixes).toEqual(["zaproszenia-wlasna-"]);
   });
 });
+
+describe("getRenderableProducts — grupy cen Voucherów (D-221)", () => {
+  const mockStorage: Record<string, string> = {};
+
+  beforeEach(() => {
+    Object.keys(mockStorage).forEach((k) => delete mockStorage[k]);
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => mockStorage[k] ?? null,
+      setItem: (k: string, v: string) => {
+        mockStorage[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete mockStorage[k];
+      },
+    };
+    resetPrices();
+  });
+
+  afterEach(() => {
+    setVariantDefinitions([]);
+    delete (globalThis as any).localStorage;
+    resetPrices();
+  });
+
+  it("grupa format x papier (A6) scalona z formularzem — NIE jest kartą; grupa z rozmiarem A3 zostaje kartą", () => {
+    setVariantDefinitions([
+      makeVariant({
+        key: "vouchery-a6-kreda350-10",
+        categoryId: "vouchery",
+        subcategoryPrefix: "vouchery-a6-kreda350-",
+        subgroupLabel: "Voucher 350g (A6)",
+        calcScheme: "interpolated",
+        materialSizeOptions: [{ material: "350g", size: "a6" }],
+      }),
+      makeVariant({
+        key: "vouchery-a3-kreda350-10",
+        categoryId: "vouchery",
+        subcategoryPrefix: "vouchery-a3-kreda350-",
+        subgroupLabel: "Voucher 350g (A3)",
+        calcScheme: "interpolated",
+        materialSizeOptions: [{ material: "350g", size: "a3" }],
+      }),
+    ]);
+    setPrice("defaultPrices", {
+      "vouchery-a6-kreda350-10": 43,
+      "vouchery-a3-kreda350-10": 99,
+    });
+    const prefixes = getRenderableProducts("vouchery").map((p) => p.subcategoryPrefix);
+    expect(prefixes).toEqual(["vouchery-a3-kreda350-"]);
+  });
+});
