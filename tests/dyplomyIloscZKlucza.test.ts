@@ -99,3 +99,46 @@ describe("Dyplomy Eko: ilość progu tylko z klucza (W-1)", () => {
     expect(qtys.map(quote)).toEqual(before);
   });
 });
+
+describe("Regresja: kwoty z prices.json bez zmian", () => {
+  const QTYS = [1, 2, 3, 5, 7, 10, 15, 20, 25, 40, 50, 75, 100, 150, 500];
+
+  function grid(): (number | null)[] {
+    const out: (number | null)[] = [];
+    for (const qty of QTYS) {
+      for (const isSatin of [false, true]) {
+        out.push(calculateDyplomy({ qty, isSatin, express: false }).totalPrice);
+        for (const format of ["A5", "A4", "A3"] as const) {
+          out.push(calculateDyplomyEko({ format, qty, isSatin, express: false }).totalPrice);
+        }
+      }
+    }
+    return out;
+  }
+
+  it("progi fabryczne = ilości z kluczy prices.json (bez etykiet)", () => {
+    const dp = getPrice("defaultPrices") as Record<string, number>;
+    const keyQtys = Object.keys(dp)
+      .map((k) => k.match(/^dyplomy-qty-(\d+)$/)?.[1])
+      .filter((q): q is string => !!q)
+      .map(Number);
+    const tierQtys = getResolvedDyplomyTiers().map((t) => t.qty);
+    for (const q of keyQtys) expect(tierQtys).toContain(q);
+    for (const t of getResolvedDyplomyTiers()) {
+      if (dp[`dyplomy-qty-${t.qty}`] !== undefined)
+        expect(t.price).toBe(dp[`dyplomy-qty-${t.qty}`]);
+    }
+  });
+
+  it("etykiety „N szt.” zgodne z kluczem nie zmieniają żadnej kwoty", () => {
+    const before = grid();
+    const dp = getPrice("defaultPrices") as Record<string, number>;
+    const labels: Record<string, string> = {};
+    for (const k of Object.keys(dp)) {
+      const m = k.match(/^dyplomy-(?:eko-(A5|A4|A3)-)?qty-(\d+)$/);
+      if (m) labels[k] = `Dyplomy ${m[1] ?? ""} – ${m[2]} szt.`;
+    }
+    setPriceLabels(labels);
+    expect(grid()).toEqual(before);
+  });
+});
