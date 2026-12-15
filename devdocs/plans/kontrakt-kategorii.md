@@ -229,3 +229,29 @@ Każdy PR: wpis kontraktu + przełączenie gałęzi tej kategorii w funkcjach z 
 | D-5 | Koperty (W-5, N-6): gdzie żyją `artykuly-koperta-*` i czy Koperty dostają nagrobek?                  | **Zakładka Artykuły** (tam liczy kalkulator); Koperty = tylko litery A–G; nagrobek dla `artykuly-koperta-*`.               |
 | D-6 | Dopłaty fabryczne (`modifier-express/satyna/modigliani/…`): czy ✕ ma być dostępne?                   | **Nie** (`deletion: "forbidden"`) — to struktura kodu; tylko edycja wartości.                                              |
 | D-7 | Etykiety progów materiałów dynamicznych (N-7)                                                        | **Wzorzec automatyczny** „{Kategoria} – {materiał} – {min}–{max} m²/szt.”, bez ręcznego wpisywania.                        |
+
+## 6. Audyt (subagent tylko do odczytu, 2026-12-15)
+
+Losowanie: z 2.1 co 3. reguła od 2.; z 2.2 co 4. kategoria od 3., kolumna 3k mod 7; z sekcji 3 W-1 (obowiązkowo) + co 3. pozycja od W-2.
+
+| #   | Komórka / niespójność                             | Cytat                                                                              | Werdykt           |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------- |
+| 1   | 2.1 R-MAT                                         | `ust.:7567-7612`; `core/dynamicMaterials.ts:61-82`; `core/productModel.ts:322-328` | OK                |
+| 2   | 2.1 R-LBL-V                                       | `ust.:4201-4227`; `svc/catalogSync.ts:446-450`; `svc/priceService.ts:768-774`      | OK                |
+| 3   | 2.1 R-DEL-D                                       | `ust.:5141-5149`; `svc/catalogSync.ts:403-412`                                     | OK                |
+| 4   | 2.1 R-316                                         | `core/productModel.ts:366-378`; `core/subgroupWarnings.ts:159-300`                 | OK                |
+| 5   | 2.2 laminowanie × Dodaj podgrupę = –              | `ust.:1082-1118`                                                                   | OK                |
+| 6   | 2.2 vouchery × Usuń podgrupę = S                  | `ust.:5108-5181`                                                                   | OK                |
+| 7   | 2.2 wycinanie-folii × materiał = C\*/E0           | `ust.:1436-1440,6845-6850`; `cat/wycinanie-folii.ts:77`                            | OK                |
+| 8   | 2.2 zaproszenia × ✕ dodana = T                    | `core/tombstones.ts:60`                                                            | OK                |
+| 9   | 2.2 artykuly × Dodaj próg = C                     | `cat/artykuly-biurowe.ts:92-115`                                                   | OK                |
+| 10  | 2.2 broszury-katalogi × ✕ fabryczna = – (0 fabr.) | sekcja 1                                                                           | NIEROZSTRZYGALNE¹ |
+| 11  | W-1 dyplomy: ilość z etykiety                     | `cat/dyplomy.ts:50-51,444-445`; `core/compat.ts:136-151`                           | OK                |
+| 12  | W-3 martwe klucze z natywnych prefiksów           | `ust.:1135-1475`; `core/subgroupWarnings.ts:150-158`                               | OK (częściowo²)   |
+| 13  | N-6 koperty / artykuly                            | `core/productCat.ts:223-228`; `cat/artykuly-biurowe.ts:10-15,191`                  | OK                |
+| 14  | N-9 plakaty-a4-a3                                 | `core/productModel.ts:366-369`; `cat/plakaty.ts:705-717`                           | OK                |
+| 15  | N-12 ulotki z papierem                            | D-222; `ust.:1252-1262`                                                            | OK                |
+
+Wynik: 14 OK, 0 błędów linii, 0 błędnych wniosków, 1 nierozstrzygalne.
+¹ Audytor nie liczył kluczy. Autor policzył dopasowanie `defaultPrices` do `prefixes` (skrypt node, tylko odczyt): `broszury-katalogi` = 0.
+² Audytor potwierdził solwent i plakaty-wf. Pozostałe kategorie W-3 opierają się na odczytach z 2.2, a niepewne mają testy T-2, T-3 i T-5.
