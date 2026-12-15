@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-223 Dyplomy i Dyplomy Eko: ilość progu zawsze z klucza
+
+- **Data:** 2026-12-15
+- **Decyzja:** Ilość progu Dyplomów i Dyplomów Eko pochodzi **wyłącznie z klucza ceny** (`dyplomy-qty-{N}`, `dyplomy-eko-{A5|A4|A3}-qty-{N}`). Etykieta progu jest tylko nazwą i **nigdy** nie zmienia ilości ani kwoty (np. „Dyplomy 10 szt.” na `dyplomy-qty-50` to nadal punkt 50). Zamyka niespójność W-1 z `devdocs/plans/kontrakt-kategorii.md` (decyzja D-1 tamże: „Nie”).
+- **Powód:** etykieta jest lokalna (`customPriceLabels`, nie idzie do arkusza), więc ilość z etykiety dawała różne ceny na różnych stanowiskach i po cichu zmieniała cenę po wpisaniu nazwy z inną liczbą „szt.”.
+- **Kod:** `src/categories/dyplomy.ts` (`getResolvedDyplomyTiers`, `getResolvedDyplomyEkoTiers`) czyta ilość tylko z klucza. Kwoty z `prices.json` bez zmian (zrzut tabel przed/po, także z etykietami auto: diff pusty). W `prices.json`, fixture'ach testów i wzorcu kreatora (prefiks + ilość `^\d+$`) nie ma klucza, którego ilość pochodziłaby tylko z etykiety; klucz bez liczby (np. `dyplomy-qty-abc`) pozostaje martwy jak dotąd.
+- **Etykiety progów (wyświetlanie):** w tabeli Ustawień Dyplomów/Dyplomów Eko etykieta wariantu zdublowana w postaci „… N szt – N szt.” wyświetla się bez drugiego „– N szt.”. Zapisane etykiety klientki nie są przepisywane (pole zapisuje się tylko po realnej edycji).
+- **Poza zakresem:** synchronizacja etykiet przez arkusz, inne kategorie, `resolveVariantLabel` przy tworzeniu wariantu (dla nazwy kończącej się „N szt” bez kropki nadal zapisuje dubel — osobna decyzja, bo dotyczy wszystkich kategorii z progami).
+- **Status:** OBOWIĄZUJE.
+
 ### D-222 Ulotki: podgrupa z papierem nie nadpisuje progów formatu
 
 - **Data:** 2026-12-14
