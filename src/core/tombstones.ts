@@ -38,8 +38,9 @@ export const TOMBSTONE_PREFIX = "__deleted__";
 
 /**
  * Kategorie, w których ✕ przy kluczu fabrycznym zapisuje znacznik zamiast
- * zwykłego delete. Celowo wąska lista — dla pozostałych kategorii zachowanie
- * ✕ jest niezmienione.
+ * zwykłego delete. Lista = kategorie z progami (D-211, rozszerzona w D-224);
+ * pozostałe (bez progów: koperty, artykuły, usługi, CAD, plakaty-wf…) mają
+ * zachowanie ✕ niezmienione.
  */
 export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "zaproszenia",
@@ -50,6 +51,15 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "wizytowki",
   "canvas",
   "wycinanie-folii",
+  // D-224: wszystkie pozostałe kategorie z progami ilościowymi/zakresami.
+  "vouchery",
+  "wlepki",
+  "druk-a4-a3",
+  "laminowanie",
+  "solwent",
+  "banner",
+  "rollup",
+  "folia",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -84,6 +94,20 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   // ten sam mechanizm "—"/D-102 co Canvas. Nowe (dynamicznie dodane)
   // materiały nie mają klucza legacy i nie wchodzą w tę rodzinę.
   "wycinanie-folii": /^wycinanie-folii-(?:kolorowa|zloto-srebro)(?:-ponizej)?$/,
+  // D-224. Poniższe rodziny obejmują WYŁĄCZNIE klucze progów (ilość/zakres);
+  // dopłaty `modifier-*`, rozmiary i usługi (np. `rollup-wymiana-*`,
+  // `laminowanie-intro-*`, `banner-oczkowanie`) zostają zwykłym delete.
+  // Vouchery: klucze bazowe kredy `vouchery-{qty}-{jed|dwu}` (D-207).
+  vouchery: /^vouchery-\d+-(?:jed|dwu)$/,
+  // Wlepki: tabele szt. `wlepki-szt-{tabela}-{qty}` + grupy m² `wlepki-{grupa}-{min}-{max}|{min}+`.
+  wlepki:
+    /^wlepki-szt-[a-z0-9-]+-\d+$|^wlepki-(?:obrys-folia|polipropylen|standard-folia)-(?:\d+-\d+|\d+\+)$/,
+  "druk-a4-a3": /^druk-(?:bw|kolor)-a[34]-(?:\d+-\d+|\d+\+)$/,
+  laminowanie: /^laminowanie-a[3-6]-(?:\d+-\d+|\d+\+)$/,
+  solwent: /^solwent-(?:150g|200g|115g|blockout-200g)-(?:\d+-\d+|\d+\+)$/,
+  banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$/,
+  rollup: /^rollup-\d+x\d+-\d+-\d+$/,
+  folia: /^folia-szroniona-(?:owv-)?(?:wydruk|oklejanie)-(?:\d+-\d+|\d+\+)$/,
 };
 
 /**
