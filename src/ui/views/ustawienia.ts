@@ -444,7 +444,11 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
   }
   if (
     input.isCustomSubgroup &&
-    hasWithinCategoryReservedPrefixCollision(input.categoryId, input.subgroupNameRaw)
+    hasWithinCategoryReservedPrefixCollision(
+      input.categoryId,
+      input.subgroupNameRaw,
+      input.categoryId === "wlepki" ? getWlepkiWizardMaterials() : []
+    )
   ) {
     return WLEPKI_RESERVED_PREFIX_MESSAGE;
   }
@@ -7396,7 +7400,13 @@ export const UstawieniaView: View = {
           addSubgroupInput?.focus();
           return;
         }
-        if (hasWithinCategoryReservedPrefixCollision(chosenCategoryId, subgroupName)) {
+        if (
+          hasWithinCategoryReservedPrefixCollision(
+            chosenCategoryId,
+            subgroupName,
+            getWlepkiWizardMaterials()
+          )
+        ) {
           logVariantOperation({
             action: "skip",
             key: "",

@@ -1,6 +1,5 @@
 import { getPrice } from "../services/priceService";
 import {
-  PRICE_KEY_PREFIX,
   buildMaterialAssignmentKey,
   materialTierKeyPrefix,
   type DynamicMaterialCategoryId,
@@ -79,6 +78,12 @@ export function getWlepkiDynamicTierOptions(
   return options;
 }
 
+function getWlepkiStaticMaterialIds(kind: WlepkiTierKind): string[] {
+  if (kind === "szt") return pieceTables().map((t) => t.id);
+  const data = getPrice("wlepkiNaklejki") as { groups?: Array<{ id: string }> } | undefined;
+  return (data?.groups ?? []).map((g) => slugifyKeySegment(g.id));
+}
+
 export function getWlepkiNewMaterialOptions(): WlepkiWizardOption[] {
   return [
     { value: WLEPKI_NEW_SZT_VALUE, label: "Nowy rodzaj naklejki – tabela szt." },
@@ -86,11 +91,12 @@ export function getWlepkiNewMaterialOptions(): WlepkiWizardOption[] {
   ];
 }
 
-export function getWlepkiReservedPrefixes(): string[] {
+export function getWlepkiReservedPrefixes(
+  materials: ReadonlyArray<WlepkiExtraMaterial> = []
+): string[] {
   return [
     ...getWlepkiNativeSztPrefixOptions().map((o) => o.value),
-    `${PRICE_KEY_PREFIX.wlepkiM2}-`,
-    `${PRICE_KEY_PREFIX.wlepkiSzt}-`,
+    ...materials.map((m) => materialTierKeyPrefix(dynamicCategory(m.kind), m.id)),
   ];
 }
 
@@ -102,17 +108,18 @@ export function getWlepkiReservedPrefixes(): string[] {
  */
 export function hasWithinCategoryReservedPrefixCollision(
   categoryId: string,
-  subgroupLabel: string
+  subgroupLabel: string,
+  materials: ReadonlyArray<WlepkiExtraMaterial> = []
 ): boolean {
   if (categoryId !== "wlepki") return false;
   const slug = slugifyKeySegment(subgroupLabel);
   if (!slug) return false;
   const candidate = `${normalizePricePrefix(categoryId)}${slug}-`;
-  return getWlepkiReservedPrefixes().some((prefix) => candidate.startsWith(prefix));
+  return getWlepkiReservedPrefixes(materials).some((prefix) => candidate.startsWith(prefix));
 }
 
 export const WLEPKI_RESERVED_PREFIX_MESSAGE =
-  "Nazwa zaczyna się jak wbudowana tabela cen Naklejek — wybierz tę tabelę z listy albo wpisz inną nazwę.";
+  "Nazwa zaczyna się jak istniejąca tabela cen Naklejek — wybierz ją z listy albo wpisz inną nazwę.";
 
 export function resolveWlepkiWizardTarget(
   value: string,
@@ -240,7 +247,10 @@ export function evaluateWlepkiTierInput(input: WlepkiTierEvaluationInput): Wlepk
     if (!name) return fail("Uzupełnij: Nazwa nowego rodzaju naklejki.");
     const materialId = slugifyKeySegment(name);
     if (!materialId) return fail("Nazwa musi zawierać przynajmniej jedną literę lub cyfrę.");
-    if (input.takenMaterialIds.includes(materialId)) {
+    if (
+      input.takenMaterialIds.includes(materialId) ||
+      getWlepkiStaticMaterialIds(target.kind).includes(materialId)
+    ) {
       return fail("Rodzaj naklejki o tej nazwie już istnieje — wybierz go z listy.");
     }
   }
@@ -338,6 +348,14 @@ export function getWlepkiAutoLabel(key: string, resolveName: WlepkiNameResolver)
       const name = SZT_TABLE_NAMES[table.id] ?? humanizeWlepkiId(table.id);
       return `Naklejki ${name} – ${Number(qty)} szt.`;
     }
+  }
+
+  const custom = key.match(/^wlepki-(.+?)-(\d+)$/);
+  if (custom && !key.startsWith("wlepki-modifier-")) {
+    return `Naklejki ${humanizeWlepkiId(custom[1])} – ${Number(custom[2])} szt.`;
+  }
+  if (key.startsWith("wlepki-") && !key.startsWith("wlepki-modifier-")) {
+    return `Naklejki ${humanizeWlepkiId(key.slice("wlepki-".length))}`;
   }
   return null;
 }

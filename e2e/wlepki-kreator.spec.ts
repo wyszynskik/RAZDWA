@@ -123,7 +123,7 @@ test.describe("Wlepki: kreator „Dodaj cenę/wariant”", () => {
     await page.fill("#new-price-qty", "10");
     await page.fill("#new-price-value", "10");
     await expect(page.locator("#btn-add-row")).toBeDisabled();
-    await expect(page.locator("#btn-add-row")).toHaveAttribute("title", /wbudowana tabela/);
+    await expect(page.locator("#btn-add-row")).toHaveAttribute("title", /istniejąca tabela/);
     await page.fill("#new-price-subgroup", "Holograficzne");
     await expect(page.locator("#btn-add-row")).toBeEnabled();
   });

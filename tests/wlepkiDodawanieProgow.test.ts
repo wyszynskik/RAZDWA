@@ -16,6 +16,7 @@ import {
   WLEPKI_NEW_M2_VALUE,
   WLEPKI_NEW_SZT_VALUE,
   buildWlepkiNewMaterialWrite,
+  evaluateWlepkiTierInput,
   getWlepkiNativeSztPrefixOptions,
   getWlepkiReservedPrefixes,
   hasWithinCategoryReservedPrefixCollision,
@@ -126,6 +127,21 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
       expect(buildWlepkiNewMaterialWrite("m2", "X", { min: 5, max: 3 }, 5)).toBeNull();
     });
 
+    it("kreator odrzuca nazwę równą tabeli fabrycznej jako nowy rodzaj", () => {
+      const target = { kind: "szt" as const, source: "new" as const, prefix: WLEPKI_NEW_SZT_VALUE };
+      const result = evaluateWlepkiTierInput({
+        target,
+        nameRaw: "Papier SRA3",
+        fromRaw: "5",
+        toRaw: "",
+        price: { state: "ok", value: 10 },
+        existingSztQtys: [],
+        existingM2Tiers: [],
+        takenMaterialIds: [],
+      });
+      expect(result.error).toMatch(/już istnieje/);
+    });
+
     it("sentinele opcji kreatora są różne", () => {
       expect(WLEPKI_NEW_M2_VALUE).not.toBe(WLEPKI_NEW_SZT_VALUE);
     });
@@ -137,9 +153,16 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
       expect(hasWithinCategoryReservedPrefixCollision("wlepki", "szt-folia-sra3")).toBe(true);
     });
 
-    it("blokuje też segmenty materiałów dynamicznych", () => {
-      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Grupa Folia")).toBe(true);
-      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Szt tabela x")).toBe(true);
+    it("nie ostrzega o ogólnych segmentach, blokuje prefiks istniejącego rodzaju", () => {
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Grupa promocyjna")).toBe(false);
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Szt tabela x")).toBe(false);
+      const materials = [{ kind: "m2" as const, id: "folia", name: "Folia" }];
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Grupa Folia 5", materials)).toBe(
+        true
+      );
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Grupa Inna", materials)).toBe(
+        false
+      );
     });
 
     it("zwykłe nazwy i inne kategorie nie są ostrzegane", () => {
@@ -171,7 +194,7 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
       };
       const blocked = computeAddDisabledReason({ ...base, subgroupNameRaw: "Szt papier SRA3 mat" });
       expect(blocked).toMatch(/nazwa|Nazwa/);
-      expect(blocked).toMatch(/Naklejek|tabel/);
+      expect(blocked).toMatch(/istniejąca tabela/);
       expect(computeAddDisabledReason({ ...base, subgroupNameRaw: "Holograficzne" })).toBeNull();
     });
   });
@@ -186,6 +209,8 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
       "wlepki-grupa-lustrzana-1-10",
       "wlepki-grupa-lustrzana-11+",
       "wlepki-grupa-folia-matowa-6-25",
+      "wlepki-holograficzne-10",
+      "wlepki-holograficzne-mat-100",
     ];
 
     it("żaden klucz nie zostaje surowy, także przez resolveVariantLabel", () => {
@@ -195,6 +220,10 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
         expect(label, key).not.toContain("wlepki");
         expect(resolveVariantLabel("", "", false, "", label), key).toBe(label);
       }
+    });
+
+    it("próg zwykłej podgrupy custom dostaje czytelną nazwę", () => {
+      expect(getAutoPriceLabel("wlepki-holograficzne-10")).toBe("Naklejki holograficzne – 10 szt.");
     });
 
     it("formaty: szt. i m²", () => {
