@@ -3,7 +3,6 @@ import { getPrice } from "../services/priceService";
 import {
   extractQuantityFromText,
   getDefaultPricesMap,
-  getStoredPriceLabel,
   getInterpolatedPrice,
   resolveStoredPrice,
   tombstonedQuantities,
@@ -47,8 +46,9 @@ export function getResolvedDyplomyTiers(): DyplomyTier[] {
   for (const [key, priceValue] of Object.entries(storedPrices)) {
     if (typeof priceValue !== "number" || !key.startsWith("dyplomy-qty-")) continue;
 
-    const label = getStoredPriceLabel(key);
-    const quantity = extractQuantityFromText(label) ?? extractQuantityFromText(key);
+    // W-1/D-223: ilość progu tylko z klucza — etykieta jest wyłącznie nazwą
+    // (lokalna, różna na stanowiskach) i nie może zmieniać ceny.
+    const quantity = extractQuantityFromText(key);
     if (!quantity || removedQuantities.has(quantity)) continue;
 
     tiersByQty.set(quantity, { qty: quantity, price: priceValue });
@@ -441,8 +441,9 @@ export function getResolvedDyplomyEkoTiers(format: DyplomyEkoFormat): DyplomyTie
   for (const [key, priceValue] of Object.entries(storedPrices)) {
     if (typeof priceValue !== "number" || !key.startsWith(keyPrefix)) continue;
 
-    const label = getStoredPriceLabel(key);
-    const quantity = extractQuantityFromText(label) ?? extractQuantityFromText(key);
+    // W-1/D-223: ilość progu tylko z klucza — etykieta jest wyłącznie nazwą
+    // (lokalna, różna na stanowiskach) i nie może zmieniać ceny.
+    const quantity = extractQuantityFromText(key);
     if (!quantity || removedQuantities.has(quantity)) continue;
 
     tiersByQty.set(quantity, { qty: quantity, price: priceValue });

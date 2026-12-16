@@ -817,6 +817,21 @@ export function resolveDisplayLabel(
   return variantLabel && variantLabel.trim() ? variantLabel : fallbackKeyLabel;
 }
 
+/**
+ * Wyświetlanie etykiety progu Dyplomów/Dyplomów Eko: zapisana etykieta bywa
+ * zdublowana („Dyplomy (A4) 250g - 20 szt – 20 szt.”), bo resolveVariantLabel
+ * dokleja „– N szt.”, gdy nazwa kończy się na „N szt” bez kropki. Zwijamy to
+ * TYLKO przy wyświetlaniu — zapisanej etykiety klientki nie przepisujemy.
+ * Dokleja się wyłącznie ta sama liczba; różne liczby zostają bez zmian.
+ *
+ * Exported for unit tests only.
+ */
+export function collapseDuplicatedQtySuffix(label: string): string {
+  const m = label.match(/^(.*?(?:^|\D)(\d+)\s*szt\.?)\s*[–—-]\s*(\d+)\s*szt\.?\s*$/i);
+  if (!m || m[2] !== m[3]) return label;
+  return m[1].trim();
+}
+
 export function resolveVariantLabel(
   legendText: string,
   productLabel: string,
@@ -5000,10 +5015,17 @@ export const UstawieniaView: View = {
         // committed variantsByKey, żeby nieczyszczony draft (np. offline / błąd
         // GAS) nie zafałszował ceny relatywnej.
         const draftVariantLabel = _draftVariantDefs.find((d) => d.key === key)?.label;
-        const label = resolveDisplayLabel(
+        const resolvedLabel = resolveDisplayLabel(
           draftVariantLabel ?? variantsByKey.get(key)?.label,
           getPriceLabel(key)
         );
+        // Tylko wiersze z etykietą wariantu: tam zapis porównuje pole z
+        // data-orig, więc zwinięty tekst nie nadpisze zapisanej etykiety.
+        // Klucz natywny zapisuje pole przy każdym flushu — tam nie zwijamy.
+        const label =
+          (active.id === "dyplomy" || active.id === "dyplomy-eko") && variantsByKey.get(key)
+            ? collapseDuplicatedQtySuffix(resolvedLabel)
+            : resolvedLabel;
         if (
           active.id !== "druk-cad" &&
           active.id !== "druk-a4-a3" &&
