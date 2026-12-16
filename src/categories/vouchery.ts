@@ -1,5 +1,10 @@
 import { getPrice } from "../services/priceService";
-import { getDefaultPricesMap, getInterpolatedPrice, resolveStoredPrice } from "../core/compat";
+import {
+  getDefaultPricesMap,
+  getInterpolatedPrice,
+  resolveStoredPrice,
+  tombstonedQuantities,
+} from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import {
   getVoucheryVariantPoints,
@@ -20,17 +25,32 @@ type VoucherTier = {
   double: number;
 };
 
+function parseBaseKeyQty(key: string, side: VoucherSide): number | null {
+  const match = key.match(VOUCHERY_BASE_KEY_RE);
+  return match && match[2] === side ? Number.parseInt(match[1], 10) : null;
+}
+
 function getResolvedBaseTiers(): VoucherTier[] {
   const baseTiers =
     (getPrice("vouchery") as Array<{ qty: number; single: number; double: number }> | undefined) ??
     [];
   const tiersByQty = new Map<number, VoucherTier>();
 
+  // D-224: próg z trwałym usunięciem (znacznik __deleted__) dla danej strony
+  // znika przed interpolacją (wartość 0 = "brak punktu", odfiltrowana w
+  // getPriceForQuantity jak każdy próg ≤0), zamiast wracać do ceny fabrycznej.
+  const removedSingle = tombstonedQuantities("vouchery-", (key) => parseBaseKeyQty(key, "jed"));
+  const removedDouble = tombstonedQuantities("vouchery-", (key) => parseBaseKeyQty(key, "dwu"));
+
   for (const tier of baseTiers) {
     tiersByQty.set(tier.qty, {
       qty: tier.qty,
-      single: resolveStoredPrice(`vouchery-${tier.qty}-jed`, tier.single),
-      double: resolveStoredPrice(`vouchery-${tier.qty}-dwu`, tier.double),
+      single: removedSingle.has(tier.qty)
+        ? 0
+        : resolveStoredPrice(`vouchery-${tier.qty}-jed`, tier.single),
+      double: removedDouble.has(tier.qty)
+        ? 0
+        : resolveStoredPrice(`vouchery-${tier.qty}-dwu`, tier.double),
     });
   }
 
@@ -48,6 +68,7 @@ function getResolvedBaseTiers(): VoucherTier[] {
 
     const quantity = Number.parseInt(match[1], 10);
     const side = match[2] as VoucherSide;
+    if ((side === "jed" ? removedSingle : removedDouble).has(quantity)) continue;
 
     const currentTier = tiersByQty.get(quantity) ?? {
       qty: quantity,

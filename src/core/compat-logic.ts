@@ -5,6 +5,7 @@ import {
   getWfScanPricePerCm,
   getBIZ,
   pickTier,
+  isStoredPriceTombstoned,
   resolveStoredPrice,
   money,
   mergeStoredQuantityTable,
@@ -46,13 +47,30 @@ export function calculateSimplePrint(options: {
       grandTotal: options.email ? PRICE.email_price : 0,
     };
   }
-  const tiers = (PRICE.print as any)[options.mode][options.format];
-  const tier = pickTier(tiers, options.pages);
-  if (!tier) throw new Error("Brak progu cenowego dla druku.");
+  const allTiers = (PRICE.print as any)[options.mode][options.format];
 
   // Map to storage key: druk-{bw|kolor}-{a4|a3}-{range}
   const modeKey = options.mode === "bw" ? "bw" : "kolor";
   const fmtKey = options.format.toLowerCase();
+
+  // D-224: zakres z trwałym usunięciem (znacznik __deleted__) wypada z tabeli.
+  // Gdy cokolwiek usunięto, ilość spoza pozostałych zakresów liczy się z
+  // sąsiedniego zakresu — następny wyższy, a gdy go brak ostatni niższy (ta
+  // sama reguła co findSimpleTier w pozostałych kategoriach zakresowych).
+  // Bez nagrobka ścieżka jest identyczna jak dotąd (pickTier).
+  const tiers = allTiers.filter(
+    (t: any) =>
+      !isStoredPriceTombstoned(
+        `druk-${modeKey}-${options.format.toLowerCase()}-${tierRange(t.from, t.to)}`
+      )
+  );
+  let tier = pickTier(tiers, options.pages);
+  if (!tier && tiers.length !== allTiers.length && tiers.length > 0) {
+    const sorted = [...tiers].sort((a: any, b: any) => a.from - b.from);
+    tier = sorted.find((t: any) => t.from >= options.pages) ?? sorted[sorted.length - 1];
+  }
+  if (!tier) throw new Error("Brak progu cenowego dla druku.");
+
   const printStorageKey = `druk-${modeKey}-${fmtKey}-${tierRange(tier.from, tier.to)}`;
   const unitPrice = storedPrice(printStorageKey, tier.unit);
   const surchargeFactor = storedPrice("modifier-druk-zadruk25", 0.5);
