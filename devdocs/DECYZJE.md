@@ -17,6 +17,22 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-226 Wlepki: nowe zakresy m² w 3 grupach fabrycznych (obrys-folia, polipropylen, standard-folia)
+
+- **Data:** 2026-12-16 (zadanie Karola; stan arkusza potwierdzony tego dnia: w arkuszu są wyłącznie klucze fabryczne `wlepki-obrys-folia-{1-5,6-25,26-50,51+}`, `wlepki-polipropylen-{1-10,11+}`, `wlepki-standard-folia-{1-5,6-25,26-50,51+}`; wiersze `__deleted__*` to nagrobki, wartość 1 to znacznik, nie cena)
+- **Decyzja:** kalkulator czyta nowe zakresy m² dopisane do trzech grup fabrycznych w modelu „sąsiedni zakres" (D-224). Format klucza `wlepki-{grupa}-{od}-{do}` i `wlepki-{grupa}-{od}+`, liczby całkowite ≥ 1, kanoniczny zapis (bez zer wiodących).
+  - **Odczyt (`resolveWlepkiGroupTiers`):** do wyniku dotychczasowych nadpisań dopisywane są tylko klucze z dodatnią ceną, bez nagrobka i **niezachodzące na żaden żywy zakres**; klucz „goły" (`-999`), odwrócony zakres, ułamek, zero i `__deleted__*` są martwe. Zakresy fabryczne i ich nadpisania liczą się dokładnie jak dotąd.
+  - **Konsekwencja do wiedzy:** zakresy fabryczne są ciągłe od 1 m² do ∞, więc nowy zakres można dodać dopiero po ✕ istniejącego (np. ✕ 6–25, potem 6–10). Nakładanie jest blokowane („Ten zakres nakłada się z istniejącym progiem — wybierz wolny zakres."), duplikat — „Ten zakres już istnieje — zmień jego cenę w tabeli poniżej albo wpisz inny."
+  - **Kreator „Dodaj cenę/wariant":** 3 pozycje „Naklejki {rodzaj} – nowy zakres (m²)" z polami Od/Do; istniejący zakres jest blokowany, nie nadpisywany; zakres po ✕ można dodać ponownie (zdejmuje nagrobek).
+  - **Blokada kolizji nazw podgrup (D-225):** do zarezerwowanych prefiksów doszły `wlepki-obrys-folia-`, `wlepki-polipropylen-`, `wlepki-standard-folia-`.
+  - **Ostrzeżenie o podgrupach:** poprawny nowy zakres w natywnej grupie m² nie wywołuje ostrzeżenia; klucz o innym kształcie (np. `-999`) nadal je wywołuje.
+  - **Etykiety:** „Naklejki {rodzaj} – {min}–{max} m²" i „– {min}+ m²" ({rodzaj}: wycinane po obrysie / polipropylenowe / standardowe folia), bez surowego klucza.
+  - **✕:** nowe zakresy zapisują nagrobek jak fabryczne (D-224; regex rodziny `wlepki` już je obejmuje).
+- **Nie zmienia:** żadnej kwoty (siatka Wlepek m² przed/po: 3 grupy × 17 powierzchni × dopłaty × express, stany: czysty, martwe klucze, nadpisania, nagrobki każdego zakresu — 9384 kwoty, 0 różnic).
+- **Zamyka:** punkt „Odroczone" w D-225.
+- **Poza zakresem (notatki):** `wlepki-szt-plotowane-papier-20` (169 vs 199, pytanie do klientki); etykieta `wlepki-modifier-arkusze`; synchronizacja etykiet przez arkusz; dopłaty `modifier-*` usuwalne ✕.
+- **Status:** OBOWIĄZUJE.
+
 ### D-225 Wlepki: dodawanie progów i rodzajów naklejek w kreatorze „Dodaj cenę/wariant"
 
 - **Data:** 2026-12-16 (zadanie Karola)
@@ -28,7 +44,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Nie zmienia:** żadnej kwoty zwykłej ilości (zweryfikowane siatką Wlepek przed/po: grupy m² × pola × dopłaty × express oraz tabele szt. × ilości 1–35, 40, 100, 1000, z nadpisaniami i bez). ✕ na nowych progach: tabele szt. fabryczne — nagrobek i krok w górę (D-224); rodzaje dynamiczne — zwykłe usunięcie klucza i D-110/D-215.
 - **Odroczone (czeka na sprawdzenie arkusza):** natywne grupy m² (obrys-folia, polipropylen, standard-folia) w kreatorze oraz odczyt NOWYCH zakresów w tych grupach (model „sąsiedni zakres", D-224). Dziś kalkulator czyta tylko nadpisania istniejących zakresów, więc nowy zakres w grupie fabrycznej byłby martwy. Włączenie odczytu sprawi, że każdy niefabryczny klucz `wlepki-(obrys-folia|polipropylen|standard-folia)-…` obecny w arkuszu zacznie liczyć cenę — najpierw trzeba potwierdzić, że takich kluczy nie ma albo ich cena jest zamierzona.
 - **Poza zakresem (notatki):** `wlepki-szt-plotowane-papier-20` — 169 w `defaultPrices`, 199 w `pieceTables` (pytanie do klientki, bez zmiany); etykieta `wlepki-modifier-arkusze` („cena za arkusz (m²)") vs cennik „+2 zł/m²"; pusty klucz „wiele projektów" (dane arkusza); synchronizacja etykiet przez arkusz; dopłaty `modifier-*` usuwalne ✕.
-- **Status:** OBOWIĄZUJE (część m² DO POTWIERDZENIA — patrz wyżej).
+- **Status:** OBOWIĄZUJE (część m² wdrożona w D-226).
 
 ### D-224 ✕ przy progu trwale usuwa klucz we wszystkich kategoriach z progami; cenę liczy model kategorii
 
