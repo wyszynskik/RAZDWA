@@ -17,6 +17,20 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-224 ✕ przy progu trwale usuwa klucz we wszystkich kategoriach z progami; cenę liczy model kategorii
+
+- **Data:** 2026-12-16 (decyzja Karola)
+- **Decyzja:** ✕ przy fabrycznym progu w Ustawieniach zapisuje nagrobek (`__deleted__<klucz>`, D-211) w każdej kategorii z progami; próg nie wraca po przeładowaniu ani po pobraniu arkusza. Cenę dla usuniętej ilości liczy model, którego kategoria używa już dziś. Kwoty zwykłych ilości (bez ✕) nie zmieniają się nigdzie.
+  - **Interpolacja liniowa (D-110):** Zaproszenia, Wizytówki, Dyplomy, Dyplomy Eko, Duży Canon (plakaty A4/A3) oraz **Vouchery** (klucze bazowe `vouchery-{qty}-{jed|dwu}`, per strona; nagrobek ignorowany do tej zmiany).
+  - **Schodkowo w górę do następnego progu:** Ulotki, Wlepki (tabela szt.).
+  - **Sąsiedni zakres (materiały m², druk, laminowanie):** solwent, banner, rollup, folia szroniona, wlepki m², laminowanie, **Druk A4/A3** oraz **Wycinanie z folii** (2 zakresy: <1 m² i ≥1 m²). Reguła jak `findSimpleTier`: zakres zawierający ilość, a w luce NASTĘPNY WYŻSZY, a gdy go brak — ostatni niższy. Wycinanie folii: usunięty zakres liczy się ceną drugiego zakresu materiału.
+  - **Brak progu wariantu:** gdy po ✕ nie zostaje żaden próg wariantu → „—" i blokada koszyka (D-102). Dotyczy też Canvas: wariant (format) ma jeden klucz, więc nie ma sąsiedniego progu — „—" jak dotąd; klucze `canvas-m2-unframed`, `*-custom-m2`, `*-custom-border` to składniki obowiązkowe, nie progi.
+- **Mechanizm:** `TOMBSTONE_ALLOWED_CATEGORIES` + `SUPPRESSED_KEY_FAMILIES` (`src/core/tombstones.ts`) rozszerzone o vouchery, wlepki, druk-a4-a3, laminowanie, solwent, banner, rollup, folia. Regexy obejmują wyłącznie klucze progów; `modifier-*` i opcje bez progów zostają zwykłym delete. Odczyt: Vouchery (`getResolvedBaseTiers`), Druk A4/A3 (`calculateSimplePrint`, helper `isStoredPriceTombstoned`) i Wycinanie folii (`resolveActiveRate`) honorują nagrobek; pozostałe kategorie honorowały go już w warstwie odczytu.
+- **Zastępuje zdania:** D-211 „dziś wyłącznie `zaproszenia`" i „dla wszystkich innych kategorii zachowanie ✕ niezmienione"; D-216 „Canvas i Wycinanie folii dają „—"" (Wycinanie liczy teraz z drugiego zakresu; Canvas bez zmian); D-214 „tombstone dziś aktywny tylko dla `zaproszenia`".
+- **Poza zakresem (notatka):** dopłaty fabryczne `modifier-*` mają być usuwalne ✕ — osobny PR.
+- **Konsekwencja do wiedzy:** w Rollupie usunięcie zakresu 6–10 daje cenę zakresu 1–5, czyli DROŻEJ (285 → 305 zł); w pozostałych zakresach taniej. To skutek istniejącego modelu zakresów, nie nowej reguły.
+- **Status:** OBOWIĄZUJE.
+
 ### D-223 Dyplomy i Dyplomy Eko: ilość progu zawsze z klucza
 
 - **Data:** 2026-12-15
@@ -102,7 +116,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Mechanizm:** rozszerzenie wzorca „nagrobek" (`__deleted__<klucz>`, D-211/D-214, core/tombstones.ts) na 13 kategorii spoza pierwotnej listy dozwolonej (zaproszenia, ulotki, dyplomy, dyplomy-eko, plakaty-a4-a3, wizytowki, canvas, wycinanie-folii), realizowane etapami (PR serii „E-trwale-usuwanie", devdocs/plans/E-trwale-usuwanie.md): solwent, folia, banner (+ oczkowanie), rollup (+ wymiana), wlepki, broszury-katalogi, plakaty-wf, laminowanie, vouchery, druk-a4-a3, druk-cad, artykuly, uslugi. Dla kategorii „flat z kodowym fallbackiem" (progi to pojedyncze klucze przez `resolveStoredPrice`, nie tablica tiers — Canvas, Wycinanie folii i reszta listy powyżej) `resolveStoredPrice` strukturalnie nie mógł dać „—" (zwracał `defaultValue` z kodu nawet dla klucza z nagrobkiem) — naprawione nowym `resolveStoredPriceOrNull` (core/compat.ts), który klucz z nagrobkiem mapuje na `null` zamiast na literał z kodu; klucz bez nagrobka i bez nadpisania zachowuje się identycznie jak dotąd (zero zmiany dla pozycji nietkniętych przez ✕).
 - **Broszury-katalogi:** placeholder fabryczny 0.0 („do uzupełnienia") i stan po ✕ pokazują to samo „—" — rozróżnienie „usunięte” vs „nieustawione” nie ma znaczenia dla klienta (oba to „brak ceny”, D-102).
 - **Powód:** klientka oczekuje, że ✕ działa tak samo w każdej zakładce — dotąd trwałość obejmowała tylko 8 z 21 kategorii, reszta „wskrzeszała" usunięte pozycje po każdym scaleniu z fabryką/arkuszem (D-214 bez znacznika chroni tylko klucze nieobecne w `prices.json`, a wszystkie te kategorie mają realne fabryczne wpisy).
-- **Status:** OBOWIĄZUJE. Realizacja w kolejnych PR-ach wg planu; ten wpis obejmuje decyzję całościowo, niezależnie od tego, która kategoria jest już zaimplementowana w danym momencie.
+- **Status:** OBOWIĄZUJE. Realizacja w kolejnych PR-ach wg planu; ten wpis obejmuje decyzję całościowo, niezależnie od tego, która kategoria jest już zaimplementowana w danym momencie. Uzupełnione przez D-224 (lista kategorii i modele po ✕).
 
 ### D-215 Wlepki: interpolacja luk w dynamicznych grupach m² i tabelach szt. (wyjątek od D-102 dla luk)
 
@@ -121,7 +135,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Ograniczenie (świadomie przyjęte):** przy lokalnych niezapisanych zmianach (`isConfigDirty = true`) NIE ma prawdziwego 3-way merge. `applyCatalogState` uruchamia się wtedy wyłącznie na jawne `force` (ręczne „Pobierz ceny z arkusza" z potwierdzeniem nadpisania), gdzie utrata lokalnych zmian jest akceptowaną semantyką. Ścieżki automatyczne nigdy nie dotykają stanu dirty. Odróżnianie „klucz zmieniony lokalnie" od „klucz po prostu stary" (migawka ostatniego pobrania + różnica) to osobny, większy projekt — nie zaimplementowane.
 - **Powód:** ryzyko niskie (force = świadoma zgoda; auto/startup/72 h omijają dirty), a pełny merge to nieproporcjonalny koszt względem częstości przypadku.
 - **Próg bezpieczeństwa:** pull zwracający mniej niż `floor(prevAppliedNonTombstone × 0.5)` pozycji (trwały licznik `razdwa_catalog_applied_count`, brak = próg wyłączony, zostaje twardy guard „0 kluczy") jest odrzucany przez ścieżki automatyczne (bez zmiany stanu), a na ścieżce ręcznej pokazuje potwierdzenie z procentem ubytku i pozwala zastosować świadomie.
-- **Status:** OBOWIĄZUJE (Etap A). Rozszerzenie tombstone na kategorie fabryczne — osobny PR (Etap B-flat + follow-upy dla kategorii z drugim źródłem progów: plakaty-duzy-canon, cad-upload drukA4A3, wycinanie-folii, wizytówki DELUXE).
+- **Status:** OBOWIĄZUJE (Etap A). Rozszerzenie tombstone na kategorie fabryczne — osobny PR (Etap B-flat + follow-upy dla kategorii z drugim źródłem progów: plakaty-duzy-canon, cad-upload drukA4A3, wycinanie-folii, wizytówki DELUXE). Uzupełnione przez D-224 (lista kategorii i modele po ✕).
 
 ### D-101 Zasada nadrzędna: klientka zarządza danymi, kod zarządza strukturą
 
@@ -302,7 +316,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Decyzja:** ✕ przy fabrycznym kluczu kategorii z listy dozwolonych (dziś wyłącznie `zaproszenia`) zapisuje osobny klucz-znacznik `__deleted__<kluczOryginalny>` w tej samej mapie `defaultPrices`, zamiast zwykłego `delete`. Znacznik przechodzi przez arkusz GAS jako zwykła para klucz-cena (bez nowej kolumny). Każdy punkt odczytu „wszystkich kluczy" aktywnie wycina otombstonowane oryginały (`stripTombstonedOriginals` po scaleniu z fabryką w `applyStorageOverrides` i po `applyCatalogState`; `loadPrices`; pominięcie w `getBasePrice`/legendzie Zaproszeń). Znacznik zdejmuje WYŁĄCZNIE jawne dodanie ceny o tym samym kluczu przez użytkownika (kreator `#btn-add-row`, „Dodaj materiał"). Dla wszystkich innych kategorii zachowanie ✕ jest niezmienione. Mechanizm jest uśpiony: bez znacznika cały cennik i kalkulator działają jak przed zmianą.
 - **Powód:** fabryczne klucze wracają po każdym scaleniu z fabryką/arkuszem (D-205 wymaga usuwania w kodzie, nie ukrywania), a `delete` nie przeżywa cyklu danych. Dla Zaproszeń progi żyją w dwóch źródłach (`zaproszeniaKreda.formats` + `defaultPrices`), więc tłumienie musi być aktywne po `qty`, nie oparte na nieobecności klucza.
 - **Konsekwencja (zaakceptowana):** usunięcie WSZYSTKICH progów jednego wariantu Zaproszeń daje stan „brak ceny" — kalkulator pokazuje „—" i blokuje dodanie do koszyka (D-102), bez wyjątku.
-- **Status:** OBOWIĄZUJE.
+- **Status:** OBOWIĄZUJE. Uzupełnione przez D-224 (lista kategorii i modele po ✕).
 
 ### D-212 Zaproszenia: tryb „cena za sztukę × ilość" przełączany per wariant
 
