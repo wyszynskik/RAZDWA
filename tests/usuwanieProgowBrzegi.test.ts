@@ -111,6 +111,92 @@ describe("✕ — brzegi", () => {
     expect(unit(6000)).toBe(unit(2000));
   });
 
+  // Wszystkie progi jednego wariantu usunięte → brak ceny (wyjątek albo null/≤0),
+  // nigdy fabryczna cena ani 0 zł traktowane jak cena (D-102).
+  const ALL_REMOVED: Array<[string, RegExp, () => Promise<unknown>]> = [
+    [
+      "laminowanie A4",
+      /^laminowanie-a4-\d+-\d+$/,
+      async () =>
+        (await import("../src/categories/laminowanie")).quoteLaminowanie({
+          qty: 70,
+          format: "A4",
+          express: false,
+        } as any).totalPrice,
+    ],
+    [
+      "solwent 150g",
+      /^solwent-150g-/,
+      async () =>
+        (await import("../src/categories/solwent-plakaty")).calculateSolwentPlakaty({
+          material: "150g",
+          areaM2: 15,
+        } as any).totalPrice,
+    ],
+    [
+      "banner powlekany",
+      /^banner-powlekany-/,
+      async () =>
+        (await import("../src/categories/banner")).calculateBanner({
+          material: "powlekany",
+          areaM2: 30,
+          oczkowanie: false,
+        } as any).totalPrice,
+    ],
+    [
+      "rollup 100x200",
+      /^rollup-100x200-\d+-\d+$/,
+      async () =>
+        (await import("../src/categories/roll-up")).calculateRollUp({
+          format: "100x200",
+          qty: 8,
+          isReplacement: false,
+          express: false,
+        } as any).totalPrice,
+    ],
+    [
+      "folia szroniona wydruk",
+      /^folia-szroniona-wydruk-/,
+      async () =>
+        (await import("../src/categories/folia-szroniona")).calculateFoliaSzroniona({
+          serviceId: "material-only",
+          widthMm: 1000,
+          heightMm: 10000,
+          express: false,
+        } as any).totalPrice,
+    ],
+    [
+      "wlepki m2 standard folia",
+      /^wlepki-standard-folia-/,
+      async () =>
+        (await import("../src/categories/wlepki-naklejki")).calculateWlepki({
+          groupId: "wlepki_standard_folia",
+          area: 10,
+          modifiers: [],
+        } as any).totalPrice,
+    ],
+    [
+      "wlepki szt papier SRA3",
+      /^wlepki-szt-papier-sra3-\d+$/,
+      async () =>
+        (await import("../src/categories/wlepki-naklejki")).calculateWlepkiSzt({
+          tableId: "papier-sra3",
+          qty: 5,
+        } as any).totalPrice,
+    ],
+  ];
+
+  for (const [name, family, calc] of ALL_REMOVED) {
+    it(`${name}: wszystkie progi usunięte → brak ceny bez wyjątku`, async () => {
+      await deleteKeys((f) => f.filter((k) => family.test(k)));
+      // Bez wyjątku (TypeError z pustej tablicy progów zostawiłby przycisk
+      // koszyka w poprzednim stanie) — wynik "brak ceny": null albo ≤ 0.
+      const value = await calc();
+      const noPrice = value === null || (typeof value === "number" && !(value > 0));
+      expect(noPrice, `${name}: wynik ${String(value)}`).toBe(true);
+    });
+  }
+
   it("Dopłaty modifier-* nie są objęte bramką nagrobka", async () => {
     const ts = await import("../src/core/tombstones");
     for (const cat of ts.TOMBSTONE_ALLOWED_CATEGORIES) {

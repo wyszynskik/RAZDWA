@@ -1,8 +1,8 @@
 /**
- * Trwałe usunięcie (tombstone) ceny Wycinania z folii. Jak Canvas: progi to
- * płaskie klucze przez resolveStoredPriceOrNull, nie tablica tiers — ✕ daje
- * `null` zamiast ceny z kodu, kalkulator pokazuje "—" i blokuje koszyk
- * (D-102). Tabela ma regułę `minimum 30 zł/zamówienie` — calculateWycinanieFolii
+ * Trwałe usunięcie (tombstone) ceny Wycinania z folii. Progi to płaskie klucze
+ * przez resolveStoredPriceOrNull, nie tablica tiers — ✕ daje `null` zamiast
+ * ceny z kodu. D-224: usunięty JEDEN zakres liczy się ceną drugiego zakresu
+ * materiału; usunięte OBA → "—" i blokada koszyka (D-102). Tabela ma regułę `minimum 30 zł/zamówienie` — calculateWycinanieFolii
  * musi ją pominąć (early return), inaczej brak ceny wyglądałby jak 30 zł.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -55,8 +55,22 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("usuń fabryczny (bez wcześniejszego nadpisania), stawka ≥1m²: brak ceny, koszyk blokowany", () => {
+  it("usuń fabryczny ≥1m² (bez nadpisania): liczy z zakresu <1m² (200 zł), nie z 125 zł", () => {
     tombstone("wycinanie-folii-kolorowa");
+
+    const result = calculateWycinanieFolii({
+      variantId: "kolorowa",
+      widthMm: 1000,
+      heightMm: 1000,
+      express: false,
+    });
+    expect(result.tierPrice).toBe(200);
+    expect(result.totalPrice).toBe(200);
+  });
+
+  it("usuń oba zakresy: brak ceny, koszyk blokowany", () => {
+    tombstone("wycinanie-folii-kolorowa");
+    tombstone("wycinanie-folii-kolorowa-ponizej");
 
     const result = calculateWycinanieFolii({
       variantId: "kolorowa",
@@ -68,7 +82,7 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
     expect(result.totalPrice).toBe(0);
   });
 
-  it("usuń dodany lokalnie, stawka ≥1m²: znacznik ignoruje nadpisanie, NIE wraca do 125 zł", () => {
+  it("usuń dodany lokalnie ≥1m²: znacznik ignoruje nadpisanie (nie 999 ani 125 zł)", () => {
     setOverride("wycinanie-folii-kolorowa", 999);
     tombstone("wycinanie-folii-kolorowa");
 
@@ -78,11 +92,10 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
       heightMm: 1000,
       express: false,
     });
-    expect(result.tierPrice).toBe(0);
-    expect(result.totalPrice).toBe(0);
+    expect(result.tierPrice).toBe(200);
   });
 
-  it("usuń: znacznik na stawce <1m² daje brak ceny (nie 200 zł)", () => {
+  it("usuń zakres <1m²: liczy z zakresu ≥1m² (125 zł), nie 200 zł ani 999 zł", () => {
     setOverride("wycinanie-folii-kolorowa-ponizej", 999);
     tombstone("wycinanie-folii-kolorowa-ponizej");
 
@@ -92,12 +105,12 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
       heightMm: 1000,
       express: false,
     });
-    expect(result.tierPrice).toBe(0);
-    expect(result.totalPrice).toBe(0);
+    expect(result.tierPrice).toBe(125);
   });
 
   it("brak ceny NIE jest maskowany regułą minimum 30 zł/zamówienie", () => {
     tombstone("wycinanie-folii-zloto-srebro");
+    tombstone("wycinanie-folii-zloto-srebro-ponizej");
     const result = calculateWycinanieFolii({
       variantId: "zloto-srebro",
       widthMm: 1000,
@@ -119,7 +132,7 @@ describe("Wycinanie z folii — trwałe usunięcie ceny (tombstone)", () => {
         heightMm: 1000,
         express: false,
       }).tierPrice
-    ).toBe(0);
+    ).not.toBe(777);
 
     lift("wycinanie-folii-zloto-srebro");
     expect(

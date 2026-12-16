@@ -107,6 +107,15 @@ describe("tombstones — zakres kategorii", () => {
       "wizytowki",
       "canvas",
       "wycinanie-folii",
+      // D-224
+      "vouchery",
+      "wlepki",
+      "druk-a4-a3",
+      "laminowanie",
+      "solwent",
+      "banner",
+      "rollup",
+      "folia",
     ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
@@ -116,15 +125,14 @@ describe("tombstones — zakres kategorii", () => {
     expect(isTombstoneAllowedForCategory("wizytowki")).toBe(true);
     expect(isTombstoneAllowedForCategory("canvas")).toBe(true);
     expect(isTombstoneAllowedForCategory("wycinanie-folii")).toBe(true);
-    expect(isTombstoneAllowedForCategory("solwent")).toBe(false);
+    // D-224: kategorie z progami (solwent, banner, rollup, folia, wlepki, ...).
+    expect(isTombstoneAllowedForCategory("solwent")).toBe(true);
+    expect(isTombstoneAllowedForCategory("banner")).toBe(true);
+    expect(isTombstoneAllowedForCategory("rollup")).toBe(true);
+    expect(isTombstoneAllowedForCategory("folia")).toBe(true);
+    expect(isTombstoneAllowedForCategory("wlepki")).toBe(true);
+    // Bez progów ilościowych — poza bramką.
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
-    // Progi-tablice (overrideTiersWithStoredPrices/mergeStoredNumericTiers) bez
-    // zweryfikowanego D-102 guarda na puste tiers w widoku — poza zakresem tej
-    // rundy (patrz raport PR): banner, rollup, folia, wlepki.
-    expect(isTombstoneAllowedForCategory("banner")).toBe(false);
-    expect(isTombstoneAllowedForCategory("rollup")).toBe(false);
-    expect(isTombstoneAllowedForCategory("folia")).toBe(false);
-    expect(isTombstoneAllowedForCategory("wlepki")).toBe(false);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
     expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
   });
