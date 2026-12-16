@@ -1,0 +1,374 @@
+/**
+ * Kontrakt kategorii — co dzieje się z ceną po ✕ progu fabrycznego.
+ *
+ * TEST RAPORTOWY: niczego nie wymusza. Dla jednego środkowego progu każdej
+ * kategorii z progami symuluje ✕ dokładnie tak jak handler w
+ * `src/ui/views/ustawienia.ts` (nagrobek albo zwykły delete, decyduje prawdziwa
+ * para `isTombstoneAllowedForCategory` + `isTombstoneSuppressedKey`), zapisuje
+ * mapę jak „Zapisz cennik" i mierzy cenę z kalkulatora w pięciu stanach:
+ *   baza → po ✕ → po przeładowaniu → po pobraniu arkusza → po pobraniu starego arkusza.
+ * Drugi tryb („nagrobek wymuszony") jest kontrfaktyczny — tylko odczyt: pokazuje,
+ * co zrobiłaby warstwa odczytu, gdyby ✕ zawsze zapisywało nagrobek.
+ *
+ * Wynik trafia do tabeli (console + opcjonalnie pliki, gdy ustawiono
+ * KONTRAKT_USUWANIE_OUT=<katalog>). Asercje dotyczą wyłącznie poprawności
+ * samego pomiaru (klucz fabryczny istnieje, baza jest liczbą) — nie wartości.
+ *
+ * Poza zakresem pomiaru (patrz sekcja „Stan faktyczny ✕" w
+ * devdocs/plans/kontrakt-kategorii.md):
+ *  - ścieżka IDB-primary (`_priceCache`) — test idzie ścieżką localStorage,
+ *  - re-synteza wierszy w Ustawieniach (`loadPrices`) — to UI, nie kalkulator.
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// ---------------------------------------------------------------------------
+// Typy
+// ---------------------------------------------------------------------------
+
+type Outcome = "fabryczna" | "interpolacja" | "—" | "inna";
+type Mechanism = "nagrobek" | "delete";
+type Mode = "handler" | "nagrobek-wymuszony";
+type Model = "P" | "Z" | "płaski";
+
+interface Probe {
+  /** id kategorii z BASE_PRICE_CATEGORIES (bramka nagrobka w handlerze). */
+  category: string;
+  /** Opis sondy do raportu. */
+  label: string;
+  /** P = progi ilościowe (interpolacja D-110), Z = zakresy, płaski = pojedynczy klucz. */
+  model: Model;
+  /** Klucz fabryczny, który symulujemy ✕. */
+  key: string;
+  /** Argument sondy (ilość / pow. m²) dla ✕-owanego progu. */
+  mid: number;
+  /** Sąsiedzi progu (tylko model P) — z nich liczymy oczekiwaną interpolację. */
+  lo?: number;
+  hi?: number;
+  /** Wartość z kalkulatora dla argumentu; null = „brak ceny". Wyjątek Error = „—" (D-102). */
+  read: (x: number) => Promise<number | null>;
+  /** Oczekiwanie wg macierzy kontraktu (2.2) — tylko do porównania w raporcie. */
+  expected: Outcome;
+  note?: string;
+}
+
+interface NotTestable {
+  category: string;
+  reason: string;
+}
+
+interface Reading {
+  value: number | null;
+  /** Komunikat wyjątku kalkulatora (D-102: wyjątek = „—"). */
+  threw?: string;
+}
+
+interface Row {
+  category: string;
+  label: string;
+  model: Model;
+  key: string;
+  mode: Mode;
+  mechanism: Mechanism;
+  expected: Outcome;
+  base: number | null;
+  interp: number | null;
+  distinguishable: boolean;
+  afterX: Reading;
+  afterReload: Reading;
+  afterPull: Reading;
+  afterPullStale: Reading;
+  outcomes: {
+    afterX: Outcome;
+    afterReload: Outcome;
+    afterPull: Outcome;
+    afterPullStale: Outcome;
+  };
+  note?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Środowisko (localStorage) i „sesja" (świeży import modułów = przeładowanie)
+// ---------------------------------------------------------------------------
+
+let storage: Record<string, string> = {};
+
+function stubStorage(): void {
+  storage = {};
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => storage[k] ?? null,
+    setItem: (k: string, v: string) => {
+      storage[k] = String(v);
+    },
+    removeItem: (k: string) => {
+      delete storage[k];
+    },
+    clear: () => {
+      storage = {};
+    },
+  });
+}
+
+interface Session {
+  ps: typeof import("../src/services/priceService");
+  ts: typeof import("../src/core/tombstones");
+  cs: typeof import("../src/services/catalogSync");
+  op: typeof import("../src/core/orphanedPriceKeys");
+}
+
+/**
+ * Nowa „sesja przeglądarki": zerujemy rejestr modułów, więc
+ * `applyStorageOverrides()` wykonuje się przy imporcie priceService na tym
+ * samym localStorage — dokładnie jak po odświeżeniu strony. Kalkulatory
+ * importowane w `read()` po tym wywołaniu należą do tej samej generacji.
+ */
+async function newSession(): Promise<Session> {
+  vi.resetModules();
+  const ps = await import("../src/services/priceService");
+  const ts = await import("../src/core/tombstones");
+  const cs = await import("../src/services/catalogSync");
+  const op = await import("../src/core/orphanedPriceKeys");
+  return { ps, ts, cs, op };
+}
+
+type PriceMap = Record<string, number | null>;
+
+/** Handler ✕ z ustawienia.ts:5133-5150 + „Zapisz cennik" (setPrice defaultPrices). */
+function simulateDelete(s: Session, probe: Probe, mode: Mode): Mechanism {
+  const prices: PriceMap = { ...(s.ps.getPrice("defaultPrices") as PriceMap) };
+  const gate =
+    s.ts.isTombstoneAllowedForCategory(probe.category) &&
+    s.ts.isTombstoneSuppressedKey(probe.category, probe.key);
+  const useTombstone = mode === "nagrobek-wymuszony" ? true : gate;
+  delete prices[probe.key];
+  if (useTombstone) prices[s.ts.buildTombstoneKey(probe.key)] = 1;
+  s.ps.setPrice("defaultPrices", prices);
+  return useTombstone ? "nagrobek" : "delete";
+}
+
+function makeRemote(prices: PriceMap) {
+  return {
+    prices,
+    variants: [],
+    catalogRevision: 7,
+    catalogUpdatedAt: "2026-12-16T00:00:00.000Z",
+  };
+}
+
+async function read(probe: Probe, x: number): Promise<Reading> {
+  try {
+    return { value: await probe.read(x) };
+  } catch (error) {
+    // Tylko „czysty" Error kalkulatora (brak ceny, D-102). TypeError/
+    // ReferenceError itp. to błąd wykonania testu — nie wolno go połknąć.
+    if (error instanceof Error && error.constructor === Error) {
+      return { value: null, threw: error.message };
+    }
+    throw error;
+  }
+}
+
+function close(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.005;
+}
+
+function interpolate(lo: [number, number], hi: [number, number], x: number): number {
+  const ratio = (x - lo[0]) / (hi[0] - lo[0]);
+  return parseFloat((lo[1] + ratio * (hi[1] - lo[1])).toFixed(2));
+}
+
+function classify(after: Reading, base: number, interp: number | null): Outcome {
+  if (after.value === null) return "—";
+  if (close(after.value, base)) return "fabryczna";
+  if (interp !== null && close(after.value, interp)) return "interpolacja";
+  return "inna";
+}
+
+async function measure(probe: Probe, mode: Mode): Promise<Row> {
+  storage = {};
+  let s = await newSession();
+
+  // Warunek wstępny: klucz jest fabryczny.
+  const factory = s.op.getFactoryDefaultPricesMap() as PriceMap;
+  expect(Object.keys(factory), `klucz fabryczny ${probe.key}`).toContain(probe.key);
+  const factoryValue = factory[probe.key];
+
+  // Baza.
+  const baseReading = await read(probe, probe.mid);
+  expect(baseReading.value, `baza ${probe.key}`).not.toBeNull();
+  const base = baseReading.value as number;
+
+  let interp: number | null = null;
+  if (probe.model === "P" && probe.lo !== undefined && probe.hi !== undefined) {
+    const lo = (await read(probe, probe.lo)).value;
+    const hi = (await read(probe, probe.hi)).value;
+    expect(lo, `baza lo ${probe.key}`).not.toBeNull();
+    expect(hi, `baza hi ${probe.key}`).not.toBeNull();
+    interp = interpolate([probe.lo, lo as number], [probe.hi, hi as number], probe.mid);
+  }
+  const distinguishable = interp === null || !close(base, interp);
+
+  // ✕ + „Zapisz cennik".
+  const mechanism = simulateDelete(s, probe, mode);
+  const afterX = await read(probe, probe.mid);
+  const saved: PriceMap = { ...(s.ps.getPrice("defaultPrices") as PriceMap) };
+  const savedStorage = { ...storage };
+
+  // Przeładowanie strony (ten sam localStorage).
+  s = await newSession();
+  const afterReload = await read(probe, probe.mid);
+
+  // Pobranie arkusza: arkusz = to, co zapisał catalog.save.
+  const pull = await s.cs.applyCatalogState(makeRemote(saved));
+  expect(pull.ok, `applyCatalogState ${probe.key}`).toBe(true);
+  const afterPull = await read(probe, probe.mid);
+
+  // Drugie stanowisko: arkusz nadal zna klucz (nie widział ✕).
+  storage = { ...savedStorage };
+  s = await newSession();
+  const stale = await s.cs.applyCatalogState(makeRemote({ ...saved, [probe.key]: factoryValue }));
+  expect(stale.ok, `applyCatalogState (stary arkusz) ${probe.key}`).toBe(true);
+  const afterPullStale = await read(probe, probe.mid);
+
+  return {
+    category: probe.category,
+    label: probe.label,
+    model: probe.model,
+    key: probe.key,
+    mode,
+    mechanism,
+    expected: probe.expected,
+    base,
+    interp,
+    distinguishable,
+    afterX,
+    afterReload,
+    afterPull,
+    afterPullStale,
+    outcomes: {
+      afterX: classify(afterX, base, interp),
+      afterReload: classify(afterReload, base, interp),
+      afterPull: classify(afterPull, base, interp),
+      afterPullStale: classify(afterPullStale, base, interp),
+    },
+    note: probe.note,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Sondy
+// ---------------------------------------------------------------------------
+
+const PROBES: Probe[] = [
+  {
+    category: "zaproszenia",
+    label: "A6 jednostronne, bez składania, 32 szt.",
+    model: "P",
+    key: "zaproszenia-a6-single-normal-32",
+    lo: 24,
+    mid: 32,
+    hi: 50,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const { calculateZaproszeniaKreda } = await import("../src/categories/zaproszenia-kreda");
+      return calculateZaproszeniaKreda({
+        format: "A6",
+        qty,
+        sides: 1,
+        isFolded: false,
+        isSatin: false,
+        isModigliani: false,
+        express: false,
+      }).basePrice;
+    },
+  },
+];
+
+const NOT_TESTABLE: NotTestable[] = [];
+
+// ---------------------------------------------------------------------------
+// Raport
+// ---------------------------------------------------------------------------
+
+const rows: Row[] = [];
+
+function fmt(r: Reading): string {
+  if (r.value === null) return r.threw ? "— (wyjątek)" : "—";
+  return String(r.value);
+}
+
+function renderMarkdown(): string {
+  const lines: string[] = [];
+  const cell = (r: Row, k: keyof Row["outcomes"], reading: Reading) =>
+    `${r.outcomes[k]} (${fmt(reading)})`;
+  for (const mode of ["handler", "nagrobek-wymuszony"] as Mode[]) {
+    lines.push(
+      `### Tryb: ${mode === "handler" ? "handler dziś" : "nagrobek wymuszony (kontrfaktyczny)"}`,
+      "",
+      "| Kategoria | Próg (klucz) | Model | Mechanizm | Oczekiwane (macierz) | Baza | Interp. sąsiadów | Po ✕ | Po przeładowaniu | Po pobraniu arkusza | Po pobraniu starego arkusza |",
+      "| --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |"
+    );
+    for (const r of rows.filter((x) => x.mode === mode)) {
+      lines.push(
+        `| \`${r.category}\` | \`${r.key}\` | ${r.model} | ${r.mechanism} | ${r.expected} | ${r.base} | ${
+          r.interp === null ? "—" : r.distinguishable ? r.interp : `${r.interp} (nierozróżnialne)`
+        } | ${cell(r, "afterX", r.afterX)} | ${cell(r, "afterReload", r.afterReload)} | ${cell(
+          r,
+          "afterPull",
+          r.afterPull
+        )} | ${cell(r, "afterPullStale", r.afterPullStale)} |`
+      );
+    }
+    lines.push("");
+  }
+  if (NOT_TESTABLE.length > 0) {
+    lines.push(
+      "### Nie testowalne",
+      "",
+      "| Kategoria | Powód |",
+      "| --- | --- |",
+      ...NOT_TESTABLE.map((n) => `| \`${n.category}\` | ${n.reason} |`),
+      ""
+    );
+  }
+  return lines.join("\n");
+}
+
+afterAll(() => {
+  if (rows.length === 0) return;
+  const md = renderMarkdown();
+  // eslint-disable-next-line no-console
+  console.info(`\n${md}`);
+  const out = process.env.KONTRAKT_USUWANIE_OUT;
+  if (out) {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(
+      join(out, "kontrakt-usuwanie.json"),
+      JSON.stringify({ rows, NOT_TESTABLE }, null, 2)
+    );
+    writeFileSync(join(out, "kontrakt-usuwanie.md"), md);
+  }
+});
+
+describe("Kontrakt ✕ — cena po progu fabrycznym (raport)", () => {
+  beforeEach(() => {
+    stubStorage();
+  });
+
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  for (const probe of PROBES) {
+    for (const mode of ["handler", "nagrobek-wymuszony"] as Mode[]) {
+      it(`${probe.category}: ${probe.key} [${mode}]`, async () => {
+        const row = await measure(probe, mode);
+        rows.push(row);
+        expect(Number.isFinite(row.base)).toBe(true);
+      });
+    }
+  }
+});
