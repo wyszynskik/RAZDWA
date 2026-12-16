@@ -226,7 +226,12 @@ function isWlepkiNativeRangeCluster(
     if (!key.startsWith(prefix)) return false;
     const suffix = key.slice(prefix.length);
     const range = parseTierSuffix(suffix);
-    return range !== null && buildTierSuffix(range.min, range.max) === suffix;
+    return (
+      range !== null &&
+      range.min >= 1 &&
+      (range.max === null || range.max > range.min) &&
+      buildTierSuffix(range.min, range.max) === suffix
+    );
   });
 }
 

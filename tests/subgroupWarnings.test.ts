@@ -152,6 +152,19 @@ describe("filterSubgroupWarnings — 18 klastrów z żywego ostrzeżenia", () =>
     expect(warnings).toEqual([]);
   });
 
+  it("(b) martwy zakres m² Wlepek (od 0 albo odwrócony) zostaje w ostrzeżeniu", () => {
+    for (const key of ["wlepki-standard-folia-0-5", "wlepki-standard-folia-5-5"]) {
+      const { warnings } = warningsFor([
+        nativeTier("wlepki", "wlepki-standard-folia-", "wlepki-standard-folia-1-5"),
+        nativeTier("wlepki", "wlepki-standard-folia-", key),
+      ]);
+      expect(
+        warnings.map((w) => w.subcategoryPrefix),
+        key
+      ).toEqual(["wlepki-standard-folia-"]);
+    }
+  });
+
   it("(b) klaster needs-review Voucherów z kluczem spoza formatu bazowego zostaje", () => {
     const variants = [
       nativeTier("vouchery", "vouchery-jed-", "vouchery-7777-jed"),
