@@ -7,11 +7,17 @@ import { test, expect, type Page } from "@playwright/test";
  * calculateWycinanieFolii musi pominąć, żeby brak ceny nie wyglądał jak 30 zł
  * (fix PR1 planu E-trwale-usuwanie).
  *
+ * D-224: usunięty zakres liczy się ceną drugiego zakresu materiału
+ * (1 m² kolorowej po ✕ zakresu ≥1 m² = stawka <1 m², 200 zł/m² z
+ * src/config/prices.json). „—" + blokada koszyka dopiero po ✕ obu zakresów.
+ *
  * GAS jest zastubowany — test nie dotyka arkusza klientki.
  */
 
 const KEY = "wycinanie-folii-kolorowa";
 const MARKER = "__deleted__wycinanie-folii-kolorowa";
+const KEY_BELOW = "wycinanie-folii-kolorowa-ponizej";
+const MARKER_BELOW = "__deleted__wycinanie-folii-kolorowa-ponizej";
 
 async function seedAdmin(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -75,7 +81,7 @@ test.describe("Wycinanie z folii — trwałe usunięcie wbudowanego progu (tombs
     page.on("dialog", (dialog) => dialog.accept());
   });
 
-  test("✕ na stawce ≥1m² (kolorowa): zapis, reload w tym samym kontekście → — + blokada koszyka", async ({
+  test("✕ na stawce ≥1m² (kolorowa): reload → cena z zakresu <1m² (D-224); ✕ obu zakresów → — + blokada koszyka", async ({
     page,
   }) => {
     test.setTimeout(45_000);
@@ -98,8 +104,23 @@ test.describe("Wycinanie z folii — trwałe usunięcie wbudowanego progu (tombs
     await expect(page.locator(`#prices-tbody tr[data-key="${KEY}"]`)).toHaveCount(0);
     await expect(page.locator(`tr[data-key="${MARKER}"]`)).toHaveCount(0);
 
-    // Kalkulator: "—" + koszyk zablokowany, NIE 125 zł z kodu, NIE 30 zł
-    // z reguły minimum (maskowałoby brak ceny).
+    // Kalkulator (D-224): 1 m² liczy się stawką drugiego zakresu (<1 m²,
+    // 200 zł/m²), NIE 125 zł z kodu usuniętego zakresu.
+    await page.goto("/#/wycinanie-folii");
+    await selectKolorowa(page);
+    await expect(page.locator("#wf-total")).toHaveText("200,00 zł");
+    await expect(page.locator("#wf-add-to-cart")).toHaveAttribute("aria-disabled", "false");
+
+    // ✕ drugiego zakresu: brak progu wariantu → "—" + koszyk zablokowany,
+    // NIE 30 zł z reguły minimum (maskowałoby brak ceny).
+    await page.goto("/#/ustawienia");
+    await openWycinanieFoliiTab(page);
+    await deleteRow(page, KEY_BELOW);
+    await save(page);
+    const afterSecond = await readPrices(page);
+    expect(afterSecond[KEY_BELOW]).toBeUndefined();
+    expect(afterSecond[MARKER_BELOW]).toBe(1);
+
     await page.goto("/#/wycinanie-folii");
     await selectKolorowa(page);
     await expect(page.locator("#wf-add-to-cart")).toHaveAttribute("aria-disabled", "true");
@@ -180,8 +201,8 @@ test.describe("Wycinanie z folii — trwałe usunięcie wbudowanego progu (tombs
 
       await page2.goto("/#/wycinanie-folii");
       await selectKolorowa(page2);
-      await expect(page2.locator("#wf-add-to-cart")).toHaveAttribute("aria-disabled", "true");
-      await expect(page2.locator("#wf-total")).toHaveText("—");
+      await expect(page2.locator("#wf-total")).toHaveText("200,00 zł");
+      await expect(page2.locator("#wf-add-to-cart")).toHaveAttribute("aria-disabled", "false");
     } finally {
       await ctx2.close();
     }

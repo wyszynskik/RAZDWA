@@ -25,6 +25,20 @@ export function computeTotalPrice(
   qty: number,
   activeModifiers: string[] = []
 ): CalculationResult {
+  // D-224: wszystkie progi tabeli usunięte (✕ / nagrobek) → brak ceny. Zwracamy
+  // zerowy wynik PRZED regułą minimum w zł (inaczej maskowałaby usunięcie) —
+  // widoki traktują totalPrice ≤ 0 jako "—" i blokadę koszyka (D-102), zamiast
+  // dostać TypeError z pustej tablicy progów.
+  if (table.tiers.length === 0) {
+    return {
+      basePrice: 0,
+      effectiveQuantity: qty,
+      tierPrice: 0,
+      modifiersTotal: 0,
+      totalPrice: 0,
+      appliedModifiers: [],
+    };
+  }
   const { basePrice, effectiveQuantity, tierPrice } = calculateBasePrice(table, qty);
   const { modifiersTotal, appliedModifiers } = applyDiscounts(
     basePrice,

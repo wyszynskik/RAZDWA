@@ -49,6 +49,20 @@ export function resolveVariantRates(material: MaterialDefinition): {
 }
 
 /**
+ * Stawka za m² dla danej powierzchni. D-224: gdy zakres dla tej powierzchni
+ * został trwale usunięty (✕, stawka 0), liczy się z drugiego zakresu materiału
+ * (sąsiedni zakres); gdy usunięto oba — 0, czyli "—" i blokada koszyka (D-102).
+ * Bez nagrobka = dokładnie `areaM2 < 1 ? below : above` jak dotąd.
+ */
+export function resolveActiveRate(material: MaterialDefinition, areaM2: number): number {
+  const { below, above } = resolveVariantRates(material);
+  const own = areaM2 < 1 ? below : above;
+  if (own > 0) return own;
+  const neighbor = areaM2 < 1 ? above : below;
+  return neighbor > 0 ? neighbor : 0;
+}
+
+/**
  * Tier-shaped odpowiednik resolveVariantRates(), do wpięcia w
  * getCombinedMaterials() jako resolveStaticOverride — żeby materiał
  * relatywny do "kolorowa"/"zloto-srebro" mirrorował żywą (nadpisaną) cenę
@@ -81,8 +95,7 @@ export function calculateWycinanieFolii(options: WycinanieFoliiOptions): Calcula
     throw new Error("Nieznany rodzaj folii");
   }
 
-  const { below, above } = resolveVariantRates(material);
-  const activeRate = areaM2 < 1 ? below : above;
+  const activeRate = resolveActiveRate(material, areaM2);
 
   // Brak ceny (tombstone bez nadpisania) musi dać "—" + blokadę koszyka
   // (D-102) — tabela ma `rules: minimum 30 zł`, które inaczej wymusiłoby

@@ -414,6 +414,11 @@ function resolveStoredPriceChain(key: string, defaultValue: number): number {
   return defaultValue;
 }
 
+/** Czy klucz niesie znacznik trwałego usunięcia (IDB najpierw, potem localStorage). */
+export function isStoredPriceTombstoned(key: string): boolean {
+  return getTombstonedKeys().has(key);
+}
+
 export function resolveStoredPrice(key: string, defaultValue: number): number {
   if (getTombstonedKeys().has(key)) return defaultValue;
   return resolveStoredPriceChain(key, defaultValue);

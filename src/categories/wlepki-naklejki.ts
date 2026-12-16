@@ -143,6 +143,18 @@ export function calculateWlepki(input: WlepkiCalculation): WlepkiM2Result {
   const rules = staticGroupData?.rules || [{ type: "minimum", unit: "m2", value: 1 }];
   const resolvedTiers = resolveWlepkiGroupTiers(material);
 
+  // D-224: wszystkie progi grupy usunięte (✕) → brak ceny (null = "—", D-102).
+  if (resolvedTiers.length === 0) {
+    return {
+      basePrice: null,
+      effectiveQuantity: input.area,
+      tierPrice: null,
+      modifiersTotal: 0,
+      totalPrice: null,
+      appliedModifiers: [],
+    };
+  }
+
   let tiersForCalc = resolvedTiers;
 
   if (!isStaticGroup) {
@@ -278,15 +290,17 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
     const chargedTier =
       sortedTiers.find((t) => requestedQty <= t.qty) ?? sortedTiers[sortedTiers.length - 1];
 
-    if (!chargedTier) {
-      throw new Error(`No tiers configured for table: ${input.tableId}`);
+    // D-224: wszystkie progi tabeli usunięte (✕) → brak ceny (null = "—", D-102).
+    if (chargedTier) {
+      chargedQty = chargedTier.qty;
+      basePrice = resolveStoredPrice(
+        `wlepki-szt-${input.tableId}-${chargedTier.qty}`,
+        chargedTier.price
+      );
+    } else {
+      chargedQty = requestedQty;
+      basePrice = null;
     }
-
-    chargedQty = chargedTier.qty;
-    basePrice = resolveStoredPrice(
-      `wlepki-szt-${input.tableId}-${chargedTier.qty}`,
-      chargedTier.price
-    );
   } else {
     // D-110: dynamiczne tabele — interpolacja liniowa w luce między dwoma
     // punktami, ekstrapolacja per sztukę powyżej ostatniego punktu (ten sam

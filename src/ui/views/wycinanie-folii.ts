@@ -3,6 +3,7 @@ import { autoCalc } from "../autoCalc";
 import {
   calculateWycinanieFolii,
   resolveVariantRates,
+  resolveActiveRate,
   resolveStaticFoilTiers,
   WycinanieFoliiOptions,
 } from "../../categories/wycinanie-folii";
@@ -202,8 +203,7 @@ export const WycinanieFoliiView: View = {
 
       const result = calculateWycinanieFolii(options);
       const areaM2 = (options.widthMm * options.heightMm) / 1_000_000;
-      const { below, above } = resolveVariantRates(material);
-      const appliedRate = areaM2 < 1 ? below : above;
+      const appliedRate = resolveActiveRate(material, areaM2);
       const isValid = result.totalPrice > 0;
 
       // D-102: brak ceny (tombstone) nigdy nie pokazuje "0,00 zł" — stawka
