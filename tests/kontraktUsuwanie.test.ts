@@ -75,6 +75,8 @@ interface Row {
   base: number | null;
   interp: number | null;
   distinguishable: boolean;
+  /** Czy baza (bez ✕) interpoluje między progami; null = nie dotyczy (model Z/płaski). */
+  baseInterpolates: boolean | null;
   afterX: Reading;
   afterReload: Reading;
   afterPull: Reading;
@@ -179,7 +181,8 @@ function interpolate(lo: [number, number], hi: [number, number], x: number): num
 }
 
 function classify(after: Reading, base: number, interp: number | null): Outcome {
-  if (after.value === null) return "—";
+  // Kalkulatory płaskich kluczy sygnalizują „brak ceny" zerem (widok pokazuje „—", D-102).
+  if (after.value === null || after.value <= 0) return "—";
   if (close(after.value, base)) return "fabryczna";
   if (interp !== null && close(after.value, interp)) return "interpolacja";
   return "inna";
@@ -206,6 +209,16 @@ async function measure(probe: Probe, mode: Mode): Promise<Row> {
     expect(lo, `baza lo ${probe.key}`).not.toBeNull();
     expect(hi, `baza hi ${probe.key}`).not.toBeNull();
     interp = interpolate([probe.lo, lo as number], [probe.hi, hi as number], probe.mid);
+  }
+  // Czy sama baza interpoluje między progami (a nie np. zaokrągla do progu w górę)?
+  let baseInterpolates: boolean | null = null;
+  if (probe.model === "P" && probe.lo !== undefined && probe.hi !== undefined) {
+    const x = Math.round((probe.lo + probe.mid) / 2);
+    const lo = (await read(probe, probe.lo)).value as number;
+    const v = (await read(probe, x)).value;
+    if (v !== null && x > probe.lo && x < probe.mid) {
+      baseInterpolates = close(v, interpolate([probe.lo, lo], [probe.mid, base], x));
+    }
   }
   const distinguishable = interp === null || !close(base, interp);
 
@@ -242,6 +255,7 @@ async function measure(probe: Probe, mode: Mode): Promise<Row> {
     base,
     interp,
     distinguishable,
+    baseInterpolates,
     afterX,
     afterReload,
     afterPull,
@@ -283,9 +297,244 @@ const PROBES: Probe[] = [
       }).basePrice;
     },
   },
+  {
+    category: "ulotki",
+    label: "Jednostronne A6, 60 szt.",
+    model: "P",
+    key: "ulotki-jed-a6-60",
+    lo: 50,
+    mid: 60,
+    hi: 70,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/ulotki-cyfrowe-jednostronne");
+      return m.quoteJednostronne({ qty, format: "A6", express: false }).basePrice;
+    },
+  },
+  {
+    category: "wizytowki",
+    label: "85x55 bez folii, 150 szt.",
+    model: "P",
+    key: "wizytowki-85x55-none-150szt",
+    lo: 100,
+    mid: 150,
+    hi: 200,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/wizytowki-druk-cyfrowy");
+      return m.quoteWizytowki({ format: "85x55", folia: "none", qty, express: false }).basePrice;
+    },
+  },
+  {
+    category: "dyplomy",
+    label: "Płaska drabina A4, 15 szt.",
+    model: "P",
+    key: "dyplomy-qty-15",
+    lo: 10,
+    mid: 15,
+    hi: 20,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/dyplomy");
+      return m.calculateDyplomy({ qty, isSatin: false, express: false }).basePrice;
+    },
+  },
+  {
+    category: "dyplomy-eko",
+    label: "Eko A4, 30 szt.",
+    model: "P",
+    key: "dyplomy-eko-A4-qty-30",
+    lo: 20,
+    mid: 30,
+    hi: 40,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/dyplomy");
+      return m.calculateDyplomyEko({ format: "A4", qty, isSatin: false, express: false }).basePrice;
+    },
+  },
+  {
+    category: "plakaty-a4-a3",
+    label: "Duży Canon A4 kreda 200g, 60 szt.",
+    model: "P",
+    key: "plakaty-duzy-canon-a4-200-kreda-200-60",
+    lo: 50,
+    mid: 60,
+    hi: 70,
+    expected: "interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/plakaty");
+      return m.calculatePlakatyDuzyCanon({ variantId: "a4-200-kreda-200", qty }).basePrice;
+    },
+  },
+  {
+    category: "vouchery",
+    label: "Jednostronne, 15 szt.",
+    model: "P",
+    key: "vouchery-15-jed",
+    lo: 10,
+    mid: 15,
+    hi: 20,
+    expected: "fabryczna",
+    read: async (qty) => {
+      const m = await import("../src/categories/vouchery");
+      return m.getVoucheryPriceForQuantity(qty, true);
+    },
+  },
+  {
+    category: "wlepki",
+    label: "Tabela szt. papier SRA3, 5 szt.",
+    model: "P",
+    key: "wlepki-szt-papier-sra3-5",
+    lo: 4,
+    mid: 5,
+    hi: 6,
+    expected: "fabryczna",
+    note: "tabela statyczna: ilość zaokrąglana w górę do progu, nie interpolacja",
+    read: async (qty) => {
+      const m = await import("../src/categories/wlepki-naklejki");
+      return m.calculateWlepkiSzt({ tableId: "papier-sra3", qty }).basePrice;
+    },
+  },
+  {
+    category: "druk-a4-a3",
+    label: "Druk BW A4, 10 str. (zakres 6-20)",
+    model: "Z",
+    key: "druk-bw-a4-6-20",
+    mid: 10,
+    expected: "fabryczna",
+    read: async (pages) => {
+      const m = await import("../src/core/compat-logic");
+      return m.calculateSimplePrint({
+        mode: "bw",
+        format: "A4",
+        pages,
+        email: false,
+        ink25: false,
+        ink25Qty: 0,
+      }).unitPrice;
+    },
+  },
+  {
+    category: "laminowanie",
+    label: "Format A4, 70 szt. (zakres 51-100)",
+    model: "Z",
+    key: "laminowanie-a4-51-100",
+    mid: 70,
+    expected: "fabryczna",
+    read: async (qty) => {
+      const m = await import("../src/categories/laminowanie");
+      return m.quoteLaminowanie({ qty, format: "A4", express: false }).tierPrice;
+    },
+  },
+  {
+    category: "solwent",
+    label: "150g, 15 m² (zakres 10-20)",
+    model: "Z",
+    key: "solwent-150g-10-20",
+    mid: 15,
+    expected: "fabryczna",
+    read: async (areaM2) => {
+      const m = await import("../src/categories/solwent-plakaty");
+      return m.calculateSolwentPlakaty({ material: "150g", areaM2 }).tierPrice;
+    },
+  },
+  {
+    category: "banner",
+    label: "Powlekany, 30 m² (zakres 26-50)",
+    model: "Z",
+    key: "banner-powlekany-26-50",
+    mid: 30,
+    expected: "fabryczna",
+    read: async (areaM2) => {
+      const m = await import("../src/categories/banner");
+      return m.calculateBanner({ material: "powlekany", areaM2, oczkowanie: false }).tierPrice;
+    },
+  },
+  {
+    category: "rollup",
+    label: "100x200, 8 szt. (zakres 6-10; tylko 2 progi)",
+    model: "Z",
+    key: "rollup-100x200-6-10",
+    mid: 8,
+    expected: "fabryczna",
+    read: async (qty) => {
+      const m = await import("../src/categories/roll-up");
+      return m.calculateRollUp({ format: "100x200", qty, isReplacement: false, express: false })
+        .tierPrice;
+    },
+  },
+  {
+    category: "folia",
+    label: "Szroniona — sam wydruk, 10 m² (zakres 6-25)",
+    model: "Z",
+    key: "folia-szroniona-wydruk-6-25",
+    mid: 10,
+    expected: "fabryczna",
+    read: async (areaM2) => {
+      const m = await import("../src/categories/folia-szroniona");
+      return m.calculateFoliaSzroniona({
+        serviceId: "material-only",
+        widthMm: 1000,
+        heightMm: areaM2 * 1000,
+        express: false,
+      }).tierPrice;
+    },
+  },
+  {
+    category: "wlepki",
+    label: "Grupa m² folia standard, 10 m² (zakres 6-25)",
+    model: "Z",
+    key: "wlepki-standard-folia-6-25",
+    mid: 10,
+    expected: "fabryczna",
+    read: async (area) => {
+      const m = await import("../src/categories/wlepki-naklejki");
+      return m.calculateWlepki({ groupId: "wlepki_standard_folia", area, modifiers: [] }).tierPrice;
+    },
+  },
+  {
+    category: "wycinanie-folii",
+    label: "Kolorowa, 2 m² (próg ≥1 m²; tylko 2 progi)",
+    model: "płaski",
+    key: "wycinanie-folii-kolorowa",
+    mid: 2,
+    expected: "—",
+    read: async (areaM2) => {
+      const m = await import("../src/categories/wycinanie-folii");
+      return m.calculateWycinanieFolii({
+        variantId: "kolorowa",
+        widthMm: 1000,
+        heightMm: areaM2 * 1000,
+        express: false,
+      }).tierPrice;
+    },
+  },
+  {
+    category: "canvas",
+    label: "Z oprawą 70x50 (klucz rozmiaru, nie próg)",
+    model: "płaski",
+    key: "canvas-framed-70x50",
+    mid: 1,
+    expected: "—",
+    read: async (quantity) => {
+      const m = await import("../src/categories/canvas");
+      return m.calculateCanvas({ modeId: "framed", formatId: "70x50", quantity, express: false })
+        .basePrice;
+    },
+  },
 ];
 
-const NOT_TESTABLE: NotTestable[] = [];
+const NOT_TESTABLE: NotTestable[] = [
+  { category: "druk-cad", reason: "model R×F: cena zależy od formatu, brak progów ilościowych" },
+  { category: "plakaty-wf", reason: "model R×F: cena zależy od formatu, brak progów ilościowych" },
+  { category: "artykuly", reason: "model F: cena jednostkowa, brak progów" },
+  { category: "uslugi", reason: "model F: cena jednostkowa, brak progów" },
+  { category: "koperty", reason: "model F: litery a–g, brak progów" },
+  { category: "modifiers", reason: "dopłaty procentowe, brak progów" },
+  { category: "offset", reason: "0 kluczy fabrycznych — nie ma progu fabrycznego do ✕" },
+  { category: "broszury-katalogi", reason: "0 kluczy fabrycznych — nie ma progu fabrycznego do ✕" },
+];
 
 // ---------------------------------------------------------------------------
 // Raport
@@ -295,23 +544,24 @@ const rows: Row[] = [];
 
 function fmt(r: Reading): string {
   if (r.value === null) return r.threw ? "— (wyjątek)" : "—";
+  if (r.value <= 0) return `— (${r.value})`;
   return String(r.value);
 }
 
 function renderMarkdown(): string {
   const lines: string[] = [];
   const cell = (r: Row, k: keyof Row["outcomes"], reading: Reading) =>
-    `${r.outcomes[k]} (${fmt(reading)})`;
+    r.outcomes[k] === "—" ? fmt(reading) : `${r.outcomes[k]} (${fmt(reading)})`;
   for (const mode of ["handler", "nagrobek-wymuszony"] as Mode[]) {
     lines.push(
       `### Tryb: ${mode === "handler" ? "handler dziś" : "nagrobek wymuszony (kontrfaktyczny)"}`,
       "",
-      "| Kategoria | Próg (klucz) | Model | Mechanizm | Oczekiwane (macierz) | Baza | Interp. sąsiadów | Po ✕ | Po przeładowaniu | Po pobraniu arkusza | Po pobraniu starego arkusza |",
-      "| --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |"
+      "| Kategoria | Próg (klucz) | Model | Mechanizm | Oczekiwane (macierz) | Baza | Baza interpoluje? | Interp. sąsiadów | Po ✕ | Po przeładowaniu | Po pobraniu arkusza | Po pobraniu starego arkusza |",
+      "| --- | --- | --- | --- | --- | ---: | --- | ---: | --- | --- | --- | --- |"
     );
     for (const r of rows.filter((x) => x.mode === mode)) {
       lines.push(
-        `| \`${r.category}\` | \`${r.key}\` | ${r.model} | ${r.mechanism} | ${r.expected} | ${r.base} | ${
+        `| \`${r.category}\` | \`${r.key}\` | ${r.model} | ${r.mechanism} | ${r.expected} | ${r.base} | ${r.baseInterpolates === null ? "n/d" : r.baseInterpolates ? "tak" : "NIE (schodkowa)"} | ${
           r.interp === null ? "—" : r.distinguishable ? r.interp : `${r.interp} (nierozróżnialne)`
         } | ${cell(r, "afterX", r.afterX)} | ${cell(r, "afterReload", r.afterReload)} | ${cell(
           r,
@@ -338,7 +588,6 @@ function renderMarkdown(): string {
 afterAll(() => {
   if (rows.length === 0) return;
   const md = renderMarkdown();
-  // eslint-disable-next-line no-console
   console.info(`\n${md}`);
   const out = process.env.KONTRAKT_USUWANIE_OUT;
   if (out) {
