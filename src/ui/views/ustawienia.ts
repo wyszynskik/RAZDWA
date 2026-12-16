@@ -43,6 +43,21 @@ import {
 } from "../../core/variantKeys";
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import {
+  WLEPKI_RESERVED_PREFIX_MESSAGE,
+  evaluateWlepkiTierInput,
+  getWlepkiAutoLabel,
+  getWlepkiDynamicSectionTitle,
+  getWlepkiDynamicTierOptions,
+  getWlepkiExistingSztQtys,
+  getWlepkiNativeSztPrefixOptions,
+  getWlepkiNewMaterialOptions,
+  hasWithinCategoryReservedPrefixCollision,
+  isWlepkiNativeTierPrefix,
+  resolveWlepkiWizardTarget,
+  type WlepkiExtraMaterial,
+  type WlepkiWizardTarget,
+} from "../../core/wlepkiWizard";
+import {
   getCombinedMaterials,
   buildMaterialAssignmentKey,
   materialTierKeyPrefix,
@@ -426,6 +441,16 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
     hasCrossCategoryPrefixCollision(input.categoryId, input.subgroupNameRaw, BASE_PRICE_CATEGORIES)
   ) {
     return "Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.";
+  }
+  if (
+    input.isCustomSubgroup &&
+    hasWithinCategoryReservedPrefixCollision(
+      input.categoryId,
+      input.subgroupNameRaw,
+      input.categoryId === "wlepki" ? getWlepkiWizardMaterials() : []
+    )
+  ) {
+    return WLEPKI_RESERVED_PREFIX_MESSAGE;
   }
   if (
     input.isCustomSubgroup &&
@@ -1147,6 +1172,35 @@ export function defaultCalcSchemeForCategory(_categoryId: string): VariantCalcSc
   return "interpolated";
 }
 
+function getWlepkiWizardMaterials(): WlepkiExtraMaterial[] {
+  const found = new Map<string, WlepkiExtraMaterial>();
+  const add = (kind: "m2" | "szt", id: string, name: string): void => {
+    const mapKey = `${kind}:${id}`;
+    if (!found.has(mapKey)) found.set(mapKey, { kind, id, name });
+  };
+  for (const m of getCombinedMaterials("wlepkiM2")) add("m2", m.id, m.name);
+  for (const m of getCombinedMaterials("wlepkiSzt")) add("szt", m.id, m.name);
+  for (const def of _draftVariantDefs) {
+    if (def.subcategoryPrefix !== MATERIAL_ASSIGNMENT_PREFIX) continue;
+    for (const [categoryId, kind] of [
+      ["wlepkiM2", "m2"],
+      ["wlepkiSzt", "szt"],
+    ] as const) {
+      const keyPrefix = `mat__${categoryId}__`;
+      if (def.categoryId === categoryId && def.key.startsWith(keyPrefix)) {
+        const id = def.key.slice(keyPrefix.length);
+        if (id) add(kind, id, def.label || id);
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+function resolveWlepkiTarget(prefixValue: string): WlepkiWizardTarget | null {
+  const materials = getWlepkiWizardMaterials();
+  return resolveWlepkiWizardTarget(prefixValue, getWlepkiDynamicTierOptions(materials), materials);
+}
+
 function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
   const options: PrefixOption[] = [];
   switch (category.id) {
@@ -1305,9 +1359,13 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       }
       break;
     case "wlepki":
-      // Nowa grupa m² i nowa tabela sztukowa dodaje się przez formularz
-      // "Nowy materiał" (kategorie "Wlepki – grupa m²"/"Wlepki – tabela szt") —
-      // kalkulator czyta je z getCombinedMaterials(), nie z tego pickera.
+      // Natywne tabele szt. (progi `wlepki-szt-{tabela}-{ilość}`), progi
+      // materiałów dynamicznych i „nowy rodzaj naklejki" (nowy materiał
+      // dynamiczny — ten sam zapis co formularz „Nowy materiał"). Pierwsze
+      // pozycje to prefiksy natywne, patrz getNativePrefixValues.
+      options.push(...getWlepkiNativeSztPrefixOptions());
+      options.push(...getWlepkiDynamicTierOptions(getWlepkiWizardMaterials()));
+      options.push(...getWlepkiNewMaterialOptions());
       break;
     case "banner":
       options.push(
@@ -1506,7 +1564,8 @@ export function getNativePrefixValues(categoryId: string): string[] {
   const tailLength = categorySupportsCustomSubgroups(categoryId)
     ? getCustomSubgroupDefinitions(categoryId, customPriceSubgroups).length + 1
     : 0;
-  return options.slice(0, options.length - tailLength).map((o) => o.value);
+  const nativeValues = options.slice(0, options.length - tailLength).map((o) => o.value);
+  return categoryId === "wlepki" ? nativeValues.filter(isWlepkiNativeTierPrefix) : nativeValues;
 }
 
 /**
@@ -2557,6 +2616,9 @@ export function getAutoPriceLabel(key: string): string {
     return `${base} – ${canvasTier.min}–${canvasTier.max} szt.`;
   }
 
+  const wlepkiLabel = getWlepkiAutoLabel(key, resolveWlepkiMaterialName);
+  if (wlepkiLabel) return wlepkiLabel;
+
   if (key.startsWith("artykuly-")) {
     return `Artykuły biurowe – ${humanizeSegment(key.replace("artykuly-", ""))}`;
   }
@@ -2763,6 +2825,10 @@ function getDrukA4A3SkanSectionTitle(key: string): string {
   return "DRUK A4/A3 + SKAN";
 }
 
+function resolveWlepkiMaterialName(kind: "m2" | "szt", id: string): string | undefined {
+  return getWlepkiWizardMaterials().find((m) => m.kind === kind && m.id === id)?.name;
+}
+
 function getWlepkiSectionTitle(key: string): string {
   if (key.startsWith("wlepki-obrys-folia-")) return "WLEPKI PO OBRYSIE (FOLIA BIAŁA/TRANSPARENTNA)";
   if (key.startsWith("wlepki-polipropylen-")) return "WLEPKI PO OBRYSIE – POLIPROPYLEN";
@@ -2772,7 +2838,7 @@ function getWlepkiSectionTitle(key: string): string {
   if (key.startsWith("wlepki-szt-plotowane-papier-")) return "NAKLEJKI PLOTOWANE PAPIER";
   if (key.startsWith("wlepki-szt-plotowane-folia-")) return "NAKLEJKI PLOTOWANE FOLIA";
   if (key.startsWith("wlepki-modifier-")) return "DOPŁATY I USŁUGI DODATKOWE";
-  return "WLEPKI / NAKLEJKI";
+  return getWlepkiDynamicSectionTitle(key, resolveWlepkiMaterialName) ?? "WLEPKI / NAKLEJKI";
 }
 
 function getBannerSectionTitle(key: string): string {
@@ -3782,6 +3848,8 @@ function sortWlepkiCategoryKeys(keys: string[]): string[] {
     if (key.startsWith("wlepki-szt-folia-sra3-")) return 4;
     if (key.startsWith("wlepki-szt-plotowane-papier-")) return 5;
     if (key.startsWith("wlepki-szt-plotowane-folia-")) return 6;
+    if (key.startsWith("wlepki-grupa-")) return 7;
+    if (key.startsWith("wlepki-szt-tabela-")) return 8;
     if (key.startsWith("wlepki-modifier-")) return 99;
     return 99;
   };
@@ -4456,6 +4524,33 @@ export const UstawieniaView: View = {
             : isQtyBased
               ? "Opis (opcjonalnie)"
               : "3. Nazwa wariantu / produktu";
+        }
+      }
+
+      // Wlepki: próg tabeli szt./grupy m² albo nowy rodzaj naklejki — własne
+      // pola (ilość albo od–do w m²), nazwa tylko dla nowego rodzaju.
+      const wlepkiTarget =
+        addCategorySelect.value === "wlepki" ? resolveWlepkiTarget(addPrefixSelect.value) : null;
+      const wlepkiMaxWrapper = container.querySelector<HTMLElement>("#new-price-max-wrapper");
+      const wlepkiLabelField = container.querySelector<HTMLElement>("#new-price-label-field");
+      if (wlepkiMaxWrapper)
+        wlepkiMaxWrapper.style.display = wlepkiTarget?.kind === "m2" ? "" : "none";
+      if (wlepkiLabelField) {
+        wlepkiLabelField.style.display =
+          wlepkiTarget && wlepkiTarget.source !== "new" ? "none" : "";
+      }
+      if (wlepkiTarget && qtyWrapper) {
+        qtyWrapper.style.display = "";
+        const qtyLabel = qtyWrapper.querySelector<HTMLElement>("#new-price-qty-label");
+        if (qtyLabel) {
+          qtyLabel.textContent = wlepkiTarget.kind === "m2" ? "3. Od (m²)" : "3. Ilość (szt.)";
+        }
+        if (qtyInput) qtyInput.placeholder = wlepkiTarget.kind === "m2" ? "np. 6" : "np. 12";
+        if (labelDescEl) labelDescEl.textContent = "3. Nazwa nowego rodzaju naklejki";
+        const priceLabel = container.querySelector<HTMLElement>("#new-price-value-label");
+        if (priceLabel) {
+          priceLabel.textContent =
+            wlepkiTarget.kind === "m2" ? "4. Cena za m² (zł)" : "4. Cena za całą ilość (zł)";
         }
       }
 
@@ -5845,7 +5940,12 @@ export const UstawieniaView: View = {
                   <input id="new-price-qty" type="text" inputmode="numeric" class="settings-input" placeholder="np. 500">
                 </div>
 
-                <label class="settings-field">
+                <div id="new-price-max-wrapper" class="settings-field" style="display:none">
+                  <span class="settings-action-label">Do (m²) — puste = bez górnej granicy</span>
+                  <input id="new-price-max" type="text" inputmode="numeric" class="settings-input" placeholder="np. 25">
+                </div>
+
+                <label id="new-price-label-field" class="settings-field">
                   <span id="new-price-label-desc" class="settings-action-label">3. Nazwa wariantu / produktu</span>
                   <input id="new-price-label" type="text" class="settings-input" placeholder="np. nazwa produktu">
                 </label>
@@ -6387,6 +6487,17 @@ export const UstawieniaView: View = {
         return;
       }
 
+      const wlepkiPreview = readWlepkiWizard();
+      if (wlepkiPreview) {
+        if (previewWrap) previewWrap.style.display = "";
+        if (previewValue) {
+          const { tierKey, error } = wlepkiPreview.evaluation;
+          previewValue.textContent = tierKey ?? (error ? `Uzupełnij: ${error}` : "");
+          previewValue.dataset.state = tierKey ? "ready" : "incomplete";
+        }
+        return;
+      }
+
       // Broszury (D-218): klucz `${prefiks}${strony}str-${nakład}`.
       const broszuryPreviewPick =
         chosenCategoryId === "broszury-katalogi" ? parseBroszuryPrefix(selectedPrefix) : null;
@@ -6488,6 +6599,52 @@ export const UstawieniaView: View = {
       previewValue.dataset.state = priceState === "do-uzupelnienia" ? "to-complete" : "ready";
     }
 
+    // Wlepki: wspólna ocena pól kreatora (przycisk, podgląd klucza i zapis
+    // czytają to samo). Zapytania lokalne — wołane też przed inicjalizacją
+    // outer-constów (jak updateAddButtonState).
+    function readWlepkiWizard(): {
+      target: WlepkiWizardTarget;
+      evaluation: ReturnType<typeof evaluateWlepkiTierInput>;
+    } | null {
+      const categoryValue =
+        container.querySelector<HTMLSelectElement>("#new-price-category")?.value || activeCategory;
+      if (categoryValue !== "wlepki") return null;
+      const prefixValue =
+        container.querySelector<HTMLSelectElement>("#new-price-prefix")?.value ?? "";
+      const target = resolveWlepkiTarget(prefixValue);
+      if (!target) return null;
+      const materials = getWlepkiWizardMaterials();
+      const existingSztQtys =
+        target.kind === "szt" && target.source !== "new"
+          ? [
+              ...getWlepkiExistingSztQtys(target.prefix, prices),
+              ...(target.source === "dynamic"
+                ? (
+                    getCombinedMaterials("wlepkiSzt").find((m) => m.id === target.materialId)
+                      ?.tiers ?? []
+                  ).map((t) => t.max ?? t.min)
+                : []),
+            ]
+          : [];
+      const existingM2Tiers =
+        target.kind === "m2" && target.source === "dynamic" && target.materialId
+          ? collectWlepkiDynamicM2Tiers(target.materialId)
+          : [];
+      const evaluation = evaluateWlepkiTierInput({
+        target,
+        nameRaw: container.querySelector<HTMLInputElement>("#new-price-label")?.value ?? "",
+        fromRaw: container.querySelector<HTMLInputElement>("#new-price-qty")?.value ?? "",
+        toRaw: container.querySelector<HTMLInputElement>("#new-price-max")?.value ?? "",
+        price: parsePriceInput(
+          container.querySelector<HTMLInputElement>("#new-price-value")?.value ?? ""
+        ),
+        existingSztQtys,
+        existingM2Tiers,
+        takenMaterialIds: materials.filter((m) => m.kind === target.kind).map((m) => m.id),
+      });
+      return { target, evaluation };
+    }
+
     // Jedno miejsce łączące wszystkie przyczyny nieaktywności „Dodaj"
     // (strażnik 1a ma pierwszeństwo) — wołane z każdego miejsca, które zmienia
     // pola kreatora. Nie nadpisuje stanu strażnika osobno; guardReason wchodzi
@@ -6535,6 +6692,13 @@ export const UstawieniaView: View = {
                 : null;
         addRowBtn.disabled = reason !== null;
         addRowBtn.title = reason ?? "";
+        return;
+      }
+
+      const wlepkiState = readWlepkiWizard();
+      if (wlepkiState) {
+        addRowBtn.disabled = wlepkiState.evaluation.error !== null;
+        addRowBtn.title = wlepkiState.evaluation.error ?? "";
         return;
       }
 
@@ -6650,6 +6814,9 @@ export const UstawieniaView: View = {
 
     addSubgroupInput?.addEventListener("input", refreshWizardState);
     addQtyInput?.addEventListener("input", refreshWizardState);
+    container
+      .querySelector<HTMLInputElement>("#new-price-max")
+      ?.addEventListener("input", refreshWizardState);
     addLabelInput?.addEventListener("input", refreshWizardState);
     addPriceInput?.addEventListener("input", refreshWizardState);
     const broszuryPagesSelect =
@@ -6856,6 +7023,70 @@ export const UstawieniaView: View = {
         renderTabs();
         renderTable();
         syncAddCategorySelection();
+        ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+        return;
+      }
+
+      const wlepkiSubmit = readWlepkiWizard();
+      if (wlepkiSubmit) {
+        const { target, evaluation } = wlepkiSubmit;
+        if (
+          evaluation.error ||
+          !evaluation.tierKey ||
+          !evaluation.tier ||
+          evaluation.price === null
+        ) {
+          showStatus(`⚠️ ${evaluation.error ?? "Uzupełnij pola kreatora."}`, "error");
+          return;
+        }
+        const nameRaw = addLabelInput?.value.trim() ?? "";
+        if (target.source === "new" && evaluation.newMaterial) {
+          const result = tryWriteDynamicMaterialAssignment(
+            evaluation.newMaterial.categoryId,
+            evaluation.newMaterial.materialId,
+            nameRaw,
+            [{ ...evaluation.tier, price: evaluation.price }]
+          );
+          if (!result.success) {
+            showStatus(result.message, "error");
+            return;
+          }
+          logVariantOperation({
+            action: "add",
+            key: evaluation.newMaterial.variantKey,
+            categoryId: evaluation.newMaterial.categoryId,
+            prefix: MATERIAL_ASSIGNMENT_PREFIX,
+            label: nameRaw,
+            qty: String(evaluation.tier.min),
+            price: evaluation.price,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(`✓ Dodano rodzaj naklejki (niezapisany): ${nameRaw}`);
+        } else {
+          prices[evaluation.tierKey] = evaluation.price;
+          delete prices[buildTombstoneKey(evaluation.tierKey)];
+          logVariantOperation({
+            action: "add",
+            key: evaluation.tierKey,
+            categoryId: "wlepki",
+            prefix: target.prefix,
+            label: "",
+            qty: String(evaluation.tier.min),
+            price: evaluation.price,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(`✓ Dodano próg (niezapisany): ${evaluation.tierKey}`);
+        }
+        updateDraftIndicator();
+        if (addLabelInput) addLabelInput.value = "";
+        if (addPriceInput) addPriceInput.value = "";
+        if (addQtyInput) addQtyInput.value = "";
+        const maxInputAfterAdd = container.querySelector<HTMLInputElement>("#new-price-max");
+        if (maxInputAfterAdd) maxInputAfterAdd.value = "";
+        renderTabs();
+        renderTable();
+        syncAddCategorySelection();
+        refreshWizardState();
         ctx?.emit?.("prices-updated", { timestamp: Date.now() });
         return;
       }
@@ -7166,6 +7397,27 @@ export const UstawieniaView: View = {
             "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.",
             "error"
           );
+          addSubgroupInput?.focus();
+          return;
+        }
+        if (
+          hasWithinCategoryReservedPrefixCollision(
+            chosenCategoryId,
+            subgroupName,
+            getWlepkiWizardMaterials()
+          )
+        ) {
+          logVariantOperation({
+            action: "skip",
+            key: "",
+            categoryId: chosenCategoryId,
+            prefix: selectedPrefix,
+            label: productLabel,
+            qty: qtyValue,
+            price: null,
+            timestamp: new Date().toISOString(),
+          });
+          showStatus(`⚠️ ${WLEPKI_RESERVED_PREFIX_MESSAGE}`, "error");
           addSubgroupInput?.focus();
           return;
         }

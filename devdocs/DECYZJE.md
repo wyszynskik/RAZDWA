@@ -17,6 +17,19 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-225 Wlepki: dodawanie progów i rodzajów naklejek w kreatorze „Dodaj cenę/wariant"
+
+- **Data:** 2026-12-16 (zadanie Karola)
+- **Decyzja:** w Ustawieniach cen kategoria Wlepki dostaje w kreatorze „Dodaj cenę/wariant" jedną drogę dla obu przypadków: (A) nowy próg w istniejącym rodzaju, (B) nowy rodzaj naklejki. Lista „Podgrupa" zawiera, w tej kolejności: 4 natywne tabele szt. („Naklejki papier SRA3 – nowy próg (szt.)" itd.), progi już dodanych rodzajów („Naklejki {rodzaj} – nowy próg (szt.|m²)"), „Nowy rodzaj naklejki – tabela szt.", „Nowy rodzaj naklejki – grupa m²", dotychczasowe podgrupy custom i „Nowa, niezależna podkategoria…" (bez zmiany tekstu).
+  - **A, tabele szt.:** zapis klucza `wlepki-szt-{tabela}-{ilość}` (zwykły klucz ceny, bez nowego wariantu); kalkulator czytał takie ilości już wcześniej (`mergeStoredNumericTiers`). Istniejąca ilość jest blokowana (cena się nie nadpisuje po cichu); ilość z nagrobkiem (D-224) wolno dopisać ponownie — zdejmuje nagrobek.
+  - **B, nowy rodzaj:** ten sam zapis co formularz „Nowy materiał" (wiersz `mat__wlepkiM2|wlepkiSzt__{id}` + klucz `wlepki-grupa-{id}-{od}-{do}|{od}+` albo `wlepki-szt-tabela-{id}-{ilość}+`), więc rodzaj trafia do listy w kalkulatorze; kolejne progi dodaje się tą samą drogą. Zakresy m² tylko liczby całkowite (parser kluczy nie czyta ułamków), zakresy nie mogą się nakładać; dalej obowiązuje D-215 (interpolacja luk dla dynamicznych).
+  - **Blokada kolizji w obrębie kategorii:** nazwa nowej podgrupy custom, której prefiks klucza (`wlepki-{nazwa}-`) zaczyna się jak prefiks czytany przez natywny kalkulator (4 tabele szt., `wlepki-grupa-`, `wlepki-szt-tabela-`), jest blokowana krótkim komunikatem — inaczej jej klucze `…-{ilość}` wciągnęłyby się do tabeli fabrycznej. Sprawdzane tylko przy tworzeniu podgrupy; inne nazwy bez ostrzeżeń.
+  - **Etykiety:** nowe progi i rodzaje: „Naklejki {rodzaj} – {N} szt." oraz „Naklejki {rodzaj} – {min}–{max} m²" (otwarty zakres „{min}+ m²"), nigdy surowy klucz; nagłówek sekcji „NAKLEJKI {RODZAJ}". Etykiety fabryczne i nadpisane bez zmian.
+- **Nie zmienia:** żadnej kwoty zwykłej ilości (zweryfikowane siatką Wlepek przed/po: grupy m² × pola × dopłaty × express oraz tabele szt. × ilości 1–35, 40, 100, 1000, z nadpisaniami i bez). ✕ na nowych progach: tabele szt. fabryczne — nagrobek i krok w górę (D-224); rodzaje dynamiczne — zwykłe usunięcie klucza i D-110/D-215.
+- **Odroczone (czeka na sprawdzenie arkusza):** natywne grupy m² (obrys-folia, polipropylen, standard-folia) w kreatorze oraz odczyt NOWYCH zakresów w tych grupach (model „sąsiedni zakres", D-224). Dziś kalkulator czyta tylko nadpisania istniejących zakresów, więc nowy zakres w grupie fabrycznej byłby martwy. Włączenie odczytu sprawi, że każdy niefabryczny klucz `wlepki-(obrys-folia|polipropylen|standard-folia)-…` obecny w arkuszu zacznie liczyć cenę — najpierw trzeba potwierdzić, że takich kluczy nie ma albo ich cena jest zamierzona.
+- **Poza zakresem (notatki):** `wlepki-szt-plotowane-papier-20` — 169 w `defaultPrices`, 199 w `pieceTables` (pytanie do klientki, bez zmiany); etykieta `wlepki-modifier-arkusze` („cena za arkusz (m²)") vs cennik „+2 zł/m²"; pusty klucz „wiele projektów" (dane arkusza); synchronizacja etykiet przez arkusz; dopłaty `modifier-*` usuwalne ✕.
+- **Status:** OBOWIĄZUJE (część m² DO POTWIERDZENIA — patrz wyżej).
+
 ### D-224 ✕ przy progu trwale usuwa klucz we wszystkich kategoriach z progami; cenę liczy model kategorii
 
 - **Data:** 2026-12-16 (decyzja Karola)
