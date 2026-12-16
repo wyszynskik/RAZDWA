@@ -6,7 +6,12 @@ import {
   type DynamicMaterialCategoryId,
 } from "./dynamicMaterials";
 import { isTombstoned } from "./tombstones";
-import { buildTierSuffix, normalizePricePrefix, slugifyKeySegment } from "./variantKeys";
+import {
+  buildTierSuffix,
+  normalizePricePrefix,
+  parseTierSuffix,
+  slugifyKeySegment,
+} from "./variantKeys";
 
 export const WLEPKI_NEW_SZT_VALUE = "__wlepki_nowa_tabela_szt__";
 export const WLEPKI_NEW_M2_VALUE = "__wlepki_nowa_grupa_m2__";
@@ -288,4 +293,64 @@ export function evaluateWlepkiTierInput(input: WlepkiTierEvaluationInput): Wlepk
       ? buildWlepkiSztTierKey(target.source, target.prefix, min)
       : `${target.prefix}${buildTierSuffix(min, max)}`;
   return { error: null, tierKey, tier: { min, max }, price, newMaterial: null };
+}
+
+function humanizeWlepkiId(id: string): string {
+  return id.replace(/[-_]/g, " ");
+}
+
+export type WlepkiNameResolver = (kind: WlepkiTierKind, id: string) => string | undefined;
+
+function formatM2Tier(min: number, max: number | null): string {
+  return max === null ? `${min}+ m²` : `${min}–${max} m²`;
+}
+
+/**
+ * Polska etykieta progu Wlepek dla kluczy spoza stałej tabeli PRICE_LABELS:
+ * nowe ilości w tabelach fabrycznych oraz progi materiałów dynamicznych.
+ * null, gdy klucz nie jest progiem Wlepek tego kształtu.
+ */
+export function getWlepkiAutoLabel(key: string, resolveName: WlepkiNameResolver): string | null {
+  const m2 = key.match(/^wlepki-grupa-(.+)-(\d+-\d+|\d+\+)$/);
+  if (m2) {
+    const tier = parseTierSuffix(m2[2]);
+    if (tier) {
+      const name = resolveName("m2", m2[1]) ?? humanizeWlepkiId(m2[1]);
+      return `Naklejki ${name} – ${formatM2Tier(tier.min, tier.max)}`;
+    }
+  }
+
+  const szt = key.match(/^wlepki-szt-tabela-(.+)-(\d+-\d+|\d+\+|\d+)$/);
+  if (szt) {
+    const tier = parseTierSuffix(szt[2]);
+    const qty = tier ? (tier.max ?? tier.min) : Number(szt[2]);
+    if (Number.isFinite(qty)) {
+      const name = resolveName("szt", szt[1]) ?? humanizeWlepkiId(szt[1]);
+      return `Naklejki ${name} – ${qty} szt.`;
+    }
+  }
+
+  for (const table of pieceTables()) {
+    const prefix = `wlepki-szt-${table.id}-`;
+    if (!key.startsWith(prefix)) continue;
+    const qty = key.slice(prefix.length);
+    if (/^\d+$/.test(qty)) {
+      const name = SZT_TABLE_NAMES[table.id] ?? humanizeWlepkiId(table.id);
+      return `Naklejki ${name} – ${Number(qty)} szt.`;
+    }
+  }
+  return null;
+}
+
+export function getWlepkiDynamicSectionTitle(
+  key: string,
+  resolveName: WlepkiNameResolver
+): string | null {
+  const m2 = key.match(/^wlepki-grupa-(.+)-(?:\d+-\d+|\d+\+)$/);
+  if (m2) return `NAKLEJKI ${(resolveName("m2", m2[1]) ?? humanizeWlepkiId(m2[1])).toUpperCase()}`;
+  const szt = key.match(/^wlepki-szt-tabela-(.+)-(?:\d+-\d+|\d+\+|\d+)$/);
+  if (szt) {
+    return `NAKLEJKI ${(resolveName("szt", szt[1]) ?? humanizeWlepkiId(szt[1])).toUpperCase()}`;
+  }
+  return null;
 }

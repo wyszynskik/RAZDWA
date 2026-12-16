@@ -45,6 +45,8 @@ import { formatCanvasSizeLabel } from "../../categories/canvas";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
   evaluateWlepkiTierInput,
+  getWlepkiAutoLabel,
+  getWlepkiDynamicSectionTitle,
   getWlepkiDynamicTierOptions,
   getWlepkiExistingSztQtys,
   getWlepkiNativeSztPrefixOptions,
@@ -2610,6 +2612,9 @@ export function getAutoPriceLabel(key: string): string {
     return `${base} – ${canvasTier.min}–${canvasTier.max} szt.`;
   }
 
+  const wlepkiLabel = getWlepkiAutoLabel(key, resolveWlepkiMaterialName);
+  if (wlepkiLabel) return wlepkiLabel;
+
   if (key.startsWith("artykuly-")) {
     return `Artykuły biurowe – ${humanizeSegment(key.replace("artykuly-", ""))}`;
   }
@@ -2816,6 +2821,10 @@ function getDrukA4A3SkanSectionTitle(key: string): string {
   return "DRUK A4/A3 + SKAN";
 }
 
+function resolveWlepkiMaterialName(kind: "m2" | "szt", id: string): string | undefined {
+  return getWlepkiWizardMaterials().find((m) => m.kind === kind && m.id === id)?.name;
+}
+
 function getWlepkiSectionTitle(key: string): string {
   if (key.startsWith("wlepki-obrys-folia-")) return "WLEPKI PO OBRYSIE (FOLIA BIAŁA/TRANSPARENTNA)";
   if (key.startsWith("wlepki-polipropylen-")) return "WLEPKI PO OBRYSIE – POLIPROPYLEN";
@@ -2825,7 +2834,7 @@ function getWlepkiSectionTitle(key: string): string {
   if (key.startsWith("wlepki-szt-plotowane-papier-")) return "NAKLEJKI PLOTOWANE PAPIER";
   if (key.startsWith("wlepki-szt-plotowane-folia-")) return "NAKLEJKI PLOTOWANE FOLIA";
   if (key.startsWith("wlepki-modifier-")) return "DOPŁATY I USŁUGI DODATKOWE";
-  return "WLEPKI / NAKLEJKI";
+  return getWlepkiDynamicSectionTitle(key, resolveWlepkiMaterialName) ?? "WLEPKI / NAKLEJKI";
 }
 
 function getBannerSectionTitle(key: string): string {
@@ -3835,6 +3844,8 @@ function sortWlepkiCategoryKeys(keys: string[]): string[] {
     if (key.startsWith("wlepki-szt-folia-sra3-")) return 4;
     if (key.startsWith("wlepki-szt-plotowane-papier-")) return 5;
     if (key.startsWith("wlepki-szt-plotowane-folia-")) return 6;
+    if (key.startsWith("wlepki-grupa-")) return 7;
+    if (key.startsWith("wlepki-szt-tabela-")) return 8;
     if (key.startsWith("wlepki-modifier-")) return 99;
     return 99;
   };

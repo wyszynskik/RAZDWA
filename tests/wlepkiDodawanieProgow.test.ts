@@ -20,7 +20,13 @@ import {
   getWlepkiReservedPrefixes,
   hasWithinCategoryReservedPrefixCollision,
 } from "../src/core/wlepkiWizard";
-import { computeAddDisabledReason, getNativePrefixValues } from "../src/ui/views/ustawienia";
+import {
+  computeAddDisabledReason,
+  getAutoPriceLabel,
+  getNativePrefixValues,
+  resolveVariantLabel,
+} from "../src/ui/views/ustawienia";
+import { buildTombstoneKey } from "../src/core/tombstones";
 
 const SZT_PREFIXES = [
   "wlepki-szt-papier-sra3-",
@@ -167,6 +173,94 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
       expect(blocked).toMatch(/nazwa|Nazwa/);
       expect(blocked).toMatch(/Naklejek|tabel/);
       expect(computeAddDisabledReason({ ...base, subgroupNameRaw: "Holograficzne" })).toBeNull();
+    });
+  });
+
+  describe("polskie etykiety nowych progów i rodzajów", () => {
+    const keys = [
+      "wlepki-szt-papier-sra3-12",
+      "wlepki-szt-plotowane-folia-40",
+      "wlepki-szt-tabela-hologram-10+",
+      "wlepki-szt-tabela-hologram-10",
+      "wlepki-szt-tabela-hologram-5-10",
+      "wlepki-grupa-lustrzana-1-10",
+      "wlepki-grupa-lustrzana-11+",
+      "wlepki-grupa-folia-matowa-6-25",
+    ];
+
+    it("żaden klucz nie zostaje surowy, także przez resolveVariantLabel", () => {
+      for (const key of keys) {
+        const label = getAutoPriceLabel(key);
+        expect(label, key).toMatch(/^Naklejki /);
+        expect(label, key).not.toContain("wlepki");
+        expect(resolveVariantLabel("", "", false, "", label), key).toBe(label);
+      }
+    });
+
+    it("formaty: szt. i m²", () => {
+      expect(getAutoPriceLabel("wlepki-szt-papier-sra3-12")).toBe("Naklejki papier SRA3 – 12 szt.");
+      expect(getAutoPriceLabel("wlepki-szt-tabela-hologram-10+")).toBe(
+        "Naklejki hologram – 10 szt."
+      );
+      expect(getAutoPriceLabel("wlepki-grupa-lustrzana-1-10")).toBe("Naklejki lustrzana – 1–10 m²");
+      expect(getAutoPriceLabel("wlepki-grupa-lustrzana-11+")).toBe("Naklejki lustrzana – 11+ m²");
+    });
+
+    it("nazwa rodzaju pochodzi z zapisanej definicji materiału", () => {
+      setVariantDefinitions([
+        {
+          key: "mat__wlepkiSzt__hologram",
+          categoryId: "wlepkiSzt",
+          subcategoryPrefix: MATERIAL_ASSIGNMENT_PREFIX,
+          subgroupLabel: "",
+          label: "Hologram tęczowy",
+          legend: "",
+          visibleInSettings: true,
+          visibleInCalculator: true,
+          sortOrder: 0,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]);
+      setPrice("defaultPrices.wlepki-szt-tabela-hologram-10+", 5);
+      expect(getAutoPriceLabel("wlepki-szt-tabela-hologram-10+")).toBe(
+        "Naklejki Hologram tęczowy – 10 szt."
+      );
+    });
+
+    it("etykiety fabryczne z PRICE_LABELS zostają bez zmian", () => {
+      expect(getAutoPriceLabel("wlepki-szt-papier-sra3-5")).toBe("Naklejki papier SRA3 – 5 szt.");
+      expect(getAutoPriceLabel("wlepki-obrys-folia-6-25")).toBe(
+        "Naklejki wycinane po obrysie – 6–25 m²"
+      );
+    });
+  });
+
+  describe("✕ na nowych progach (D-224)", () => {
+    it("nowa ilość w tabeli fabrycznej: nagrobek wraca do kroku w górę", () => {
+      setPrice("defaultPrices.wlepki-szt-papier-sra3-12", 88);
+      expect(calculateWlepkiSzt({ tableId: "papier-sra3", qty: 12 }).chargedQty).toBe(12);
+      setPrice(`defaultPrices.${buildTombstoneKey("wlepki-szt-papier-sra3-12")}`, 1);
+      const after = calculateWlepkiSzt({ tableId: "papier-sra3", qty: 12 });
+      expect(after.chargedQty).toBe(15);
+      expect(after.totalPrice).not.toBeNull();
+    });
+
+    it("dopisanie progu zdejmuje nagrobek tej samej ilości", () => {
+      setPrice(`defaultPrices.${buildTombstoneKey("wlepki-szt-papier-sra3-5")}`, 1);
+      expect(calculateWlepkiSzt({ tableId: "papier-sra3", qty: 5 }).chargedQty).toBe(6);
+    });
+
+    it("kreator nie wykrywa usuniętej ilości jako istniejącej", async () => {
+      const { getWlepkiExistingSztQtys } = await import("../src/core/wlepkiWizard");
+      const prices = {
+        "wlepki-szt-papier-sra3-12": 88,
+        [buildTombstoneKey("wlepki-szt-papier-sra3-5")]: 1,
+      };
+      const qtys = getWlepkiExistingSztQtys("wlepki-szt-papier-sra3-", prices);
+      expect(qtys).toContain(12);
+      expect(qtys).toContain(4);
+      expect(qtys).not.toContain(5);
     });
   });
 });
