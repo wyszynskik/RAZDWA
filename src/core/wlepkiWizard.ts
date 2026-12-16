@@ -1,0 +1,291 @@
+import { getPrice } from "../services/priceService";
+import {
+  PRICE_KEY_PREFIX,
+  buildMaterialAssignmentKey,
+  materialTierKeyPrefix,
+  type DynamicMaterialCategoryId,
+} from "./dynamicMaterials";
+import { isTombstoned } from "./tombstones";
+import { buildTierSuffix, normalizePricePrefix, slugifyKeySegment } from "./variantKeys";
+
+export const WLEPKI_NEW_SZT_VALUE = "__wlepki_nowa_tabela_szt__";
+export const WLEPKI_NEW_M2_VALUE = "__wlepki_nowa_grupa_m2__";
+
+export type WlepkiTierKind = "szt" | "m2";
+
+export interface WlepkiWizardOption {
+  value: string;
+  label: string;
+}
+
+export interface WlepkiWizardTarget {
+  kind: WlepkiTierKind;
+  source: "native" | "dynamic" | "new";
+  prefix: string;
+  materialId?: string;
+}
+
+export interface WlepkiExtraMaterial {
+  kind: WlepkiTierKind;
+  id: string;
+  name: string;
+}
+
+const SZT_TABLE_NAMES: Record<string, string> = {
+  "papier-sra3": "papier SRA3",
+  "folia-sra3": "folia SRA3",
+  "plotowane-papier": "plotowane papier",
+  "plotowane-folia": "plotowane folia",
+};
+
+function pieceTables(): Array<{ id: string; tiers?: Array<{ qty: number }> }> {
+  const data = getPrice("wlepkiNaklejki") as { pieceTables?: unknown } | undefined;
+  return (Array.isArray(data?.pieceTables) ? data.pieceTables : []) as Array<{
+    id: string;
+    tiers?: Array<{ qty: number }>;
+  }>;
+}
+
+export function getWlepkiNativeSztPrefixOptions(): WlepkiWizardOption[] {
+  return pieceTables().map((table) => ({
+    value: `wlepki-szt-${table.id}-`,
+    label: `Naklejki ${SZT_TABLE_NAMES[table.id] ?? table.id.replace(/-/g, " ")} – nowy próg (szt.)`,
+  }));
+}
+
+function dynamicCategory(kind: WlepkiTierKind): DynamicMaterialCategoryId {
+  return kind === "szt" ? "wlepkiSzt" : "wlepkiM2";
+}
+
+export function getWlepkiDynamicTierOptions(
+  materials: ReadonlyArray<WlepkiExtraMaterial>
+): WlepkiWizardOption[] {
+  const seen = new Set<string>();
+  const options: WlepkiWizardOption[] = [];
+  for (const material of materials) {
+    const value = materialTierKeyPrefix(dynamicCategory(material.kind), material.id);
+    if (seen.has(value)) continue;
+    seen.add(value);
+    options.push({
+      value,
+      label: `Naklejki ${material.name} – nowy próg (${material.kind === "szt" ? "szt." : "m²"})`,
+    });
+  }
+  return options;
+}
+
+export function getWlepkiNewMaterialOptions(): WlepkiWizardOption[] {
+  return [
+    { value: WLEPKI_NEW_SZT_VALUE, label: "Nowy rodzaj naklejki – tabela szt." },
+    { value: WLEPKI_NEW_M2_VALUE, label: "Nowy rodzaj naklejki – grupa m²" },
+  ];
+}
+
+export function getWlepkiReservedPrefixes(): string[] {
+  return [
+    ...getWlepkiNativeSztPrefixOptions().map((o) => o.value),
+    `${PRICE_KEY_PREFIX.wlepkiM2}-`,
+    `${PRICE_KEY_PREFIX.wlepkiSzt}-`,
+  ];
+}
+
+/**
+ * Prefiks, który zbudowałaby nowa podgrupa custom, nie może zaczynać się jak
+ * prefiks czytany przez natywny kalkulator Wlepek — jej klucze `…-{ilość}`
+ * zostałyby wciągnięte do tabeli fabrycznej (mergeStoredNumericTiers skanuje
+ * klucze po prefiksie). Dotyczy tylko Wlepek; sprawdzane przy tworzeniu.
+ */
+export function hasWithinCategoryReservedPrefixCollision(
+  categoryId: string,
+  subgroupLabel: string
+): boolean {
+  if (categoryId !== "wlepki") return false;
+  const slug = slugifyKeySegment(subgroupLabel);
+  if (!slug) return false;
+  const candidate = `${normalizePricePrefix(categoryId)}${slug}-`;
+  return getWlepkiReservedPrefixes().some((prefix) => candidate.startsWith(prefix));
+}
+
+export const WLEPKI_RESERVED_PREFIX_MESSAGE =
+  "Nazwa zaczyna się jak wbudowana tabela cen Naklejek — wybierz tę tabelę z listy albo wpisz inną nazwę.";
+
+export function resolveWlepkiWizardTarget(
+  value: string,
+  dynamicOptions: ReadonlyArray<WlepkiWizardOption>,
+  dynamicMaterials: ReadonlyArray<WlepkiExtraMaterial>
+): WlepkiWizardTarget | null {
+  if (value === WLEPKI_NEW_SZT_VALUE) return { kind: "szt", source: "new", prefix: value };
+  if (value === WLEPKI_NEW_M2_VALUE) return { kind: "m2", source: "new", prefix: value };
+  if (getWlepkiNativeSztPrefixOptions().some((o) => o.value === value)) {
+    return { kind: "szt", source: "native", prefix: value };
+  }
+  if (dynamicOptions.some((o) => o.value === value)) {
+    const material = dynamicMaterials.find(
+      (m) => materialTierKeyPrefix(dynamicCategory(m.kind), m.id) === value
+    );
+    if (material) {
+      return { kind: material.kind, source: "dynamic", prefix: value, materialId: material.id };
+    }
+  }
+  return null;
+}
+
+export function isWlepkiNativeTierPrefix(prefix: string): boolean {
+  return getWlepkiNativeSztPrefixOptions().some((o) => o.value === prefix);
+}
+
+export function buildWlepkiNewMaterialWrite(
+  kind: WlepkiTierKind,
+  name: string,
+  tier: { min: number; max: number | null },
+  price: number
+): {
+  categoryId: DynamicMaterialCategoryId;
+  materialId: string;
+  variantKey: string;
+  tierKey: string;
+  price: number;
+} | null {
+  const materialId = slugifyKeySegment(name);
+  if (!materialId) return null;
+  if (!Number.isInteger(tier.min) || tier.min < (kind === "szt" ? 1 : 0)) return null;
+  if (kind === "szt" && tier.max !== null) return null;
+  if (tier.max !== null && (!Number.isInteger(tier.max) || tier.max <= tier.min)) return null;
+  if (!(price > 0)) return null;
+  const categoryId = dynamicCategory(kind);
+  return {
+    categoryId,
+    materialId,
+    variantKey: buildMaterialAssignmentKey(categoryId, materialId),
+    tierKey: `${materialTierKeyPrefix(categoryId, materialId)}${buildTierSuffix(tier.min, tier.max)}`,
+    price,
+  };
+}
+
+export function buildWlepkiSztTierKey(
+  source: "native" | "dynamic",
+  prefix: string,
+  qty: number
+): string {
+  return source === "native" ? `${prefix}${qty}` : `${prefix}${buildTierSuffix(qty, null)}`;
+}
+
+/** Istniejące, nieusunięte ilości tabeli szt. (fabryczne + zapisane pod prefiksem). */
+export function getWlepkiExistingSztQtys(
+  prefix: string,
+  prices: Record<string, unknown>
+): number[] {
+  const qtys = new Set<number>();
+  const table = pieceTables().find((t) => `wlepki-szt-${t.id}-` === prefix);
+  for (const tier of table?.tiers ?? []) {
+    if (!isTombstoned(prices, `${prefix}${tier.qty}`)) qtys.add(tier.qty);
+  }
+  for (const [key, value] of Object.entries(prices)) {
+    if (!key.startsWith(prefix) || typeof value !== "number") continue;
+    const match = key.slice(prefix.length).match(/^(\d+)(?:-(\d+)|\+)?$/);
+    if (match && !isTombstoned(prices, key)) qtys.add(Number(match[2] ?? match[1]));
+  }
+  return [...qtys];
+}
+
+export interface WlepkiTierEvaluationInput {
+  target: WlepkiWizardTarget;
+  nameRaw: string;
+  fromRaw: string;
+  toRaw: string;
+  price: { state: "ok" | "do-uzupelnienia" | "blad"; value: number | null };
+  existingSztQtys: ReadonlyArray<number>;
+  existingM2Tiers: ReadonlyArray<{ min: number; max: number | null }>;
+  takenMaterialIds: ReadonlyArray<string>;
+}
+
+export interface WlepkiTierEvaluation {
+  error: string | null;
+  tierKey: string | null;
+  tier: { min: number; max: number | null } | null;
+  price: number | null;
+  newMaterial: ReturnType<typeof buildWlepkiNewMaterialWrite>;
+}
+
+const WHOLE_NUMBER = /^\d+$/;
+
+function rangesOverlap(
+  a: { min: number; max: number | null },
+  b: { min: number; max: number | null }
+): boolean {
+  const aMax = a.max ?? Number.POSITIVE_INFINITY;
+  const bMax = b.max ?? Number.POSITIVE_INFINITY;
+  return a.min <= bMax && b.min <= aMax;
+}
+
+export function evaluateWlepkiTierInput(input: WlepkiTierEvaluationInput): WlepkiTierEvaluation {
+  const fail = (error: string): WlepkiTierEvaluation => ({
+    error,
+    tierKey: null,
+    tier: null,
+    price: null,
+    newMaterial: null,
+  });
+  const { target } = input;
+  const fromRaw = input.fromRaw.trim();
+  const toRaw = input.toRaw.trim();
+
+  const name = input.nameRaw.trim();
+  if (target.source === "new") {
+    if (!name) return fail("Uzupełnij: Nazwa nowego rodzaju naklejki.");
+    const materialId = slugifyKeySegment(name);
+    if (!materialId) return fail("Nazwa musi zawierać przynajmniej jedną literę lub cyfrę.");
+    if (input.takenMaterialIds.includes(materialId)) {
+      return fail("Rodzaj naklejki o tej nazwie już istnieje — wybierz go z listy.");
+    }
+  }
+
+  let min: number;
+  let max: number | null = null;
+  if (target.kind === "szt") {
+    if (!fromRaw) return fail("Uzupełnij: Ilość (szt.).");
+    if (!WHOLE_NUMBER.test(fromRaw) || Number(fromRaw) < 1) {
+      return fail("Ilość musi być liczbą całkowitą większą od 0.");
+    }
+    min = Number(fromRaw);
+    if (target.source !== "new" && input.existingSztQtys.includes(min)) {
+      return fail(
+        "Ten próg już istnieje — zmień jego cenę w tabeli poniżej albo wpisz inną ilość."
+      );
+    }
+  } else {
+    if (!fromRaw) return fail("Uzupełnij: Od (m²).");
+    if (!WHOLE_NUMBER.test(fromRaw)) return fail("„Od” (m²) musi być liczbą całkowitą ≥ 0.");
+    min = Number(fromRaw);
+    if (toRaw) {
+      if (!WHOLE_NUMBER.test(toRaw)) return fail("„Do” (m²) musi być liczbą całkowitą.");
+      max = Number(toRaw);
+      if (max <= min) return fail("„Do” (m²) musi być większe niż „od” — albo zostaw puste.");
+    }
+    if (
+      target.source !== "new" &&
+      input.existingM2Tiers.some((t) => rangesOverlap(t, { min, max }))
+    ) {
+      return fail("Ten zakres nakłada się z istniejącym progiem — wybierz wolny zakres.");
+    }
+  }
+
+  if (input.price.state === "blad") return fail("Cena musi być liczbą ≥ 0.");
+  if (input.price.state !== "ok" || !((input.price.value ?? 0) > 0)) {
+    return fail("Wpisz cenę większą od 0 — próg bez ceny nie może istnieć.");
+  }
+  const price = input.price.value as number;
+
+  if (target.source === "new") {
+    const write = buildWlepkiNewMaterialWrite(target.kind, name, { min, max }, price);
+    return write
+      ? { error: null, tierKey: write.tierKey, tier: { min, max }, price, newMaterial: write }
+      : fail("Nie można utworzyć rodzaju naklejki z tych danych.");
+  }
+
+  const tierKey =
+    target.kind === "szt"
+      ? buildWlepkiSztTierKey(target.source, target.prefix, min)
+      : `${target.prefix}${buildTierSuffix(min, max)}`;
+  return { error: null, tierKey, tier: { min, max }, price, newMaterial: null };
+}

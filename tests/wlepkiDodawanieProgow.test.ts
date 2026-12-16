@@ -75,7 +75,11 @@ describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
   });
 
   describe("ścieżka B — nowy rodzaj naklejki", () => {
-    function applyWrite(kind: "szt" | "m2", name: string, tier: { min: number; max: number | null }) {
+    function applyWrite(
+      kind: "szt" | "m2",
+      name: string,
+      tier: { min: number; max: number | null }
+    ) {
       const write = buildWlepkiNewMaterialWrite(kind, name, tier, 5);
       expect(write).not.toBeNull();
       const def: VariantDefinition = {

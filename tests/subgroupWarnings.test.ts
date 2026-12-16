@@ -210,7 +210,12 @@ describe("getNativePrefixValues — tylko natywne opcje kreatora", () => {
     expect(getNativePrefixValues("solwent")).toContain("solwent-115g-");
     expect(getNativePrefixValues("plakaty-wf")).toContain("plakaty-format-120g-formatowe-");
     expect(getNativePrefixValues("banner")).toContain("banner-powlekany-");
-    expect(getNativePrefixValues("wlepki")).toEqual([]);
+    expect(getNativePrefixValues("wlepki")).toEqual([
+      "wlepki-szt-papier-sra3-",
+      "wlepki-szt-folia-sra3-",
+      "wlepki-szt-plotowane-papier-",
+      "wlepki-szt-plotowane-folia-",
+    ]);
     expect(getNativePrefixValues("nieistniejaca")).toEqual([]);
   });
 });
