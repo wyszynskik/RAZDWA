@@ -255,3 +255,81 @@ Losowanie: z 2.1 co 3. reguła od 2.; z 2.2 co 4. kategoria od 3., kolumna 3k mo
 Wynik: 14 OK, 0 błędów linii, 0 błędnych wniosków, 1 nierozstrzygalne.
 ¹ Audytor nie liczył kluczy. Autor policzył dopasowanie `defaultPrices` do `prefixes` (skrypt node, tylko odczyt): `broszury-katalogi` = 0.
 ² Audytor potwierdził solwent i plakaty-wf. Pozostałe kategorie W-3 opierają się na odczytach z 2.2, a niepewne mają testy T-2, T-3 i T-5.
+
+## 7. Stan faktyczny ✕
+
+Źródło: `tests/kontraktUsuwanie.test.ts` (test raportowy, nie zmienia kwot; tabele poniżej są generowane z jego wyniku: `KONTRAKT_USUWANIE_OUT=<katalog> npm test -- tests/kontraktUsuwanie.test.ts`). Stan: `origin/main` e55ddef2 (po #328).
+
+Metoda: dla jednego środkowego progu fabrycznego każdej kategorii z progami test wykonuje to samo co handler ✕ (`ust.:5133-5150`; bramka nagrobka z prawdziwych `isTombstoneAllowedForCategory` + `isTombstoneSuppressedKey`), zapisuje mapę jak „Zapisz cennik" i mierzy cenę z kalkulatora: baza → po ✕ → po przeładowaniu (świeży import modułów na tym samym localStorage) → po pobraniu arkusza (`applyCatalogState`, arkusz = zapisana mapa) → po pobraniu starego arkusza (drugie stanowisko, które nie widziało ✕). Wynik klasyfikowany po liczbach: fabryczna / interpolacja (liniowo między sąsiadami) / „—" (null, wyjątek lub 0 = brak ceny, D-102) / inna. Drugi tryb („nagrobek wymuszony") jest kontrfaktyczny: ta sama sonda, ale ✕ zawsze zapisuje nagrobek — pokazuje, co zrobiłaby warstwa odczytu przy decyzji „✕ wszędzie trwałe".
+
+Nie testowalne: ścieżka IDB-primary (`_priceCache`; test idzie ścieżką localStorage), re-synteza wierszy Zaproszeń w Ustawieniach (`loadPrices`, UI). „Po przeładowaniu" oznacza kalkulator, nie widok.
+
+### 7.1 Wyniki
+
+#### Tryb: handler dziś
+
+| Kategoria         | Próg (klucz)                             | Model  | Mechanizm | Oczekiwane (macierz) | Baza | Baza interpoluje? | Interp. sąsiadów | Po ✕                 | Po przeładowaniu     | Po pobraniu arkusza  | Po pobraniu starego arkusza |
+| ----------------- | ---------------------------------------- | ------ | --------- | -------------------- | ---: | ----------------- | ---------------: | -------------------- | -------------------- | -------------------- | --------------------------- |
+| `zaproszenia`     | `zaproszenia-a6-single-normal-32`        | P      | nagrobek  | interpolacja         |   45 | tak               |            43.08 | interpolacja (43.08) | interpolacja (43.08) | interpolacja (43.08) | interpolacja (43.08)        |
+| `ulotki`          | `ulotki-jed-a6-60`                       | P      | nagrobek  | interpolacja         |   61 | NIE (schodkowa)   |               60 | inna (65)            | inna (65)            | inna (65)            | inna (65)                   |
+| `wizytowki`       | `wizytowki-85x55-none-150szt`            | P      | nagrobek  | interpolacja         |   85 | tak               |             85.5 | interpolacja (85.5)  | interpolacja (85.5)  | interpolacja (85.5)  | interpolacja (85.5)         |
+| `dyplomy`         | `dyplomy-qty-15`                         | P      | nagrobek  | interpolacja         |   45 | tak               |             44.5 | interpolacja (44.5)  | interpolacja (44.5)  | interpolacja (44.5)  | interpolacja (44.5)         |
+| `dyplomy-eko`     | `dyplomy-eko-A4-qty-30`                  | P      | nagrobek  | interpolacja         |   99 | tak               |               97 | interpolacja (97)    | interpolacja (97)    | interpolacja (97)    | interpolacja (97)           |
+| `plakaty-a4-a3`   | `plakaty-duzy-canon-a4-200-kreda-200-60` | P      | nagrobek  | interpolacja         |  116 | tak               |              117 | interpolacja (117)   | interpolacja (117)   | interpolacja (117)   | interpolacja (117)          |
+| `vouchery`        | `vouchery-15-jed`                        | P      | delete    | fabryczna            |   60 | tak               |             59.5 | fabryczna (60)       | fabryczna (60)       | fabryczna (60)       | fabryczna (60)              |
+| `wlepki`          | `wlepki-szt-papier-sra3-5`               | P      | delete    | fabryczna            |   36 | n/d               |             36.5 | fabryczna (36)       | fabryczna (36)       | fabryczna (36)       | fabryczna (36)              |
+| `druk-a4-a3`      | `druk-bw-a4-6-20`                        | Z      | delete    | fabryczna            |  0.6 | n/d               |                — | fabryczna (0.6)      | fabryczna (0.6)      | fabryczna (0.6)      | fabryczna (0.6)             |
+| `laminowanie`     | `laminowanie-a4-51-100`                  | Z      | delete    | fabryczna            |  4.5 | n/d               |                — | fabryczna (4.5)      | fabryczna (4.5)      | fabryczna (4.5)      | fabryczna (4.5)             |
+| `solwent`         | `solwent-150g-10-20`                     | Z      | delete    | fabryczna            |   55 | n/d               |                — | fabryczna (55)       | fabryczna (55)       | fabryczna (55)       | fabryczna (55)              |
+| `banner`          | `banner-powlekany-26-50`                 | Z      | delete    | fabryczna            |   49 | n/d               |                — | fabryczna (49)       | fabryczna (49)       | fabryczna (49)       | fabryczna (49)              |
+| `rollup`          | `rollup-100x200-6-10`                    | Z      | delete    | fabryczna            |  285 | n/d               |                — | fabryczna (285)      | fabryczna (285)      | fabryczna (285)      | fabryczna (285)             |
+| `folia`           | `folia-szroniona-wydruk-6-25`            | Z      | delete    | fabryczna            |   60 | n/d               |                — | fabryczna (60)       | fabryczna (60)       | fabryczna (60)       | fabryczna (60)              |
+| `wlepki`          | `wlepki-standard-folia-6-25`             | Z      | delete    | fabryczna            |   50 | n/d               |                — | fabryczna (50)       | fabryczna (50)       | fabryczna (50)       | fabryczna (50)              |
+| `wycinanie-folii` | `wycinanie-folii-kolorowa`               | płaski | nagrobek  | —                    |  125 | n/d               |                — | — (0)                | — (0)                | — (0)                | — (0)                       |
+| `canvas`          | `canvas-framed-70x50`                    | płaski | nagrobek  | —                    |  120 | n/d               |                — | — (0)                | — (0)                | — (0)                | — (0)                       |
+
+#### Tryb: nagrobek wymuszony (kontrfaktyczny)
+
+| Kategoria         | Próg (klucz)                             | Model  | Mechanizm | Oczekiwane (macierz) | Baza | Baza interpoluje? | Interp. sąsiadów | Po ✕                 | Po przeładowaniu     | Po pobraniu arkusza  | Po pobraniu starego arkusza |
+| ----------------- | ---------------------------------------- | ------ | --------- | -------------------- | ---: | ----------------- | ---------------: | -------------------- | -------------------- | -------------------- | --------------------------- |
+| `zaproszenia`     | `zaproszenia-a6-single-normal-32`        | P      | nagrobek  | interpolacja         |   45 | tak               |            43.08 | interpolacja (43.08) | interpolacja (43.08) | interpolacja (43.08) | interpolacja (43.08)        |
+| `ulotki`          | `ulotki-jed-a6-60`                       | P      | nagrobek  | interpolacja         |   61 | NIE (schodkowa)   |               60 | inna (65)            | inna (65)            | inna (65)            | inna (65)                   |
+| `wizytowki`       | `wizytowki-85x55-none-150szt`            | P      | nagrobek  | interpolacja         |   85 | tak               |             85.5 | interpolacja (85.5)  | interpolacja (85.5)  | interpolacja (85.5)  | interpolacja (85.5)         |
+| `dyplomy`         | `dyplomy-qty-15`                         | P      | nagrobek  | interpolacja         |   45 | tak               |             44.5 | interpolacja (44.5)  | interpolacja (44.5)  | interpolacja (44.5)  | interpolacja (44.5)         |
+| `dyplomy-eko`     | `dyplomy-eko-A4-qty-30`                  | P      | nagrobek  | interpolacja         |   99 | tak               |               97 | interpolacja (97)    | interpolacja (97)    | interpolacja (97)    | interpolacja (97)           |
+| `plakaty-a4-a3`   | `plakaty-duzy-canon-a4-200-kreda-200-60` | P      | nagrobek  | interpolacja         |  116 | tak               |              117 | interpolacja (117)   | interpolacja (117)   | interpolacja (117)   | interpolacja (117)          |
+| `vouchery`        | `vouchery-15-jed`                        | P      | nagrobek  | fabryczna            |   60 | tak               |             59.5 | fabryczna (60)       | fabryczna (60)       | fabryczna (60)       | fabryczna (60)              |
+| `wlepki`          | `wlepki-szt-papier-sra3-5`               | P      | nagrobek  | fabryczna            |   36 | n/d               |             36.5 | inna (40)            | inna (40)            | inna (40)            | inna (40)                   |
+| `druk-a4-a3`      | `druk-bw-a4-6-20`                        | Z      | nagrobek  | fabryczna            |  0.6 | n/d               |                — | fabryczna (0.6)      | fabryczna (0.6)      | fabryczna (0.6)      | fabryczna (0.6)             |
+| `laminowanie`     | `laminowanie-a4-51-100`                  | Z      | nagrobek  | fabryczna            |  4.5 | n/d               |                — | inna (4)             | inna (4)             | inna (4)             | inna (4)                    |
+| `solwent`         | `solwent-150g-10-20`                     | Z      | nagrobek  | fabryczna            |   55 | n/d               |                — | inna (50)            | inna (50)            | inna (50)            | inna (50)                   |
+| `banner`          | `banner-powlekany-26-50`                 | Z      | nagrobek  | fabryczna            |   49 | n/d               |                — | inna (45)            | inna (45)            | inna (45)            | inna (45)                   |
+| `rollup`          | `rollup-100x200-6-10`                    | Z      | nagrobek  | fabryczna            |  285 | n/d               |                — | inna (305)           | inna (305)           | inna (305)           | inna (305)                  |
+| `folia`           | `folia-szroniona-wydruk-6-25`            | Z      | nagrobek  | fabryczna            |   60 | n/d               |                — | inna (56)            | inna (56)            | inna (56)            | inna (56)                   |
+| `wlepki`          | `wlepki-standard-folia-6-25`             | Z      | nagrobek  | fabryczna            |   50 | n/d               |                — | inna (46)            | inna (46)            | inna (46)            | inna (46)                   |
+| `wycinanie-folii` | `wycinanie-folii-kolorowa`               | płaski | nagrobek  | —                    |  125 | n/d               |                — | — (0)                | — (0)                | — (0)                | — (0)                       |
+| `canvas`          | `canvas-framed-70x50`                    | płaski | nagrobek  | —                    |  120 | n/d               |                — | — (0)                | — (0)                | — (0)                | — (0)                       |
+
+#### Nie testowalne
+
+| Kategoria           | Powód                                                      |
+| ------------------- | ---------------------------------------------------------- |
+| `druk-cad`          | model R×F: cena zależy od formatu, brak progów ilościowych |
+| `plakaty-wf`        | model R×F: cena zależy od formatu, brak progów ilościowych |
+| `artykuly`          | model F: cena jednostkowa, brak progów                     |
+| `uslugi`            | model F: cena jednostkowa, brak progów                     |
+| `koperty`           | model F: litery a–g, brak progów                           |
+| `modifiers`         | dopłaty procentowe, brak progów                            |
+| `offset`            | 0 kluczy fabrycznych — nie ma progu fabrycznego do ✕       |
+| `broszury-katalogi` | 0 kluczy fabrycznych — nie ma progu fabrycznego do ✕       |
+
+### 7.2 Wnioski
+
+1. **8 kategorii z nagrobkiem** (zaproszenia, ulotki, wizytowki, dyplomy, dyplomy-eko, plakaty-a4-a3, wycinanie-folii, canvas): wynik po ✕ jest identyczny po przeładowaniu, po pobraniu arkusza i po pobraniu starego arkusza (trwałe). Zaproszenia, wizytówki, dyplomy, dyplomy-eko i Duży Canon dają interpolację sąsiadów; wycinanie-folii i canvas (płaskie klucze) dają „—".
+2. **Ulotki odbiegają od kontraktu:** baza jest schodkowa (cena następnego progu w górę, bez interpolacji), więc po ✕ progu 60 szt. cena dla 60 szt. rośnie z 61 do 65 zł (próg 70), a nie spada do 60. Interpolacja (decyzja 2) zmieniłaby w Ulotkach kwoty także dla ilości między progami, nie tylko po ✕.
+3. **15 kategorii bez nagrobka (dziś R):** po ✕ wraca cena fabryczna na wszystkich czterech etapach (W-2). Sondy: vouchery, wlepki (szt i m²), druk-a4-a3, laminowanie, solwent, banner, rollup, folia.
+4. **Kontrfaktyk (nagrobek wymuszony) — co dałaby warstwa odczytu:**
+   - `vouchery`, `druk-a4-a3`: nagrobek jest **ignorowany** (cena fabryczna dalej) — odczyt nie wspiera nagrobka.
+   - `laminowanie`, `solwent`, `banner`, `rollup`, `folia`, `wlepki` (m²): modele zakresowe (Z), więc nie interpolacja i nie „—", tylko cena sąsiedniego zakresu (laminowanie 4,5→4; solwent 55→50; banner 49→45; folia 60→56; wlepki m² 50→46; rollup 285→305, czyli niższy zakres, DROŻEJ).
+   - `wlepki` (tabela szt.): 36→40 (następny próg w górę).
+   - Interpolacja jest możliwa tylko w modelu P; dla Z i płaskich nie jest zdefiniowana.
