@@ -1,0 +1,168 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+  calculateWlepki,
+  calculateWlepkiSzt,
+  getWlepkiM2Groups,
+  getWlepkiSztTables,
+} from "../src/categories/wlepki-naklejki";
+import {
+  setPrice,
+  resetPrices,
+  setVariantDefinitions,
+  type VariantDefinition,
+} from "../src/services/priceService";
+import { MATERIAL_ASSIGNMENT_PREFIX } from "../src/core/variantKeys";
+import {
+  WLEPKI_NEW_M2_VALUE,
+  WLEPKI_NEW_SZT_VALUE,
+  buildWlepkiNewMaterialWrite,
+  getWlepkiNativeSztPrefixOptions,
+  getWlepkiReservedPrefixes,
+  hasWithinCategoryReservedPrefixCollision,
+} from "../src/core/wlepkiWizard";
+import { computeAddDisabledReason, getNativePrefixValues } from "../src/ui/views/ustawienia";
+
+const SZT_PREFIXES = [
+  "wlepki-szt-papier-sra3-",
+  "wlepki-szt-folia-sra3-",
+  "wlepki-szt-plotowane-papier-",
+  "wlepki-szt-plotowane-folia-",
+];
+
+describe("Wlepki — dodawanie progów i rodzajów w Ustawieniach", () => {
+  let storage: Record<string, string> = {};
+  beforeEach(() => {
+    storage = {};
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => storage[k] ?? null,
+      setItem: (k: string, v: string) => {
+        storage[k] = String(v);
+      },
+      removeItem: (k: string) => {
+        delete storage[k];
+      },
+      clear: () => {
+        storage = {};
+      },
+    });
+  });
+  afterEach(() => {
+    storage = {};
+    resetPrices();
+    setVariantDefinitions([]);
+    vi.unstubAllGlobals();
+  });
+
+  describe("ścieżka A — tabele szt.", () => {
+    it("kreator oferuje 4 natywne tabele szt. z polskimi etykietami", () => {
+      const options = getWlepkiNativeSztPrefixOptions();
+      expect(options.map((o) => o.value)).toEqual(SZT_PREFIXES);
+      for (const o of options) {
+        expect(o.label).toMatch(/^Naklejki .+ – nowy próg \(szt\.\)$/);
+        expect(o.label).not.toContain("wlepki-");
+      }
+      expect(getNativePrefixValues("wlepki")).toEqual(expect.arrayContaining(SZT_PREFIXES));
+    });
+
+    it("nowa ilość w tabeli fabrycznej jest czytana przez kalkulator", () => {
+      const before = calculateWlepkiSzt({ tableId: "papier-sra3", qty: 12 });
+      expect(before.chargedQty).toBe(15);
+      setPrice("defaultPrices.wlepki-szt-papier-sra3-12", 88);
+      const after = calculateWlepkiSzt({ tableId: "papier-sra3", qty: 12 });
+      expect(after.chargedQty).toBe(12);
+      expect(after.totalPrice).toBe(88);
+    });
+  });
+
+  describe("ścieżka B — nowy rodzaj naklejki", () => {
+    function applyWrite(kind: "szt" | "m2", name: string, tier: { min: number; max: number | null }) {
+      const write = buildWlepkiNewMaterialWrite(kind, name, tier, 5);
+      expect(write).not.toBeNull();
+      const def: VariantDefinition = {
+        key: write!.variantKey,
+        categoryId: write!.categoryId,
+        subcategoryPrefix: MATERIAL_ASSIGNMENT_PREFIX,
+        subgroupLabel: "",
+        label: name,
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      };
+      setVariantDefinitions([def]);
+      setPrice(`defaultPrices.${write!.tierKey}`, 5);
+      return write!;
+    }
+
+    it("nowa tabela szt. trafia do listy kalkulatora i liczy cenę", () => {
+      const write = applyWrite("szt", "Hologram", { min: 10, max: null });
+      expect(write.tierKey).toMatch(/^wlepki-szt-tabela-hologram-/);
+      const tables = getWlepkiSztTables();
+      expect(tables.some((t) => t.id === "hologram" && t.name === "Hologram")).toBe(true);
+      expect(calculateWlepkiSzt({ tableId: "hologram", qty: 10 }).totalPrice).toBe(5);
+    });
+
+    it("nowa grupa m² trafia do listy kalkulatora i liczy cenę", () => {
+      const write = applyWrite("m2", "Lustrzana", { min: 1, max: 10 });
+      expect(write.tierKey).toMatch(/^wlepki-grupa-lustrzana-/);
+      expect(getWlepkiM2Groups().some((g) => g.id === "lustrzana")).toBe(true);
+      expect(calculateWlepki({ groupId: "lustrzana", area: 2, modifiers: [] }).totalPrice).toBe(10);
+    });
+
+    it("zwraca null dla pustej nazwy i niepoprawnego zakresu", () => {
+      expect(buildWlepkiNewMaterialWrite("szt", "   ", { min: 1, max: null }, 5)).toBeNull();
+      expect(buildWlepkiNewMaterialWrite("m2", "X", { min: 5, max: 3 }, 5)).toBeNull();
+    });
+
+    it("sentinele opcji kreatora są różne", () => {
+      expect(WLEPKI_NEW_M2_VALUE).not.toBe(WLEPKI_NEW_SZT_VALUE);
+    });
+  });
+
+  describe("blokada kolizji prefiksu w obrębie kategorii", () => {
+    it("nazwa zaczynająca się jak natywny prefiks tabeli jest blokowana", () => {
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Szt papier SRA3 mat")).toBe(true);
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "szt-folia-sra3")).toBe(true);
+    });
+
+    it("blokuje też segmenty materiałów dynamicznych", () => {
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Grupa Folia")).toBe(true);
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Szt tabela x")).toBe(true);
+    });
+
+    it("zwykłe nazwy i inne kategorie nie są ostrzegane", () => {
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Holograficzne")).toBe(false);
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "Szt")).toBe(false);
+      expect(hasWithinCategoryReservedPrefixCollision("wlepki", "")).toBe(false);
+      expect(hasWithinCategoryReservedPrefixCollision("dyplomy", "Szt papier SRA3 mat")).toBe(
+        false
+      );
+      expect(getWlepkiReservedPrefixes()).toEqual(expect.arrayContaining(SZT_PREFIXES));
+    });
+
+    it("dlaczego: klucz custom pod natywnym prefiksem wciągałby ilość do tabeli fabrycznej", () => {
+      setPrice("defaultPrices.wlepki-szt-papier-sra3-mat-100", 1);
+      const r = calculateWlepkiSzt({ tableId: "papier-sra3", qty: 100 });
+      expect(r.chargedQty).toBe(100);
+    });
+
+    it("kreator wyłącza „Dodaj” z krótkim komunikatem po polsku", () => {
+      const base = {
+        guardReason: null,
+        mode: "qty" as const,
+        isCustomSubgroup: true,
+        categoryId: "wlepki",
+        duplicateSubgroup: false,
+        qtyRaw: "10",
+        labelRaw: "",
+        priceState: "ok" as const,
+      };
+      const blocked = computeAddDisabledReason({ ...base, subgroupNameRaw: "Szt papier SRA3 mat" });
+      expect(blocked).toMatch(/nazwa|Nazwa/);
+      expect(blocked).toMatch(/Naklejek|tabel/);
+      expect(computeAddDisabledReason({ ...base, subgroupNameRaw: "Holograficzne" })).toBeNull();
+    });
+  });
+});
