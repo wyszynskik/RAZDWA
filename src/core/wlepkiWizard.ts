@@ -57,6 +57,34 @@ export function getWlepkiNativeSztPrefixOptions(): WlepkiWizardOption[] {
   }));
 }
 
+const M2_GROUP_NAMES: Record<string, string> = {
+  wlepki_obrys_folia: "wycinane po obrysie",
+  wlepki_polipropylen: "polipropylenowe",
+  wlepki_standard_folia: "standardowe folia",
+};
+
+function staticM2Groups(): Array<{
+  id: string;
+  tiers?: Array<{ min: number; max: number | null }>;
+}> {
+  const data = getPrice("wlepkiNaklejki") as { groups?: unknown } | undefined;
+  return (Array.isArray(data?.groups) ? data.groups : []) as Array<{
+    id: string;
+    tiers?: Array<{ min: number; max: number | null }>;
+  }>;
+}
+
+export function getWlepkiGroupKeyBase(groupId: string): string {
+  return groupId.replace(/_/g, "-");
+}
+
+export function getWlepkiNativeM2PrefixOptions(): WlepkiWizardOption[] {
+  return staticM2Groups().map((group) => ({
+    value: `${getWlepkiGroupKeyBase(group.id)}-`,
+    label: `Naklejki ${M2_GROUP_NAMES[group.id] ?? humanizeWlepkiId(group.id.replace(/^wlepki_/, ""))} – nowy zakres (m²)`,
+  }));
+}
+
 function dynamicCategory(kind: WlepkiTierKind): DynamicMaterialCategoryId {
   return kind === "szt" ? "wlepkiSzt" : "wlepkiM2";
 }
@@ -96,6 +124,7 @@ export function getWlepkiReservedPrefixes(
 ): string[] {
   return [
     ...getWlepkiNativeSztPrefixOptions().map((o) => o.value),
+    ...getWlepkiNativeM2PrefixOptions().map((o) => o.value),
     ...materials.map((m) => materialTierKeyPrefix(dynamicCategory(m.kind), m.id)),
   ];
 }
@@ -131,6 +160,9 @@ export function resolveWlepkiWizardTarget(
   if (getWlepkiNativeSztPrefixOptions().some((o) => o.value === value)) {
     return { kind: "szt", source: "native", prefix: value };
   }
+  if (getWlepkiNativeM2PrefixOptions().some((o) => o.value === value)) {
+    return { kind: "m2", source: "native", prefix: value };
+  }
   if (dynamicOptions.some((o) => o.value === value)) {
     const material = dynamicMaterials.find(
       (m) => materialTierKeyPrefix(dynamicCategory(m.kind), m.id) === value
@@ -143,7 +175,9 @@ export function resolveWlepkiWizardTarget(
 }
 
 export function isWlepkiNativeTierPrefix(prefix: string): boolean {
-  return getWlepkiNativeSztPrefixOptions().some((o) => o.value === prefix);
+  return [...getWlepkiNativeSztPrefixOptions(), ...getWlepkiNativeM2PrefixOptions()].some(
+    (o) => o.value === prefix
+  );
 }
 
 export function buildWlepkiNewMaterialWrite(
@@ -198,6 +232,27 @@ export function getWlepkiExistingSztQtys(
     if (match && !isTombstoned(prices, key)) qtys.add(Number(match[2] ?? match[1]));
   }
   return [...qtys];
+}
+
+/** Istniejące, nieusunięte zakresy m² grupy fabrycznej (fabryczne + dopisane w szkicu). */
+export function getWlepkiExistingNativeM2Tiers(
+  prefix: string,
+  prices: Record<string, unknown>
+): Array<{ min: number; max: number | null }> {
+  const tiers = new Map<string, { min: number; max: number | null }>();
+  const group = staticM2Groups().find((g) => `${getWlepkiGroupKeyBase(g.id)}-` === prefix);
+  for (const tier of group?.tiers ?? []) {
+    const key = `${prefix}${buildTierSuffix(tier.min, tier.max)}`;
+    if (!isTombstoned(prices, key)) tiers.set(key, { min: tier.min, max: tier.max });
+  }
+  for (const [key, value] of Object.entries(prices)) {
+    if (!key.startsWith(prefix) || typeof value !== "number" || !(value > 0)) continue;
+    const suffix = key.slice(prefix.length);
+    const parsed = parseTierSuffix(suffix);
+    if (!parsed || buildTierSuffix(parsed.min, parsed.max) !== suffix) continue;
+    if (!isTombstoned(prices, key)) tiers.set(key, { min: parsed.min, max: parsed.max });
+  }
+  return [...tiers.values()];
 }
 
 export interface WlepkiTierEvaluationInput {
@@ -277,6 +332,13 @@ export function evaluateWlepkiTierInput(input: WlepkiTierEvaluationInput): Wlepk
       max = Number(toRaw);
       if (max <= min) return fail("„Do” (m²) musi być większe niż „od” — albo zostaw puste.");
     }
+    if (target.source === "native" && min < 1) return fail("„Od” (m²) musi być co najmniej 1.");
+    if (
+      target.source === "native" &&
+      input.existingM2Tiers.some((t) => t.min === min && t.max === max)
+    ) {
+      return fail("Ten zakres już istnieje — zmień jego cenę w tabeli poniżej albo wpisz inny.");
+    }
     if (
       target.source !== "new" &&
       input.existingM2Tiers.some((t) => rangesOverlap(t, { min, max }))
@@ -347,6 +409,16 @@ export function getWlepkiAutoLabel(key: string, resolveName: WlepkiNameResolver)
     if (/^\d+$/.test(qty)) {
       const name = SZT_TABLE_NAMES[table.id] ?? humanizeWlepkiId(table.id);
       return `Naklejki ${name} – ${Number(qty)} szt.`;
+    }
+  }
+
+  for (const group of staticM2Groups()) {
+    const prefix = `${getWlepkiGroupKeyBase(group.id)}-`;
+    if (!key.startsWith(prefix)) continue;
+    const tier = parseTierSuffix(key.slice(prefix.length));
+    if (tier && buildTierSuffix(tier.min, tier.max) === key.slice(prefix.length)) {
+      const name = M2_GROUP_NAMES[group.id] ?? humanizeWlepkiId(prefix.slice("wlepki-".length, -1));
+      return `Naklejki ${name} – ${formatM2Tier(tier.min, tier.max)}`;
     }
   }
 

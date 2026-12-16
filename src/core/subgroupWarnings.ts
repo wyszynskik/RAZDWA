@@ -14,7 +14,7 @@
  */
 import type { MigrationReport } from "./productModel";
 import type { VariantDefinition } from "../services/priceService";
-import { buildQuantityKey } from "./variantKeys";
+import { buildQuantityKey, buildTierSuffix, parseTierSuffix } from "./variantKeys";
 import { isVoucheryBaseKey } from "./voucheryMaterial";
 import { SURCHARGE_ASSIGNMENT_PREFIX } from "./dynamicSurcharges";
 
@@ -206,6 +206,30 @@ function isFactoryCluster(
   );
 }
 
+/**
+ * Wlepki m²: kalkulator czyta nowe zakresy `{prefiks}{od}-{do}` / `{prefiks}{od}+`
+ * dopisane do grupy fabrycznej (D-226) obok kluczy fabrycznych. Klucz o innym
+ * kształcie (np. sama liczba) jest martwy, więc unieważnia cały klaster.
+ */
+function isWlepkiNativeRangeCluster(
+  categoryId: string,
+  prefix: string,
+  keys: readonly string[],
+  ctx: SubgroupWarningContext
+): boolean {
+  if (categoryId !== "wlepki" || prefix.startsWith("wlepki-szt-") || keys.length === 0) {
+    return false;
+  }
+  if (!ctx.isNativePrefix(categoryId, prefix)) return false;
+  return keys.every((key) => {
+    if (Object.prototype.hasOwnProperty.call(ctx.factoryPrices, key)) return true;
+    if (!key.startsWith(prefix)) return false;
+    const suffix = key.slice(prefix.length);
+    const range = parseTierSuffix(suffix);
+    return range !== null && buildTierSuffix(range.min, range.max) === suffix;
+  });
+}
+
 function isSurchargeCluster(categoryId: string, prefix: string, keys: readonly string[]): boolean {
   return (
     categoryId === "modifiers" &&
@@ -287,6 +311,9 @@ export function filterSubgroupWarnings(
       continue;
     }
     if (isFactoryCluster(cluster.categoryId, keyNames, ctx)) continue;
+    if (isWlepkiNativeRangeCluster(cluster.categoryId, cluster.subcategoryPrefix, keyNames, ctx)) {
+      continue;
+    }
     out.push(
       buildWarning("skipped", cluster.categoryId, cluster.subcategoryPrefix, cluster.reason, keys)
     );

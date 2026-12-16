@@ -48,7 +48,9 @@ import {
   getWlepkiAutoLabel,
   getWlepkiDynamicSectionTitle,
   getWlepkiDynamicTierOptions,
+  getWlepkiExistingNativeM2Tiers,
   getWlepkiExistingSztQtys,
+  getWlepkiNativeM2PrefixOptions,
   getWlepkiNativeSztPrefixOptions,
   getWlepkiNewMaterialOptions,
   hasWithinCategoryReservedPrefixCollision,
@@ -1364,6 +1366,7 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       // dynamiczny — ten sam zapis co formularz „Nowy materiał"). Pierwsze
       // pozycje to prefiksy natywne, patrz getNativePrefixValues.
       options.push(...getWlepkiNativeSztPrefixOptions());
+      options.push(...getWlepkiNativeM2PrefixOptions());
       options.push(...getWlepkiDynamicTierOptions(getWlepkiWizardMaterials()));
       options.push(...getWlepkiNewMaterialOptions());
       break;
@@ -6629,7 +6632,9 @@ export const UstawieniaView: View = {
       const existingM2Tiers =
         target.kind === "m2" && target.source === "dynamic" && target.materialId
           ? collectWlepkiDynamicM2Tiers(target.materialId)
-          : [];
+          : target.kind === "m2" && target.source === "native"
+            ? getWlepkiExistingNativeM2Tiers(target.prefix, prices)
+            : [];
       const evaluation = evaluateWlepkiTierInput({
         target,
         nameRaw: container.querySelector<HTMLInputElement>("#new-price-label")?.value ?? "",
