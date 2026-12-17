@@ -116,6 +116,53 @@ test.describe("Wlepki: kreator „Dodaj cenę/wariant”", () => {
     await expect(page.locator("#total-price")).toContainText("800");
   });
 
+  test("nowy zakres m² w grupie fabrycznej: nakładanie i duplikat blokowane", async ({ page }) => {
+    await prepare(page);
+    await page.selectOption("#new-price-prefix", {
+      label: "Naklejki standardowe folia – nowy zakres (m²)",
+    });
+    await page.fill("#new-price-qty", "4");
+    await page.fill("#new-price-max", "8");
+    await page.fill("#new-price-value", "70");
+    await expect(page.locator("#btn-add-row")).toBeDisabled();
+    await expect(page.locator("#btn-add-row")).toHaveAttribute("title", /nakłada się/);
+
+    await page.fill("#new-price-qty", "6");
+    await page.fill("#new-price-max", "25");
+    await expect(page.locator("#btn-add-row")).toBeDisabled();
+    await expect(page.locator("#btn-add-row")).toHaveAttribute("title", /już istnieje/);
+  });
+
+  test("zakres po ✕ można dodać ponownie z inną granicą i liczy się w kalkulatorze", async ({
+    page,
+  }) => {
+    page.on("dialog", (dialog) => void dialog.accept());
+    await prepare(page);
+    await page
+      .locator("[data-action='delete'][data-key='wlepki-standard-folia-6-25']")
+      .first()
+      .click();
+
+    await page.selectOption("#new-price-prefix", {
+      label: "Naklejki standardowe folia – nowy zakres (m²)",
+    });
+    await page.fill("#new-price-qty", "6");
+    await page.fill("#new-price-max", "10");
+    await page.fill("#new-price-value", "77");
+    await expect(page.locator("#key-preview-value")).toHaveText("wlepki-standard-folia-6-10");
+    await page.click("#btn-add-row");
+    await expect(page.locator("#save-msg")).toContainText("Dodano próg");
+    await save(page);
+
+    await page.goto("/#/wlepki-naklejki");
+    await page.selectOption("#wlepki-group", "wlepki_standard_folia");
+    await page.check(".wlepki-area-foil[value='biala']");
+    await page.check(".wlepki-area-foil-finish[value='mat']");
+    await page.fill("#wlepki-area", "8");
+    await page.locator("#wlepki-area").dispatchEvent("input");
+    await expect(page.locator("#total-price")).toContainText("616");
+  });
+
   test("nazwa podgrupy zaczynająca się jak natywna tabela jest blokowana", async ({ page }) => {
     await prepare(page);
     await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
