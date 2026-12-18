@@ -141,7 +141,26 @@ describe("dynamicSurcharges", () => {
     setPrice(`defaultPrices.${surchargeRateKey("dwustronne")}`, 0.4);
     const html = renderSurchargeCheckboxesHtml("dyplomy");
     expect(html).toContain('data-surcharge-id="dwustronne"');
-    expect(html).toContain("Dwustronne (+40%)");
+    expect(html).toContain('class="surcharge-grid"');
+    expect(html).toContain('class="dyn-surcharge-row surcharge-option"');
+    expect(html).toContain('for="dyn-surcharge-dwustronne"');
+    expect(html).toContain('id="dyn-surcharge-dwustronne"');
+    expect(html).toContain('<strong class="surcharge-option-price">(+40%)</strong>');
+    expect(html).toContain("Dwustronne ");
+  });
+
+  it("renderSurchargeCheckboxesHtml: wiele dopłat = jeden kontener-siatka, idPrefix w id/for", () => {
+    setVariantDefinitions([
+      buildSurchargeVariant("a", "A", ["dyplomy"]),
+      buildSurchargeVariant("b", "B", ["dyplomy"]),
+    ]);
+    setPrice(`defaultPrices.${surchargeRateKey("a")}`, 0.1);
+    setPrice(`defaultPrices.${surchargeRateKey("b")}`, 0.2);
+    const html = renderSurchargeCheckboxesHtml("dyplomy", "std-");
+    expect(html.match(/class="surcharge-grid"/g)).toHaveLength(1);
+    expect(html.match(/surcharge-option"/g)).toHaveLength(2);
+    expect(html).toContain('for="std-dyn-surcharge-a"');
+    expect(html).toContain('id="std-dyn-surcharge-b"');
   });
 
   it("renderSurchargeCheckboxesHtml: escapuje etykietę (Z-01, Stored XSS)", () => {

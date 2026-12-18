@@ -52,11 +52,12 @@ test("Wlepki: checkbox dopłaty renderuje się w regionie opcji, nie w form-acti
   const surchargeCheckbox = page.locator('.dyn-surcharge-check[data-surcharge-id="e2eregion"]');
   await expect(surchargeCheckbox).toHaveCount(1);
 
-  // W regionie opcji (grupa modyfikatorów z kontraktem data-region="options").
-  const inOptions = page.locator(
-    '#wlepki-modifiers-group[data-region="options"] .dyn-surcharge-check[data-surcharge-id="e2eregion"]'
+  // Prompt 15: kontener dopłat jest rodzeństwem BEZPOŚREDNIO za grupą opcji
+  // (widoczny też w trybie szt., gdy grupa jest ukryta), nie wewnątrz niej.
+  const afterOptions = page.locator(
+    '#wlepki-modifiers-group[data-region="options"] + #wlepki-surcharges .dyn-surcharge-check[data-surcharge-id="e2eregion"]'
   );
-  await expect(inOptions).toHaveCount(1);
+  await expect(afterOptions).toHaveCount(1);
 
   // NIE osierocony w pasku akcji przy przycisku „Dodaj".
   const inActions = page.locator(".form-actions .dyn-surcharge-check");

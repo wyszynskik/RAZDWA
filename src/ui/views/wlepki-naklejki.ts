@@ -28,7 +28,6 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
-  mountInOptionsRegion,
   updateSurchargeSummary,
   renderPriceResult,
 } from "../viewHelpers";
@@ -147,7 +146,9 @@ export const WlepkiView: View = {
     const addBtn = container.querySelector("#btn-add-to-cart") as HTMLButtonElement;
     const surchargesBox = document.createElement("div");
     surchargesBox.id = "wlepki-surcharges";
-    mountInOptionsRegion(surchargesBox, container, addBtn);
+    // Własny kontener tuż ZA grupą „Opcje dodatkowe" (nie w niej): grupa jest
+    // ukrywana w trybie szt. (syncMode), a dopłata globalna ma być widoczna w obu.
+    modifiersGroup.insertAdjacentElement("afterend", surchargesBox);
     const renderSurcharges = (): void => {
       surchargesBox.innerHTML = renderSurchargeCheckboxesHtml("wlepki");
     };
