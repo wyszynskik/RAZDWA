@@ -8785,6 +8785,22 @@ export const UstawieniaView: View = {
         return;
       }
 
+      // Dopłata przemianowana z listy zachowuje stare id, więc samo porównanie
+      // id nie wykryje zajętej etykiety — sprawdzamy ją tak samo jak przy edycji.
+      const labelClash = findSurchargeNameCollision(
+        collectSurchargeRows(),
+        "",
+        name,
+        surchargeId
+      );
+      if (labelClash) {
+        showAddErrorModal(
+          `⚠️ Dopłata o nazwie „${labelClash.label}” już istnieje. Wybierz inną nazwę.`,
+          surchargeNameInput
+        );
+        return;
+      }
+
       const variantDef = buildSurchargeVariant(surchargeId, name, checkedCategories);
       const surchargeValidation = variantSchema.safeParse(variantDef);
       if (!surchargeValidation.success) {
