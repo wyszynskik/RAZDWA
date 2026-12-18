@@ -4489,3 +4489,66 @@ details[open] > .settings-wizard-header--collapsible::after {
     flex: 1 1 auto;
   }
 }
+
+/* Dopłaty globalne w kalkulatorze: jeden kontener-siatka kart (wspólny dla
+   wszystkich kategorii). Zawężone do .surcharge-grid / .surcharge-option. */
+.surcharge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.surcharge-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 52px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid rgba(0, 100, 148, 0.18);
+  border-radius: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.surcharge-option:hover {
+  background: var(--surface-alt);
+  border-color: rgba(0, 100, 148, 0.35);
+  box-shadow: 0 4px 12px rgba(0, 100, 148, 0.08);
+}
+.surcharge-option:has(.surcharge-option-input:checked) {
+  background: rgba(0, 100, 148, 0.1);
+  border-color: var(--primary);
+}
+.surcharge-option:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.surcharge-option-input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+.surcharge-option-text {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.surcharge-option-price {
+  display: block;
+  color: var(--primary);
+  font-weight: 700;
+}
+@media (max-width: 400px) {
+  .surcharge-grid {
+    grid-template-columns: 1fr;
+  }
+}
+#wlepki-surcharges:empty {
+  display: none;
+}
