@@ -237,3 +237,128 @@ test("dopłata przeżywa arkusz 16-kolumnowy: widoczna na świeżym stanowisku, 
   expect(errors).toEqual([]);
   await freshContext.close();
 });
+
+async function newAdminPage(
+  browser: import("@playwright/test").Browser,
+  state: GasState
+): Promise<{ page: Page; context: BrowserContext }> {
+  const context = await browser.newContext();
+  await installGasMock(context, state, true);
+  const page = await context.newPage();
+  page.on("dialog", (dialog) => dialog.accept());
+  return { page, context };
+}
+
+/** Sync startowy z arkusza kończy się asynchronicznie — Ustawienia otwieramy dopiero po nim. */
+async function openSettingsAfterStartupSync(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.goto("/#/ustawienia");
+}
+
+const listRowOf = (page: Page) =>
+  page.locator("#surcharge-list .surcharge-list-row", { hasText: "Łatwo zmywalny klej" });
+
+test("zapis OK: świeże stanowisko admina widzi tę samą dopłatę (nazwa, %, kategorie) bez badge", async ({
+  browser,
+}) => {
+  const state = makeState();
+  const first = await newAdminPage(browser, state);
+  await first.page.goto("/#/ustawienia");
+  await addSurchargeViaUi(first.page);
+  await expect(listRowOf(first.page).locator(".surcharge-badge-unsynced")).toHaveCount(1);
+  await first.page.click("#btn-save");
+  await expect.poll(() => state.variants.some((v) => v.key === VARIANT_KEY)).toBe(true);
+  await expect(listRowOf(first.page).locator(".surcharge-badge-unsynced")).toHaveCount(0);
+  await first.context.close();
+
+  const second = await newAdminPage(browser, state);
+  await openSettingsAfterStartupSync(second.page);
+  const row = listRowOf(second.page);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("+10%");
+  await expect(row).toContainText("Wlepki");
+  await expect(row.locator(".surcharge-badge-unsynced")).toHaveCount(0);
+  await second.context.close();
+});
+
+test("zapis z konfliktem: draft zostaje, badge zostaje, komunikat mówi że nie ma w arkuszu", async ({
+  browser,
+}) => {
+  const state = makeState();
+  state.saveMode = "revision_conflict";
+  const admin = await newAdminPage(browser, state);
+  await admin.page.goto("/#/ustawienia");
+  await addSurchargeViaUi(admin.page);
+  await admin.page.click("#btn-save");
+  await expect.poll(() => state.lastSavePayload).not.toBeNull();
+  await expect(admin.page.locator("#save-msg")).toContainText("nie zostały wysłane do arkusza");
+  await expect(listRowOf(admin.page)).toHaveCount(1);
+  await expect(listRowOf(admin.page).locator(".surcharge-badge-unsynced")).toHaveCount(1);
+  expect(state.variants.some((v) => v.key === VARIANT_KEY)).toBe(false);
+  await admin.context.close();
+});
+
+test("✕ dopłaty klientki: znika po zapisie na nowym stanowisku, brak kluczy w payloadzie", async ({
+  browser,
+}) => {
+  const state = makeState();
+  const admin = await newAdminPage(browser, state);
+  await admin.page.goto("/#/ustawienia");
+  await addSurchargeViaUi(admin.page);
+  await admin.page.click("#btn-save");
+  await expect.poll(() => state.variants.some((v) => v.key === VARIANT_KEY)).toBe(true);
+
+  await admin.page.evaluate(() => {
+    document.querySelector<HTMLDetailsElement>("#add-surcharge-group")?.setAttribute("open", "");
+  });
+  await admin.page.selectOption("#delete-surcharge-select", SURCHARGE_ID);
+  await admin.page.click("#btn-delete-surcharge");
+  await expect(listRowOf(admin.page)).toHaveCount(0);
+
+  state.lastSavePayload = null;
+  await admin.page.click("#btn-save");
+  await expect.poll(() => state.lastSavePayload).not.toBeNull();
+  const sentVariants = (state.lastSavePayload?.variants as Array<{ key?: string }>) ?? [];
+  const sentPrices = Object.keys((state.lastSavePayload?.prices as object) ?? {});
+  expect(sentVariants.some((v) => v.key === VARIANT_KEY)).toBe(false);
+  expect(sentPrices).not.toContain(`modifier-dyn-${SURCHARGE_ID}`);
+  await admin.context.close();
+
+  const fresh = await browser.newContext();
+  await installGasMock(fresh, state, false);
+  const page = await fresh.newPage();
+  await page.goto("/#/wlepki-naklejki");
+  await page.waitForFunction(() => {
+    const sel = document.querySelector<HTMLSelectElement>("#wlepki-group");
+    return !!sel && sel.options.length > 1;
+  });
+  await expect(page.locator(".dyn-surcharge-check")).toHaveCount(0);
+  await fresh.close();
+});
+
+test("dopłata z arkusza bez kategorii: wczytuje się z ostrzeżeniem „brak przypisanej kategorii”", async ({
+  browser,
+}) => {
+  const state = makeState();
+  state.variants = [
+    {
+      key: VARIANT_KEY,
+      categoryId: "modifiers",
+      subcategoryPrefix: "__surcharge__",
+      subgroupLabel: "",
+      label: "Łatwo zmywalny klej",
+      legend: "",
+      visibleInSettings: true,
+      visibleInCalculator: true,
+      sortOrder: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+  ];
+  state.prices = { [`modifier-dyn-${SURCHARGE_ID}`]: 0.1 };
+  const admin = await newAdminPage(browser, state);
+  await openSettingsAfterStartupSync(admin.page);
+  await expect(listRowOf(admin.page)).toContainText("brak przypisanej kategorii");
+  await admin.context.close();
+});
