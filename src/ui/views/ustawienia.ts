@@ -77,6 +77,9 @@ import {
 import {
   getSurchargeDefinitions,
   buildSurchargeVariant,
+  buildUpdatedSurchargeVariant,
+  diffRemovedSurchargeCategories,
+  findSurchargeNameCollision,
   buildSurchargeAssignmentKey,
   surchargeRateKey,
   resolveSurchargeCategoryIds,
@@ -97,6 +100,7 @@ import {
   getPriceLabels,
   getPriceSubgroups,
   setPrice,
+  deletePriceLabel,
   setPriceLabels,
   setPriceSubgroups,
   resetPrices,
@@ -145,7 +149,11 @@ import {
   saveCatalogToAppsScript,
 } from "../../services/orderExportService";
 import { priceStore } from "../../services/priceStore";
-import { reconcilePriceStore, syncRecordToDefaultPrices } from "../../services/priceStoreSync";
+import {
+  reconcilePriceStore,
+  reconcileSinglePrice,
+  syncRecordToDefaultPrices,
+} from "../../services/priceStoreSync";
 import {
   buildTombstoneKey,
   isTombstoneKey,
@@ -192,7 +200,12 @@ import {
   describeCatalogDiff,
 } from "../../services/catalogSync";
 import { writeAppliedRevision, writeAppliedUpdatedAt } from "../../services/catalogRevision";
-import { warmPriceCache, getZeroPriceLabels, getZeroPriceDefaults } from "../../core/compat";
+import {
+  warmPriceCache,
+  getZeroPriceLabels,
+  getZeroPriceDefaults,
+  getDefaultPricesMap,
+} from "../../core/compat";
 import {
   classifyVariantsIntoProducts,
   runMigrationDryRun,
@@ -5201,7 +5214,7 @@ export const UstawieniaView: View = {
           (/^wizytowki-(85x55|90x50)-(none|matt_gloss|softtouch)-\d+szt$/.test(key) ||
             /^wizytowki-deluxe_(uv3d_softtouch|uv3d_gold_softtouch)-\d+szt$/.test(key));
         rows.push(`
-          <tr data-key="${escapeHtml(key)}" class="${rowClasses.join(" ")}">
+          <tr data-key="${escapeHtml(key)}" class="${escapeHtml(rowClasses.join(" "))}">
           <td class="settings-td-product">
             ${
               variantsByKey.get(key) && !isWizytowkiNativeKey
@@ -5216,10 +5229,10 @@ export const UstawieniaView: View = {
                 : "";
             })()}
             ${isPriceToComplete ? `<span class="settings-product-todo" title="Cena nie jest wpisana — pozycja nie trafi do koszyka, dopóki nie podasz ceny">⚠️ do uzupełnienia</span>` : ""}
-            ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value}%` : `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value} zł`} od bazowego</span>` : ""}
+            ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))}%` : `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
-            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${displayPrice}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
+            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
           </td>
           <td class="settings-td-del">
             <button type="button" data-action="delete" data-key="${escapeHtml(key)}" data-label="${escapeHtml(label)}" class="settings-btn-del" title="Usuń pozycję">✕</button>
@@ -8599,9 +8612,48 @@ export const UstawieniaView: View = {
 
     // 1b: czytelna lista istniejących dopłat — nazwa, procent, nazwy kategorii.
     // Ostrzeżenie przy 0 kategorii (dopłata nigdzie nie zadziała). Badge
-    // „niezapisana w arkuszu" dla draftów. Bez edycji przypisania (zmiana =
-    // usuń i dodaj). Z-01: escapeHtml na etykiecie I nazwach kategorii
-    // (round-trip przez GAS).
+    // „niezapisana w arkuszu" dla draftów. „Edytuj" rozwija formularz w wierszu
+    // (nazwa, procent, kategorie; id i klucze bez zmian). Z-01: escapeHtml na
+    // etykiecie I nazwach kategorii (round-trip przez GAS).
+    let editingSurchargeId: string | null = null;
+
+    function surchargePickerLabel(cat: { id: string; label: string }): string {
+      return cat.id === "solwent" ? "Solwent - Plakaty i Plakaty A3-A0" : cat.label;
+    }
+
+    function renderSurchargeEditForm(r: SurchargeRow): string {
+      const pct = Math.round(r.percent * 10000) / 100;
+      const addable = getSurchargeAddableCategories();
+      const known = new Set(addable.map((c) => c.id));
+      // Kategorie już przypisane, a spoza listy (np. martwe) zostają jako
+      // checkboxy — edycja nie może po cichu zabrać opcji.
+      const options = [
+        ...addable.map((c) => ({ id: c.id, label: surchargePickerLabel(c) })),
+        ...r.categoryIds
+          .filter((id) => !known.has(id))
+          .map((id) => ({ id, label: categoryLabelById(id) })),
+      ];
+      const boxes = options
+        .map(
+          (o) =>
+            `<label class="surcharge-edit-cat"><input type="checkbox" class="surcharge-edit-category" value="${escapeHtml(o.id)}"${r.categoryIds.includes(o.id) ? " checked" : ""}> ${escapeHtml(o.label)}</label>`
+        )
+        .join("");
+      const idAttr = escapeHtml(r.id);
+      return (
+        `<div class="surcharge-list-row surcharge-list-row--editing" data-surcharge-edit="${idAttr}" role="group" aria-label="${escapeHtml(`Edycja dopłaty ${r.label}`)}">` +
+        `<label class="settings-field"><span class="settings-action-label">Nazwa dopłaty</span>` +
+        `<input type="text" class="settings-input surcharge-edit-name" value="${escapeHtml(r.label)}"></label>` +
+        `<label class="settings-field"><span class="settings-action-label">Wysokość (%)</span>` +
+        `<input type="number" min="0" step="0.1" class="settings-input surcharge-edit-percent" value="${pct}"></label>` +
+        `<div class="settings-field"><span class="settings-action-label">Dotyczy kategorii</span><div class="surcharge-edit-cats">${boxes}</div></div>` +
+        `<div class="surcharge-edit-actions">` +
+        `<button type="button" data-action="save-surcharge-edit" data-surcharge-id="${idAttr}" class="btn-success settings-action-btn">Zapisz zmiany</button> ` +
+        `<button type="button" data-action="cancel-surcharge-edit" data-surcharge-id="${idAttr}" class="btn-secondary settings-action-btn">Anuluj</button>` +
+        `</div></div>`
+      );
+    }
+
     function refreshSurchargeList(): void {
       if (!surchargeListEl) return;
       const rows = collectSurchargeRows();
@@ -8620,9 +8672,11 @@ export const UstawieniaView: View = {
             r.categoryIds.length === 0
               ? `<span class="surcharge-no-cat">⚠️ brak przypisanej kategorii — dopłata nigdzie nie zadziała</span>`
               : `Kategorie: ${cats}`;
+          if (editingSurchargeId === r.id) return renderSurchargeEditForm(r);
           return (
             `<div class="surcharge-list-row">` +
             `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (+${pct}%)${badge}` +
+            `<button type="button" data-action="edit-surcharge" data-surcharge-id="${escapeHtml(r.id)}" class="btn-secondary surcharge-list-edit" aria-label="${escapeHtml(`Edytuj dopłatę ${r.label}`)}" title="Edytuj dopłatę">Edytuj</button>` +
             `<button type="button" data-action="delete-surcharge" data-surcharge-id="${escapeHtml(r.id)}" class="settings-btn-del surcharge-list-del" aria-label="${escapeHtml(`Usuń dopłatę ${r.label}`)}" title="Usuń dopłatę">✕</button></div>` +
             `<div class="surcharge-list-cats">${catsLine}</div>` +
             `</div>`
@@ -8658,9 +8712,9 @@ export const UstawieniaView: View = {
 
       const lines = problems.map(
         (p) =>
-          `„${p.label}" przypisana do: ${p.deadCategories
-            .map(categoryLabelById)
-            .join(", ")} — tam nie jest naliczana.`
+          `„${escapeHtml(p.label)}" przypisana do: ${escapeHtml(
+            p.deadCategories.map(categoryLabelById).join(", ")
+          )} — tam nie jest naliczana.`
       );
       surchargeMismatchWarningEl.innerHTML =
         `<strong>⚠️ Dopłaty bez efektu w przypisanych kategoriach</strong><br>` +
@@ -8731,6 +8785,17 @@ export const UstawieniaView: View = {
         return;
       }
 
+      // Dopłata przemianowana z listy zachowuje stare id, więc samo porównanie
+      // id nie wykryje zajętej etykiety — sprawdzamy ją tak samo jak przy edycji.
+      const labelClash = findSurchargeNameCollision(collectSurchargeRows(), "", name, surchargeId);
+      if (labelClash) {
+        showAddErrorModal(
+          `⚠️ Dopłata o nazwie „${labelClash.label}” już istnieje. Wybierz inną nazwę.`,
+          surchargeNameInput
+        );
+        return;
+      }
+
       const variantDef = buildSurchargeVariant(surchargeId, name, checkedCategories);
       const surchargeValidation = variantSchema.safeParse(variantDef);
       if (!surchargeValidation.success) {
@@ -8783,6 +8848,7 @@ export const UstawieniaView: View = {
         return;
       }
 
+      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       const rateKey = surchargeRateKey(surchargeId);
       if (rateKey in prices) {
         delete prices[rateKey];
@@ -8807,12 +8873,177 @@ export const UstawieniaView: View = {
       removeGlobalSurcharge(deleteSurchargeSelect?.value ?? "");
     });
 
+    // Edycja dopłaty z listy: zmienia WYŁĄCZNIE etykietę, procent i kategorie.
+    // id oraz klucze __surcharge__{id} / modifier-dyn-{id} zostają bez zmian.
+    // Zwraca komunikat błędu, "" (anulowane w potwierdzeniu) albo null (sukces).
+    async function updateGlobalSurcharge(
+      surchargeId: string,
+      next: { label: string; percent: number; categoryIds: string[] }
+    ): Promise<string | null> {
+      const rows = collectSurchargeRows();
+      const row = rows.find((r) => r.id === surchargeId);
+      if (!row) return "⚠️ Nie znaleziono dopłaty (mogła zostać usunięta).";
+
+      const label = next.label.trim();
+      if (!label) return "⚠️ Wpisz nazwę dopłaty.";
+      const slug = slugifyKeySegment(label);
+      if (!slug) return "⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.";
+      if (!Number.isFinite(next.percent) || next.percent <= 0) {
+        return "⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.";
+      }
+      if (next.categoryIds.length === 0) return "⚠️ Zaznacz przynajmniej jedną kategorię.";
+      const clash = findSurchargeNameCollision(rows, surchargeId, label, slug);
+      if (clash) return `⚠️ Dopłata o nazwie „${clash.label}” już istnieje. Wybierz inną nazwę.`;
+
+      const removed = diffRemovedSurchargeCategories(row.categoryIds, next.categoryIds);
+      if (
+        removed.length > 0 &&
+        !window.confirm(
+          `Dopłata zniknie z: ${removed.map(categoryLabelById).join(", ")}.\n\nKontynuować?`
+        )
+      ) {
+        return "";
+      }
+
+      const assignmentKey = buildSurchargeAssignmentKey(surchargeId);
+      const draft = getSurchargeDrafts().find((d) => d.id === surchargeId);
+      const existing =
+        _draftVariantDefs.find((d) => d.key === assignmentKey) ??
+        getVariantDefinitions().find((v) => v.key === assignmentKey) ??
+        draft?.variant;
+      if (!existing) return "⚠️ Nie znaleziono definicji dopłaty.";
+
+      const updated = buildUpdatedSurchargeVariant(existing, label, next.categoryIds);
+      const validation = variantSchema.safeParse(updated);
+      if (!validation.success) {
+        return `⚠️ Nieprawidłowe dane dopłaty: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`;
+      }
+
+      const percent = next.percent / 100;
+      const rateKey = surchargeRateKey(surchargeId);
+      prices[rateKey] = percent;
+
+      if (draft) {
+        // Dopłata nigdy niezapisana w arkuszu: ten sam kanał co dodawanie.
+        upsertSurchargeDraft({ id: surchargeId, percent, variant: updated });
+        _draftVariantDefs = _draftVariantDefs
+          .filter((d) => d.key !== assignmentKey)
+          .concat(updated);
+      }
+      if (getVariantDefinitions().some((v) => v.key === assignmentKey)) {
+        // Zsynchronizowana (lub po nieudanym zapisie): zwykły writer rejestru
+        // wariantów — trwały lokalnie i zapala znacznik „niezapisane".
+        upsertVariantDefinition(updated);
+      }
+      if (rateKey in getDefaultPricesMap()) {
+        // Cache IDB wygrywa z localStorage w resolveStoredPrice, więc po
+        // zapisie stawki uzgadniamy z IDB TEN JEDEN klucz (bez dezaktywacji reszty).
+        setPrice(`defaultPrices.${rateKey}`, percent);
+        await reconcileSinglePrice(rateKey, percent);
+      }
+      // Etykieta wiersza stawki w tabeli cen pochodzi z nazwy dopłaty — stara
+      // zapisana etykieta nie może jej przesłaniać po zmianie nazwy.
+      if (label !== row.label) {
+        delete customPriceLabels[rateKey];
+        deletePriceLabel(rateKey);
+      }
+      return null;
+    }
+
+    function closeSurchargeEdit(focusId: string | null): void {
+      editingSurchargeId = null;
+      refreshSurchargeList();
+      if (focusId) {
+        surchargeListEl
+          ?.querySelector<HTMLButtonElement>(
+            `[data-action='edit-surcharge'][data-surcharge-id="${focusId.replace(/["\\]/g, "\\$&")}"]`
+          )
+          ?.focus();
+      }
+    }
+
+    let surchargeEditBusy = false;
+
+    // Trwający „Zapisz cennik" zdejmuje znacznik dirty i czyści drafty po
+    // sukcesie — edycja w tym oknie zostałaby po cichu uznana za zapisaną.
+    function isCatalogSaveRunning(): boolean {
+      return container.querySelector<HTMLButtonElement>("#btn-save")?.disabled === true;
+    }
+
+    async function submitSurchargeEdit(surchargeId: string): Promise<void> {
+      const form = surchargeListEl?.querySelector<HTMLElement>("[data-surcharge-edit]");
+      if (!form || surchargeEditBusy) return;
+      if (isCatalogSaveRunning()) {
+        showAddErrorModal(
+          "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+        );
+        return;
+      }
+      surchargeEditBusy = true;
+      try {
+        await runSurchargeEditSubmit(surchargeId, form);
+      } finally {
+        surchargeEditBusy = false;
+      }
+    }
+
+    async function runSurchargeEditSubmit(surchargeId: string, form: HTMLElement): Promise<void> {
+      const nameEl = form.querySelector<HTMLInputElement>(".surcharge-edit-name");
+      const percentEl = form.querySelector<HTMLInputElement>(".surcharge-edit-percent");
+      const categoryIds = Array.from(
+        form.querySelectorAll<HTMLInputElement>(".surcharge-edit-category:checked")
+      ).map((cb) => cb.value);
+      const error = await updateGlobalSurcharge(surchargeId, {
+        label: nameEl?.value ?? "",
+        percent: Number.parseFloat((percentEl?.value ?? "").replace(",", ".")),
+        categoryIds,
+      });
+      if (error === "") return;
+      if (error) {
+        showAddErrorModal(error, nameEl);
+        return;
+      }
+      showStatus("✓ Zmieniono dopłatę lokalnie. Kliknij „Zapisz cennik”, aby zapisać w arkuszu.");
+      closeSurchargeEdit(surchargeId);
+      updateDraftIndicator();
+      renderTable();
+      refreshDeleteSurchargeSelect();
+      refreshSurchargeMismatchWarning();
+      ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+    }
+
     surchargeListEl?.addEventListener("click", (event) => {
-      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>(
-        "[data-action='delete-surcharge']"
-      );
+      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
       if (!btn) return;
-      removeGlobalSurcharge(btn.dataset.surchargeId ?? "");
+      const id = btn.dataset.surchargeId ?? "";
+      switch (btn.dataset.action) {
+        case "delete-surcharge":
+          removeGlobalSurcharge(id);
+          break;
+        case "edit-surcharge":
+          if (isCatalogSaveRunning()) {
+            showAddErrorModal(
+              "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+            );
+            break;
+          }
+          editingSurchargeId = id;
+          refreshSurchargeList();
+          surchargeListEl?.querySelector<HTMLInputElement>(".surcharge-edit-name")?.focus();
+          break;
+        case "cancel-surcharge-edit":
+          closeSurchargeEdit(id);
+          break;
+        case "save-surcharge-edit":
+          void submitSurchargeEdit(id);
+          break;
+      }
+    });
+
+    surchargeListEl?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || editingSurchargeId === null) return;
+      event.preventDefault();
+      closeSurchargeEdit(editingSurchargeId);
     });
 
     // ── "Dodaj papier do kilku kategorii naraz" — bulk-dodawacz (wersja

@@ -11,6 +11,7 @@ import {
   type CanvasFormatModeId,
 } from "../../categories/canvas";
 import { formatPLN } from "../../core/money";
+import { escapeHtml } from "../../core/validation";
 import { getPrice } from "../../services/priceService";
 import { resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
 import {
@@ -106,7 +107,7 @@ export const CanvasView: View = {
             const price = resolveCanvasUnitPrice("framed", framedMode, m);
             const label = m.name.replace("x", " × ");
             // D-102: tombstone daje price=0 — legenda nigdy nie pokazuje "0,00 zł".
-            return `<tr><td>${label} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
+            return `<tr><td>${escapeHtml(label)} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
           })
           .join("");
         legendFramedRows.innerHTML = rows;
@@ -117,7 +118,7 @@ export const CanvasView: View = {
           .map((m) => {
             const price = resolveCanvasUnitPrice("unframed", unframedMode, m);
             const label = m.name.replace("x", " × ");
-            return `<tr><td>${label} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
+            return `<tr><td>${escapeHtml(label)} cm</td><td>${price > 0 ? formatPLN(price) : "—"}</td></tr>`;
           })
           .join("");
         legendUnframedRows.innerHTML = rows;
@@ -257,8 +258,8 @@ export const CanvasView: View = {
       if (breakdownEl && breakdownLinesEl) {
         breakdownEl.style.display = "block";
         const lines: string[] = [
-          `<div class="canvas-breakdown-line">Tryb: ${result.modeLabel}</div>`,
-          `<div class="canvas-breakdown-line">Format: ${result.formatLabel}</div>`,
+          `<div class="canvas-breakdown-line">Tryb: ${escapeHtml(result.modeLabel)}</div>`,
+          `<div class="canvas-breakdown-line">Format: ${escapeHtml(result.formatLabel)}</div>`,
           `<div class="canvas-breakdown-line">Ilość: ${Math.max(1, options.quantity)} szt</div>`,
           `<div class="canvas-breakdown-line">Cena jednostkowa: ${formatPLN(result.tierPrice)}</div>`,
           `<div class="canvas-breakdown-line">Razem: ${formatPLN(result.totalPrice)}</div>`,
