@@ -17,6 +17,18 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-227 Dopłata globalna: kategorie w polu zapasowym `legend` (przeżywają 16-kolumnowy GAS)
+
+- **Data:** 2026-12-18 (zadanie Karola)
+- **Problem:** repozytoryjny `gas/Code.gs` ma 16 kolumn wariantów i nie zapisuje `appliesToCategoryIds`. Dopłata dodana w Ustawieniach wracała z arkusza z `categoryIds: []`, więc na świeżym stanowisku nie było jej checkboxa (u admina działało przez localStorage).
+- **Decyzja:** kategorie dopłaty zapisywane są dodatkowo w `legend` wiersza `__surcharge__{id}` w formacie `surcharge-cats:wlepki,ulotki` (`encode/decodeSurchargeCategoriesLegend`, `resolveSurchargeCategoryIds` w `core/dynamicSurcharges.ts`). Odczyt: `appliesToCategoryIds`, jeśli niepuste, w przeciwnym razie `legend`; id spoza `[a-z0-9-]` są ignorowane (bez wyjątku). Działa z arkuszem 16- i 17-kolumnowym; GAS bez zmian.
+  - **Dlaczego `legend`:** kategoria `modifiers` nie ma trasy ani widoku, więc legenda wiersza `__surcharge__` nigdzie się nie wyświetla ani nie wpływa na klasyfikację podgrup/ostrzeżenia (`isSurchargeCluster` patrzy tylko na klucze).
+  - **Dopłaty zapisane wcześniej bez kategorii:** wczytują się dalej i pokazują „⚠️ brak przypisanej kategorii”; kategorie NIE są zgadywane. Naprawa ręczna: ✕ i dodanie ponownie.
+- **Nie zmienia:** żadnej kwoty; dopłaty sumują się addytywnie (`applySurcharges`).
+- **Odroczone (decyzja 6 Karola: dopłaty fabryczne mają być usuwalne ✕):** `modifier-express/-satyna/-modigliani/-satyna-eko/-zaproszenia-rabat/-druk-zadruk25` są czytane literałem w ok. 35 plikach kalkulatorów/widoków, a Satyna/Modigliani w kilku kategoriach to wybór papieru, nie checkbox — wymaga osobnego zadania.
+- **Znane ograniczenie:** lista dopłat w Ustawieniach renderuje się raz; jeśli Ustawienia są pierwszą stroną na świeżym stanowisku, lista może nie zobaczyć danych z syncu startowego (użyj „Pobierz ceny z arkusza”).
+- **Status:** OBOWIĄZUJE.
+
 ### D-226 Wlepki: nowe zakresy m² w 3 grupach fabrycznych (obrys-folia, polipropylen, standard-folia)
 
 - **Data:** 2026-12-16 (zadanie Karola; stan arkusza potwierdzony tego dnia: w arkuszu są wyłącznie klucze fabryczne `wlepki-obrys-folia-{1-5,6-25,26-50,51+}`, `wlepki-polipropylen-{1-10,11+}`, `wlepki-standard-folia-{1-5,6-25,26-50,51+}`; wiersze `__deleted__*` to nagrobki, wartość 1 to znacznik, nie cena)

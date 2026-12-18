@@ -52,6 +52,46 @@ export function surchargeRateKey(surchargeId: string): string {
   return `modifier-dyn-${surchargeId}`;
 }
 
+/**
+ * Pole zapasowe na kategorie dopłaty. Wdrożony GAS ma 16 kolumn wariantów i nie
+ * zapisuje appliesToCategoryIds, więc po round-tripie przez arkusz dopłata
+ * wracałaby bez kategorii. `legend` wiersza __surcharge__ round-tripuje w 16
+ * kolumnach i nigdy się nie wyświetla (kategoria "modifiers" nie ma widoku).
+ * Format: `surcharge-cats:wlepki,ulotki`.
+ */
+export const SURCHARGE_CATS_LEGEND_PREFIX = "surcharge-cats:";
+
+const SURCHARGE_CATEGORY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/i;
+
+/** Koduje kategorie do pola zapasowego; odrzuca id o niebezpiecznym/nieznanym kształcie. */
+export function encodeSurchargeCategoriesLegend(categoryIds: readonly string[]): string {
+  const clean = Array.from(
+    new Set(categoryIds.filter((id) => typeof id === "string" && SURCHARGE_CATEGORY_ID_RE.test(id)))
+  );
+  return clean.length > 0 ? `${SURCHARGE_CATS_LEGEND_PREFIX}${clean.join(",")}` : "";
+}
+
+/** Dekoduje pole zapasowe; uszkodzone dane i śmieci → pusta lista, nigdy wyjątek. */
+export function decodeSurchargeCategoriesLegend(legend: unknown): string[] {
+  if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX)) return [];
+  const ids = legend
+    .slice(SURCHARGE_CATS_LEGEND_PREFIX.length)
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => SURCHARGE_CATEGORY_ID_RE.test(id));
+  return Array.from(new Set(ids));
+}
+
+/** appliesToCategoryIds, gdy niepuste; w przeciwnym razie pole zapasowe (legend). */
+export function resolveSurchargeCategoryIds(
+  variant: Pick<VariantDefinition, "appliesToCategoryIds" | "legend">
+): string[] {
+  const direct = Array.isArray(variant.appliesToCategoryIds)
+    ? variant.appliesToCategoryIds.filter((id): id is string => typeof id === "string")
+    : [];
+  return direct.length > 0 ? direct : decodeSurchargeCategoriesLegend(variant.legend);
+}
+
 export interface SurchargeDefinition {
   id: string;
   label: string;
@@ -71,7 +111,7 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
       id,
       label: v.label || id,
       percent: resolveStoredPrice(surchargeRateKey(id), 0),
-      categoryIds: v.appliesToCategoryIds ?? [],
+      categoryIds: resolveSurchargeCategoryIds(v),
     });
   }
   return result;
@@ -215,7 +255,7 @@ export function buildSurchargeVariant(
     subcategoryPrefix: SURCHARGE_ASSIGNMENT_PREFIX,
     subgroupLabel: "",
     label,
-    legend: "",
+    legend: encodeSurchargeCategoriesLegend(categoryIds),
     visibleInSettings: true,
     visibleInCalculator: true,
     sortOrder: 0,
