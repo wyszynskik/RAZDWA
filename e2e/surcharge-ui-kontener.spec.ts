@@ -275,6 +275,49 @@ test("(d) Wlepki: dopłata zaznaczona w m² zostaje widoczna i zaznaczona po prz
   await expect(check).toBeChecked();
 });
 
+test("(d2) Wlepki: ukryty kontener dopłat nie dolicza zaznaczonej dopłaty", async ({ browser }) => {
+  const state = makeState();
+  state.variants = [
+    {
+      key: "__surcharge__e2eregion",
+      categoryId: "modifiers",
+      subcategoryPrefix: "__surcharge__",
+      subgroupLabel: "",
+      label: "Dopłata testowa",
+      legend: "",
+      visibleInSettings: true,
+      visibleInCalculator: true,
+      sortOrder: 0,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      appliesToCategoryIds: ["wlepki"],
+    },
+  ];
+  state.prices = { "modifier-dyn-e2eregion": 0.3 };
+  const context = await browser.newContext();
+  await installGasMock(context, state, false);
+  const page = await context.newPage();
+  await page.goto("/#/wlepki-naklejki");
+  await page.waitForFunction(() => {
+    const sel = document.querySelector<HTMLSelectElement>("#wlepki-group");
+    return !!sel && sel.options.length > 1;
+  });
+  await page.selectOption("#wlepki-group", "wlepki_polipropylen");
+  await page.fill("#wlepki-area", "2");
+  const total = async (): Promise<string> =>
+    (await page.locator("#wlepki-result").textContent())?.replace(/\s+/g, " ") ?? "";
+  await expect(page.locator("#wlepki-result")).toBeVisible();
+  const base = await total();
+  await page.locator(".dyn-surcharge-check").check();
+  await expect.poll(total).not.toBe(base);
+  await page.evaluate(() => {
+    (document.querySelector("#wlepki-surcharges") as HTMLElement).style.display = "none";
+  });
+  await page.fill("#wlepki-area", "3");
+  await page.fill("#wlepki-area", "2");
+  await expect.poll(total).toBe(base);
+});
+
 test("(c2) Dyplomy: 5 dopłat (w tym bardzo długa nazwa) tworzą siatkę kart na 1280 i 375 px", async ({
   page,
 }, testInfo) => {

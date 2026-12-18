@@ -165,11 +165,33 @@ export function renderSurchargeCheckboxesHtml(categoryId: string, idPrefix = "")
   return `<div class="surcharge-grid">${cards}</div>`;
 }
 
-/** Reads which of a scope's rendered surcharge checkboxes are currently checked. `scope` is whatever contains the renderSurchargeCheckboxesHtml() output (a form container, a table row, ...). */
+/**
+ * Czy karta dopłaty jest ukryta przez kontener w obrębie własnego formularza?
+ * Idziemy od checkboxa w górę do granicy formularza/zakładki (.calculator-form,
+ * .dyp-tab, panel zakładki) i sprawdzamy display:none/hidden po drodze —
+ * zakładka, w której leży cały box, NIE jest brana pod uwagę: jej wynik jest
+ * liczony z jej własnego boxa i nie wolno go zmieniać tylko dlatego, że
+ * zakładka jest chwilowo nieaktywna (po powrocie nikt nie przeliczy ceny).
+ */
+function isHiddenWithinForm(box: HTMLElement): boolean {
+  const boundary = ".calculator-form, .dyp-tab, .tab-content, [role='tabpanel'], form";
+  for (let el: HTMLElement | null = box; el; el = el.parentElement) {
+    if (el !== box && el.matches(boundary)) return false;
+    if (el.hidden || el.style.display === "none") return true;
+  }
+  return false;
+}
+
+/**
+ * Reads which of a scope's rendered surcharge checkboxes are currently checked
+ * AND not hidden (ukryta dopłata się nie dolicza). `scope` is whatever contains
+ * the renderSurchargeCheckboxesHtml() output (a form container, a table row, ...).
+ */
 export function collectCheckedSurchargeIds(scope: ParentNode): string[] {
   const boxes = scope.querySelectorAll<HTMLInputElement>(".dyn-surcharge-check:checked");
   const ids: string[] = [];
   boxes.forEach((box) => {
+    if (isHiddenWithinForm(box)) return;
     const id = box.dataset.surchargeId;
     if (id) ids.push(id);
   });
