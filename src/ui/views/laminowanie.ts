@@ -11,6 +11,7 @@ import {
   resolveIntroligatorniaUnitPrice,
 } from "../../categories/laminowanie";
 import { formatPLN } from "../../core/money";
+import { escapeHtml } from "../../core/validation";
 import { resolveStoredPrice } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
@@ -483,7 +484,7 @@ export const LaminowanieView: View = {
 
         const previouslySelected = select.value;
         select.innerHTML = items
-          .map((i) => `<option value="${i.id}">${normalizePolishText(i.name)}</option>`)
+          .map((i) => `<option value="${escapeHtml(i.id)}">${escapeHtml(normalizePolishText(i.name))}</option>`)
           .join("");
         if (previouslySelected && items.some((i) => i.id === previouslySelected)) {
           select.value = previouslySelected;
@@ -799,7 +800,7 @@ export const LaminowanieView: View = {
       formatSelect.innerHTML =
         `<option value="" disabled${previouslySelected ? "" : " selected"}>— wybierz format —</option>` +
         materials
-          .map((m) => `<option value="${m.id}">${normalizePolishText(m.name)}</option>`)
+          .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(normalizePolishText(m.name))}</option>`)
           .join("");
       if (previouslySelected && materials.some((m) => m.id === previouslySelected)) {
         formatSelect.value = previouslySelected;
@@ -1767,7 +1768,7 @@ export const LaminowanieView: View = {
       introService.innerHTML =
         `<option value="" disabled${previouslySelected ? "" : " selected"}>— wybierz usługę —</option>` +
         services
-          .map((s) => `<option value="${s.id}">${normalizePolishText(s.name)}</option>`)
+          .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(normalizePolishText(s.name))}</option>`)
           .join("");
       if (previouslySelected && services.some((s) => s.id === previouslySelected)) {
         introService.value = previouslySelected;

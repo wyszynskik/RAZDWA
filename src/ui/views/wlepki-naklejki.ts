@@ -296,7 +296,7 @@ export const WlepkiView: View = {
               .join("");
 
             const groupTitle = getDisplayTitle(group.id, group.name);
-            return `<div class="wlepki-cennik-block"><h5>${groupTitle}</h5><table class="wlepki-cennik-table"><thead><tr><th>Zakres</th><th>Cena</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+            return `<div class="wlepki-cennik-block"><h5>${escapeHtml(groupTitle)}</h5><table class="wlepki-cennik-table"><thead><tr><th>Zakres</th><th>Cena</th></tr></thead><tbody>${rows}</tbody></table></div>`;
           })
           .join("");
 
@@ -316,7 +316,7 @@ export const WlepkiView: View = {
             .map((tier) => `<tr><td>${tier.qty}</td><td>${formatPLN(tier.price)}</td></tr>`)
             .join("");
           const pieceTitle = getDisplayTitle(piece.id, piece.name);
-          return `<div class="wlepki-cennik-block" style="display:${visible ? "block" : "none"}"><h5>${pieceTitle}</h5><table class="wlepki-cennik-table"><thead><tr><th>Ilość (szt)</th><th>Cena</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+          return `<div class="wlepki-cennik-block" style="display:${visible ? "block" : "none"}"><h5>${escapeHtml(pieceTitle)}</h5><table class="wlepki-cennik-table"><thead><tr><th>Ilość (szt)</th><th>Cena</th></tr></thead><tbody>${rows}</tbody></table></div>`;
         })
         .join("");
 

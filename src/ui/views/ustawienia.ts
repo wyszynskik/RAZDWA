@@ -5214,7 +5214,7 @@ export const UstawieniaView: View = {
           (/^wizytowki-(85x55|90x50)-(none|matt_gloss|softtouch)-\d+szt$/.test(key) ||
             /^wizytowki-deluxe_(uv3d_softtouch|uv3d_gold_softtouch)-\d+szt$/.test(key));
         rows.push(`
-          <tr data-key="${escapeHtml(key)}" class="${rowClasses.join(" ")}">
+          <tr data-key="${escapeHtml(key)}" class="${escapeHtml(rowClasses.join(" "))}">
           <td class="settings-td-product">
             ${
               variantsByKey.get(key) && !isWizytowkiNativeKey
@@ -5232,7 +5232,7 @@ export const UstawieniaView: View = {
             ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value}%` : `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
-            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${displayPrice}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
+            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
           </td>
           <td class="settings-td-del">
             <button type="button" data-action="delete" data-key="${escapeHtml(key)}" data-label="${escapeHtml(label)}" class="settings-btn-del" title="Usuń pozycję">✕</button>
@@ -8712,9 +8712,9 @@ export const UstawieniaView: View = {
 
       const lines = problems.map(
         (p) =>
-          `„${p.label}" przypisana do: ${p.deadCategories
-            .map(categoryLabelById)
-            .join(", ")} — tam nie jest naliczana.`
+          `„${escapeHtml(p.label)}" przypisana do: ${escapeHtml(
+            p.deadCategories.map(categoryLabelById).join(", ")
+          )} — tam nie jest naliczana.`
       );
       surchargeMismatchWarningEl.innerHTML =
         `<strong>⚠️ Dopłaty bez efektu w przypisanych kategoriach</strong><br>` +
