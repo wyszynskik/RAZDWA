@@ -178,6 +178,8 @@ function isHiddenWithinForm(box: HTMLElement): boolean {
   for (let el: HTMLElement | null = box; el; el = el.parentElement) {
     if (el !== box && el.matches(boundary)) return false;
     if (el.hidden || el.style.display === "none") return true;
+    // Ukrycie klasą CSS (np. .is-hidden) — tylko dla elementów w dokumencie.
+    if (el.isConnected && getComputedStyle(el).display === "none") return true;
   }
   return false;
 }
