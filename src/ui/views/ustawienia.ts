@@ -5229,7 +5229,7 @@ export const UstawieniaView: View = {
                 : "";
             })()}
             ${isPriceToComplete ? `<span class="settings-product-todo" title="Cena nie jest wpisana — pozycja nie trafi do koszyka, dopóki nie podasz ceny">⚠️ do uzupełnienia</span>` : ""}
-            ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value}%` : `${priceFormula.value >= 0 ? "+" : ""}${priceFormula.value} zł`} od bazowego</span>` : ""}
+            ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))}%` : `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
             <input data-field="unitPrice" type="number" step="0.01" min="0" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
@@ -8787,12 +8787,7 @@ export const UstawieniaView: View = {
 
       // Dopłata przemianowana z listy zachowuje stare id, więc samo porównanie
       // id nie wykryje zajętej etykiety — sprawdzamy ją tak samo jak przy edycji.
-      const labelClash = findSurchargeNameCollision(
-        collectSurchargeRows(),
-        "",
-        name,
-        surchargeId
-      );
+      const labelClash = findSurchargeNameCollision(collectSurchargeRows(), "", name, surchargeId);
       if (labelClash) {
         showAddErrorModal(
           `⚠️ Dopłata o nazwie „${labelClash.label}” już istnieje. Wybierz inną nazwę.`,

@@ -240,7 +240,6 @@ async function saveCatalog(page: Page, state: GasState): Promise<void> {
   await expect.poll(() => state.lastSavePayload).not.toBeNull();
 }
 
-
 const PAYLOAD = "<img src=x onerror=window.__xss=1>";
 
 function material(categoryId: string, id: string): Record<string, unknown> {
