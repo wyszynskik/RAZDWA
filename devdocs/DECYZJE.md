@@ -17,6 +17,21 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-229 Dopłata globalna: edycja z listy (nazwa, procent, kategorie), id stałe, nazwy w opisie koszyka
+
+- **Data:** 2026-12-18 (zadanie Karola)
+- **Problem:** lista dopłat w Ustawieniach pozwalała tylko dodać i usunąć („zmiana = usuń i dodaj”), co gubiło powiązania i wymuszało ponowne przypisanie kategorii.
+- **Decyzja (edycja):** przy każdym wierszu `#surcharge-list` przycisk „Edytuj” (aria-label „Edytuj dopłatę {nazwa}”) rozwija w wierszu formularz: nazwa, procent, kategorie (checkboxy; kategorie już przypisane, a spoza listy, zostają, żeby nic nie zniknęło po cichu). „Zapisz zmiany” / „Anuluj” / Escape; focus wraca na „Edytuj”. Walidacja jak przy dodawaniu (nazwa niepusta, procent > 0, min. 1 kategoria). Odznaczenie kategorii wymaga potwierdzenia, które ją nazywa („Dopłata zniknie z: Ulotki”).
+- **Decyzja (id stałe):** zmiana nazwy zmienia WYŁĄCZNIE `label`. `id`, `__surcharge__{id}` i `modifier-dyn-{id}` zostają, więc nic nie traci powiązania. Nazwa, której slug lub etykieta (bez względu na wielkość liter) równa się innej dopłacie, jest odrzucana.
+- **Decyzja (kwoty i kategorie):** procent trafia do `modifier-dyn-{id}`; kategorie do `appliesToCategoryIds` i pola zapasowego `legend` naraz (`buildUpdatedSurchargeVariant`, D-227), więc przeżywają arkusz 16-kolumnowy. `applySurcharges` bez zmian.
+- **Decyzja (utrwalenie przed zapisem):** niezmiennik `surchargeDrafts` („tylko dopłaty nigdy niezapisane”) i scalanie w `catalogSync` bez zmian.
+  - Dopłata niezapisana w arkuszu: `upsertSurchargeDraft` z tym samym id (ten sam kanał co dodawanie).
+  - Dopłata zsynchronizowana: zwykłe writery w chwili edycji (`upsertVariantDefinition`, `setPrice` stawki, `reconcilePriceStore` z PEŁNĄ mapą, bo cache IDB wygrywa z localStorage w `resolveStoredPrice`). Obie ścieżki zapalają znacznik „niezapisane”; ścieżki automatyczne nie dotykają stanu dirty (D-214), więc edycja przeżywa reload.
+  - Znane ograniczenie: jawne „Pobierz ceny z arkusza” (po potwierdzeniu) nadpisze edycję zsynchronizowanej dopłaty, jak każdą inną niezapisaną zmianę; niezapisane NOWE dopłaty nadal przeżywają.
+- **Decyzja (opis koszyka):** każda ścieżka „Dodaj do koszyka” w kategoriach z dopłatami dopisuje nazwy zaznaczonych dopłat (`formatCheckedSurchargeNames`, kolejność kart, bez procentu) do `optionsHint`, po przecinku. Audyt 19 kategorii i wszystkich ścieżek (m.in. Wlepki szt./m², Dyplomy kreda/eko, Laminowanie, Wizytówki deluxe, podgrupy klientki) nie wykazał luk; widoki bez zmian, dodany test regresji.
+- **Nie zmienia:** żadnej kwoty poza jawnie edytowanym procentem, fabrycznych `modifier-*`, schematu `VariantDefinition`, `gas/Code.gs`.
+- **Status:** OBOWIĄZUJE.
+
 ### D-228 Dopłata globalna: jedno usuwanie, jedna karta, jeden kontener
 
 - **Data:** 2026-12-18 (zadanie Karola, Prompt 15)
