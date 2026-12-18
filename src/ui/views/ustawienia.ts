@@ -5256,6 +5256,12 @@ export const UstawieniaView: View = {
           const key = button.dataset.key ?? "";
           if (!key) return;
           const label = button.dataset.label || key;
+          // Dopłata globalna: ✕ usuwa CAŁĄ dopłatę (stawkę + wariant), nie samą
+          // stawkę — ta sama funkcja co select „Usuń" i ✕ listy.
+          if (key.startsWith("modifier-dyn-")) {
+            removeGlobalSurcharge(key.slice("modifier-dyn-".length));
+            return;
+          }
           // Kategorie z listy dozwolonych (dziś: zaproszenia) zapisują znacznik
           // trwałego usunięcia zamiast zwykłego delete — bez tego fabryczny klucz
           // wraca po scaleniu z fabryką/arkuszem. Dla WSZYSTKICH innych kategorii
@@ -8616,7 +8622,8 @@ export const UstawieniaView: View = {
               : `Kategorie: ${cats}`;
           return (
             `<div class="surcharge-list-row">` +
-            `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (+${pct}%)${badge}</div>` +
+            `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (+${pct}%)${badge}` +
+            `<button type="button" data-action="delete-surcharge" data-surcharge-id="${escapeHtml(r.id)}" class="settings-btn-del surcharge-list-del" aria-label="${escapeHtml(`Usuń dopłatę ${r.label}`)}" title="Usuń dopłatę">✕</button></div>` +
             `<div class="surcharge-list-cats">${catsLine}</div>` +
             `</div>`
           );
@@ -8762,11 +8769,16 @@ export const UstawieniaView: View = {
       refreshSurchargeList();
     });
 
-    btnDeleteSurcharge?.addEventListener("click", () => {
-      const surchargeId = deleteSurchargeSelect?.value ?? "";
+    // Jedyna ścieżka usuwania dopłaty globalnej: select „Usuń", ✕ przy wierszu
+    // listy i ✕ wiersza modifier-dyn-{id} w tabeli cen dają ten sam trwały stan
+    // (stawka + wariant __surcharge__{id} + drafty), więc nie zostaje „+0%".
+    function removeGlobalSurcharge(surchargeId: string): void {
       if (!surchargeId) return;
 
-      const surchargeLabel = deleteSurchargeSelect?.selectedOptions[0]?.textContent ?? surchargeId;
+      const row = collectSurchargeRows().find((r) => r.id === surchargeId);
+      const surchargeLabel = row
+        ? `${row.label} (+${Math.round(row.percent * 100)}%)`
+        : surchargeId;
       if (!confirmDelete(surchargeLabel)) {
         return;
       }
@@ -8789,6 +8801,18 @@ export const UstawieniaView: View = {
       refreshSurchargeMismatchWarning();
       refreshSurchargeList();
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+    }
+
+    btnDeleteSurcharge?.addEventListener("click", () => {
+      removeGlobalSurcharge(deleteSurchargeSelect?.value ?? "");
+    });
+
+    surchargeListEl?.addEventListener("click", (event) => {
+      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>(
+        "[data-action='delete-surcharge']"
+      );
+      if (!btn) return;
+      removeGlobalSurcharge(btn.dataset.surchargeId ?? "");
     });
 
     // ── "Dodaj papier do kilku kategorii naraz" — bulk-dodawacz (wersja

@@ -123,11 +123,11 @@ export function getSurchargesForCategory(categoryId: string): SurchargeDefinitio
 }
 
 /**
- * Renders one checkbox per surcharge assigned to `categoryId`. Markup is
- * intentionally minimal/unstyled (a plain `<label>`) so it drops into any
- * category's existing form layout without fighting bespoke CSS — categories
- * that want different presentation can read getSurchargesForCategory()
- * directly and render their own markup instead.
+ * Renders one checkbox per surcharge assigned to `categoryId`. Cards share
+ * one look (.surcharge-grid / .surcharge-option — a self-contained grid, scoped
+ * CSS only for these classes, so it drops into any category's form without
+ * touching its layout); categories that want different presentation can read
+ * getSurchargesForCategory() directly and render their own markup instead.
  *
  * `idPrefix` disambiguates multiple independent instances on the same page
  * (e.g. Dyplomy's main tab vs its nested "Ekonomiczny" tab) — without it,
@@ -150,24 +150,50 @@ export function getSurchargesForCategory(categoryId: string): SurchargeDefinitio
 export function renderSurchargeCheckboxesHtml(categoryId: string, idPrefix = ""): string {
   const surcharges = getSurchargesForCategory(categoryId);
   if (surcharges.length === 0) return "";
-  return surcharges
+  const cards = surcharges
     .map((s) => {
       const checkboxId = escapeHtml(`${idPrefix}dyn-surcharge-${s.id}`);
       const surchargeIdAttr = escapeHtml(s.id);
       const pct = Math.round(s.percent * 100);
-      return `<label for="${checkboxId}" class="dyn-surcharge-row" style="display:flex; align-items:center; gap:6px; margin:4px 0;">
-        <input type="checkbox" id="${checkboxId}" class="dyn-surcharge-check" data-surcharge-id="${surchargeIdAttr}">
-        <span>${escapeHtml(s.label)} (+${pct}%)</span>
+      return `<label for="${checkboxId}" class="dyn-surcharge-row surcharge-option">
+        <input type="checkbox" id="${checkboxId}" class="dyn-surcharge-check surcharge-option-input" data-surcharge-id="${surchargeIdAttr}">
+        <span class="surcharge-option-text">${escapeHtml(s.label)} <strong class="surcharge-option-price">(+${pct}%)</strong></span>
       </label>`;
     })
     .join("");
+  // Jeden kontener-siatka na wszystkie karty (style: .surcharge-grid w styles.css).
+  return `<div class="surcharge-grid">${cards}</div>`;
 }
 
-/** Reads which of a scope's rendered surcharge checkboxes are currently checked. `scope` is whatever contains the renderSurchargeCheckboxesHtml() output (a form container, a table row, ...). */
+/**
+ * Czy karta dopłaty jest ukryta przez kontener w obrębie własnego formularza?
+ * Idziemy od checkboxa w górę do granicy formularza/zakładki (.calculator-form,
+ * .dyp-tab, panel zakładki) i sprawdzamy display:none/hidden po drodze —
+ * zakładka, w której leży cały box, NIE jest brana pod uwagę: jej wynik jest
+ * liczony z jej własnego boxa i nie wolno go zmieniać tylko dlatego, że
+ * zakładka jest chwilowo nieaktywna (po powrocie nikt nie przeliczy ceny).
+ */
+function isHiddenWithinForm(box: HTMLElement): boolean {
+  const boundary = ".calculator-form, .dyp-tab, .tab-content, [role='tabpanel'], form";
+  for (let el: HTMLElement | null = box; el; el = el.parentElement) {
+    if (el !== box && el.matches(boundary)) return false;
+    if (el.hidden || el.style.display === "none") return true;
+    // Ukrycie klasą CSS (np. .is-hidden) — tylko dla elementów w dokumencie.
+    if (el.isConnected && getComputedStyle(el).display === "none") return true;
+  }
+  return false;
+}
+
+/**
+ * Reads which of a scope's rendered surcharge checkboxes are currently checked
+ * AND not hidden (ukryta dopłata się nie dolicza). `scope` is whatever contains
+ * the renderSurchargeCheckboxesHtml() output (a form container, a table row, ...).
+ */
 export function collectCheckedSurchargeIds(scope: ParentNode): string[] {
   const boxes = scope.querySelectorAll<HTMLInputElement>(".dyn-surcharge-check:checked");
   const ids: string[] = [];
   boxes.forEach((box) => {
+    if (isHiddenWithinForm(box)) return;
     const id = box.dataset.surchargeId;
     if (id) ids.push(id);
   });

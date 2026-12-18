@@ -17,6 +17,17 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-228 Dopłata globalna: jedno usuwanie, jedna karta, jeden kontener
+
+- **Data:** 2026-12-18 (zadanie Karola, Prompt 15)
+- **Problem:** ✕ wiersza `modifier-dyn-{id}` w tabeli cen usuwał samą stawkę, a wariant `__surcharge__{id}` zostawał, więc kalkulator pokazywał dopłatę „(+0%)”. Dopłaty globalne w kalkulatorze były gołymi checkboxami (w Dyplomach 4 dopłaty w pionie z dużymi odstępami), a we Wlepkach lądowały w grupie „Opcje dodatkowe”, która w trybie szt. jest ukryta, więc dopłata mogła się doliczać niewidocznie.
+- **Decyzja (usuwanie):** jedna funkcja `removeGlobalSurcharge(id)` w Ustawieniach (confirm → stawka, etykieta, wariant `__surcharge__{id}`, drafty). Wołają ją: select „Usuń dopłatę” + przycisk, ✕ przy wierszu `#surcharge-list` (aria-label „Usuń dopłatę {nazwa}”) oraz ✕ wiersza `modifier-dyn-*` w tabeli cen. Efekt po zapisie identyczny z każdej ścieżki.
+- **Decyzja (styl i miejsce):** `renderSurchargeCheckboxesHtml` zwraca jeden kontener `.surcharge-grid` (`repeat(auto-fill, minmax(min(200px,100%),1fr))`, gap 12px, ≤400 px jedna kolumna) z kartami `label.surcharge-option` (nazwa zawijana, procent pogrubiony w osobnej linii, widoczny focus). CSS tylko dla tych klas, w `docs/assets/styles.css`. Zachowane: `.dyn-surcharge-row`, `.dyn-surcharge-check`, `data-surcharge-id`, `id`/`for`, escapeHtml (Z-01). Kategoria bez dopłat renderuje pusty string (bez zmian).
+- **Decyzja (Wlepki):** kontener `#wlepki-surcharges` jest rodzeństwem BEZPOŚREDNIO ZA `#wlepki-modifiers-group` (nie w niej), więc jest widoczny w trybie szt. i m². Grupa, jej markup, CSS i `syncMode` bez zmian.
+- **Decyzja (ukryta dopłata):** `collectCheckedSurchargeIds` pomija zaznaczone checkboxy ukryte (`hidden`/`display:none`) przez kontener w obrębie własnego formularza; zakładka, w której leży cały box (Dyplomy/Laminowanie), NIE jest brana pod uwagę, bo wynik zakładki liczy się z jej własnego boxa i nikt nie przeliczy go po powrocie. Wybrano filtr zamiast „ukrycie odznacza”, bo nie zmienia stanu formularza.
+- **Nie zmienia:** żadnej kwoty (`applySurcharges`, stawki), fabrycznych `modifier-*`, CAD upload, schematu `VariantDefinition`, `gas/Code.gs`.
+- **Status:** OBOWIĄZUJE.
+
 ### D-227 Dopłata globalna: kategorie w polu zapasowym `legend` (przeżywają 16-kolumnowy GAS)
 
 - **Data:** 2026-12-18 (zadanie Karola)
