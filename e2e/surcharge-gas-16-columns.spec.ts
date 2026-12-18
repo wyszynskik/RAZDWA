@@ -227,7 +227,9 @@ test("dopłata przeżywa arkusz 16-kolumnowy: widoczna na świeżym stanowisku, 
 
   const checkbox = page.locator(`.dyn-surcharge-check[data-surcharge-id="${SURCHARGE_ID}"]`);
   await expect(checkbox).toHaveCount(1);
-  await expect(page.locator(".dyn-surcharge-row", { hasText: "Łatwo zmywalny klej (+10%)" })).toHaveCount(1);
+  await expect(
+    page.locator(".dyn-surcharge-row", { hasText: "Łatwo zmywalny klej (+10%)" })
+  ).toHaveCount(1);
 
   const before = await totalFromResult(page);
   await checkbox.check();

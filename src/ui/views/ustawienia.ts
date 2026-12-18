@@ -79,6 +79,7 @@ import {
   buildSurchargeVariant,
   buildSurchargeAssignmentKey,
   surchargeRateKey,
+  resolveSurchargeCategoryIds,
 } from "../../core/dynamicSurcharges";
 import {
   getSurchargeDrafts,
@@ -2662,8 +2663,10 @@ export function getSurchargeRowCategoriesText(key: string): string | null {
   const def = getSurchargeDefinitions().find((s) => s.id === id);
   const ids =
     def?.categoryIds ??
-    getSurchargeDrafts().find((d) => d.id === id)?.variant.appliesToCategoryIds ??
-    [];
+    (() => {
+      const draft = getSurchargeDrafts().find((d) => d.id === id);
+      return draft ? resolveSurchargeCategoryIds(draft.variant) : [];
+    })();
   if (ids.length === 0) return "brak przypisanej kategorii";
   const labels = ids.map((cid) => BASE_PRICE_CATEGORIES.find((c) => c.id === cid)?.label ?? cid);
   return `Kategorie: ${labels.join(", ")}`;
@@ -8560,7 +8563,7 @@ export const UstawieniaView: View = {
           id: d.id,
           label: d.variant.label || d.id,
           percent: d.percent,
-          categoryIds: d.variant.appliesToCategoryIds ?? [],
+          categoryIds: resolveSurchargeCategoryIds(d.variant),
           unsynced: true,
         });
       }
