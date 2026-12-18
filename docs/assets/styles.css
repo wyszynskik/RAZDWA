@@ -1450,8 +1450,32 @@ body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
   font-size: 12px;
   color: var(--text-secondary);
 }
+.surcharge-list-edit {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.surcharge-list-edit + .surcharge-list-del {
+  margin-left: 0;
+}
 .surcharge-list-del {
   margin-left: auto;
+}
+.surcharge-edit-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.surcharge-edit-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.surcharge-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 .surcharge-badge-unsynced {
   font-size: 11px;

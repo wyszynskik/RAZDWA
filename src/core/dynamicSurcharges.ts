@@ -290,3 +290,51 @@ export function buildSurchargeVariant(
     appliesToCategoryIds: categoryIds,
   };
 }
+
+/**
+ * Aktualizacja istniejącej definicji dopłaty (edycja z listy w Ustawieniach).
+ * Zmienia WYŁĄCZNIE label i kategorie (oba pola naraz: appliesToCategoryIds +
+ * pole zapasowe legend, D-227); key, createdAt, sortOrder itd. zostają, więc
+ * klucze __surcharge__{id} i modifier-dyn-{id} nie tracą powiązania.
+ */
+export function buildUpdatedSurchargeVariant(
+  existing: VariantDefinition,
+  label: string,
+  categoryIds: string[]
+): VariantDefinition {
+  const cats = Array.from(new Set(categoryIds));
+  return {
+    ...existing,
+    label,
+    legend: encodeSurchargeCategoriesLegend(cats),
+    appliesToCategoryIds: cats,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Kategorie obecne w `before`, a nieobecne w `after` (co zniknie po edycji). */
+export function diffRemovedSurchargeCategories(
+  before: readonly string[],
+  after: readonly string[]
+): string[] {
+  const kept = new Set(after);
+  return before.filter((id) => !kept.has(id));
+}
+
+/**
+ * Inna dopłata (id != selfId) o tym samym slugu lub etykiecie (bez rozróżniania
+ * wielkości liter) — nazwa zajęta. `slug` liczy wołający (slugifyKeySegment).
+ */
+export function findSurchargeNameCollision(
+  others: ReadonlyArray<{ id: string; label: string }>,
+  selfId: string,
+  newLabel: string,
+  newSlug: string
+): { id: string; label: string } | null {
+  const wanted = newLabel.trim().toLowerCase();
+  return (
+    others.find(
+      (o) => o.id !== selfId && (o.id === newSlug || o.label.trim().toLowerCase() === wanted)
+    ) ?? null
+  );
+}
