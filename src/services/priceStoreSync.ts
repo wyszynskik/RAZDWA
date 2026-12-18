@@ -182,6 +182,24 @@ export async function reconcilePriceStore(
 }
 
 /**
+ * Uzgadnia z IDB WYŁĄCZNIE jeden klucz (np. stawkę edytowanej dopłaty), bez
+ * dezaktywowania rekordów, których nie ma w przekazanej mapie — w przeciwieństwie
+ * do reconcilePriceStore, który traktuje brak klucza jako usunięcie.
+ */
+export async function reconcileSinglePrice(key: string, value: number | null): Promise<void> {
+  try {
+    const records = await priceStore.getAll();
+    const { puts } = planPriceStoreReconcile({ [key]: value }, records);
+    const mine = puts.filter((r) => r.label === key);
+    if (mine.length > 0) await priceStore.putMany(mine);
+  } catch (err) {
+    console.warn("[priceStoreSync] uzgodnienie pojedynczego klucza nie powiodło się:", err);
+  } finally {
+    await warmPriceCache();
+  }
+}
+
+/**
  * Kierunek odwrotny: aktywne rekordy z IDB → defaultPrices. Używane po pull
  * rekordów z GAS, żeby dane, które weszły do IDB, były też w źródle prawdy
  * (inaczej najbliższe uzgodnienie by je cofnęło).

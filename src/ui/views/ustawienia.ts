@@ -100,6 +100,7 @@ import {
   getPriceLabels,
   getPriceSubgroups,
   setPrice,
+  deletePriceLabel,
   setPriceLabels,
   setPriceSubgroups,
   resetPrices,
@@ -148,7 +149,11 @@ import {
   saveCatalogToAppsScript,
 } from "../../services/orderExportService";
 import { priceStore } from "../../services/priceStore";
-import { reconcilePriceStore, syncRecordToDefaultPrices } from "../../services/priceStoreSync";
+import {
+  reconcilePriceStore,
+  reconcileSinglePrice,
+  syncRecordToDefaultPrices,
+} from "../../services/priceStoreSync";
 import {
   buildTombstoneKey,
   isTombstoneKey,
@@ -8832,6 +8837,7 @@ export const UstawieniaView: View = {
         return;
       }
 
+      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       const rateKey = surchargeRateKey(surchargeId);
       if (rateKey in prices) {
         delete prices[rateKey];
@@ -8920,9 +8926,15 @@ export const UstawieniaView: View = {
       }
       if (rateKey in getDefaultPricesMap()) {
         // Cache IDB wygrywa z localStorage w resolveStoredPrice, więc po
-        // zapisie stawki uzgadniamy go z PEŁNĄ mapą cen (nie częściową).
+        // zapisie stawki uzgadniamy z IDB TEN JEDEN klucz (bez dezaktywacji reszty).
         setPrice(`defaultPrices.${rateKey}`, percent);
-        await reconcilePriceStore();
+        await reconcileSinglePrice(rateKey, percent);
+      }
+      // Etykieta wiersza stawki w tabeli cen pochodzi z nazwy dopłaty — stara
+      // zapisana etykieta nie może jej przesłaniać po zmianie nazwy.
+      if (label !== row.label) {
+        delete customPriceLabels[rateKey];
+        deletePriceLabel(rateKey);
       }
       return null;
     }
@@ -8933,15 +8945,38 @@ export const UstawieniaView: View = {
       if (focusId) {
         surchargeListEl
           ?.querySelector<HTMLButtonElement>(
-            `[data-action='edit-surcharge'][data-surcharge-id="${CSS.escape(focusId)}"]`
+            `[data-action='edit-surcharge'][data-surcharge-id="${focusId.replace(/["\\]/g, "\\$&")}"]`
           )
           ?.focus();
       }
     }
 
+    let surchargeEditBusy = false;
+
+    // Trwający „Zapisz cennik" zdejmuje znacznik dirty i czyści drafty po
+    // sukcesie — edycja w tym oknie zostałaby po cichu uznana za zapisaną.
+    function isCatalogSaveRunning(): boolean {
+      return container.querySelector<HTMLButtonElement>("#btn-save")?.disabled === true;
+    }
+
     async function submitSurchargeEdit(surchargeId: string): Promise<void> {
       const form = surchargeListEl?.querySelector<HTMLElement>("[data-surcharge-edit]");
-      if (!form) return;
+      if (!form || surchargeEditBusy) return;
+      if (isCatalogSaveRunning()) {
+        showAddErrorModal(
+          "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+        );
+        return;
+      }
+      surchargeEditBusy = true;
+      try {
+        await runSurchargeEditSubmit(surchargeId, form);
+      } finally {
+        surchargeEditBusy = false;
+      }
+    }
+
+    async function runSurchargeEditSubmit(surchargeId: string, form: HTMLElement): Promise<void> {
       const nameEl = form.querySelector<HTMLInputElement>(".surcharge-edit-name");
       const percentEl = form.querySelector<HTMLInputElement>(".surcharge-edit-percent");
       const categoryIds = Array.from(
@@ -8975,6 +9010,12 @@ export const UstawieniaView: View = {
           removeGlobalSurcharge(id);
           break;
         case "edit-surcharge":
+          if (isCatalogSaveRunning()) {
+            showAddErrorModal(
+              "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+            );
+            break;
+          }
           editingSurchargeId = id;
           refreshSurchargeList();
           surchargeListEl?.querySelector<HTMLInputElement>(".surcharge-edit-name")?.focus();
