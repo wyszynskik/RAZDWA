@@ -278,7 +278,7 @@ describe("Druk A4/A3 + skan — dopłaty globalne (core/dynamicSurcharges.ts)", 
       },
       pricing
     );
-    expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.4, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo((base.totalPrice as number) * 1.4, 2);
   });
 });
 
@@ -389,6 +389,6 @@ describe("Druk CAD — dopłaty globalne (core/dynamicSurcharges.ts)", () => {
       },
       pricing
     );
-    expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.4, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo((base.totalPrice as number) * 1.4, 2);
   });
 });

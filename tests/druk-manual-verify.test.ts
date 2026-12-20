@@ -24,10 +24,10 @@ describe("Druk A4/A3 - Weryfikacja dopłaty za zadruk >25%", () => {
     console.log(`10 stron zadrukowanych: 10 × 0.90 (150%) = 9.00 zł`);
     console.log(`RAZEM: 15.00 zł`);
     console.log(`\n--- Wynik z funkcji ---`);
-    console.log(`unitPrintPrice: ${result.unitPrintPrice.toFixed(2)} zł/str`);
-    console.log(`totalPrintPrice: ${result.totalPrintPrice.toFixed(2)} zł`);
+    console.log(`unitPrintPrice: ${result.unitPrintPrice!.toFixed(2)} zł/str`);
+    console.log(`totalPrintPrice: ${result.totalPrintPrice!.toFixed(2)} zł`);
     console.log(`surchargePrice (dopłata): ${result.surchargePrice.toFixed(2)} zł`);
-    console.log(`totalPrice: ${result.totalPrice.toFixed(2)} zł`);
+    console.log(`totalPrice: ${result.totalPrice!.toFixed(2)} zł`);
 
     // Weryfikacja poprawności
     expect(result.unitPrintPrice).toBe(0.6);
@@ -58,10 +58,10 @@ describe("Druk A4/A3 - Weryfikacja dopłaty za zadruk >25%", () => {
     console.log(`25 stron zadrukowanych: 25 × 0.525 (150%) = 13.125 zł`);
     console.log(`RAZEM: 39.375 zł → zaokrąglone 39.38 zł`);
     console.log(`\n--- Wynik z funkcji ---`);
-    console.log(`unitPrintPrice: ${result.unitPrintPrice.toFixed(2)} zł/str`);
-    console.log(`totalPrintPrice: ${result.totalPrintPrice.toFixed(2)} zł`);
+    console.log(`unitPrintPrice: ${result.unitPrintPrice!.toFixed(2)} zł/str`);
+    console.log(`totalPrintPrice: ${result.totalPrintPrice!.toFixed(2)} zł`);
     console.log(`surchargePrice (dopłata): ${result.surchargePrice.toFixed(2)} zł`);
-    console.log(`totalPrice: ${result.totalPrice.toFixed(2)} zł`);
+    console.log(`totalPrice: ${result.totalPrice!.toFixed(2)} zł`);
 
     // Weryfikacja poprawności
     expect(result.unitPrintPrice).toBe(0.35);
@@ -92,10 +92,10 @@ describe("Druk A4/A3 - Weryfikacja dopłaty za zadruk >25%", () => {
     console.log(`50 stron zadrukowanych: 50 × 3.00 (150%) = 150.00 zł`);
     console.log(`RAZEM: 150.00 zł`);
     console.log(`\n--- Wynik z funkcji ---`);
-    console.log(`unitPrintPrice: ${result.unitPrintPrice.toFixed(2)} zł/str`);
-    console.log(`totalPrintPrice: ${result.totalPrintPrice.toFixed(2)} zł`);
+    console.log(`unitPrintPrice: ${result.unitPrintPrice!.toFixed(2)} zł/str`);
+    console.log(`totalPrintPrice: ${result.totalPrintPrice!.toFixed(2)} zł`);
     console.log(`surchargePrice (dopłata): ${result.surchargePrice.toFixed(2)} zł`);
-    console.log(`totalPrice: ${result.totalPrice.toFixed(2)} zł`);
+    console.log(`totalPrice: ${result.totalPrice!.toFixed(2)} zł`);
 
     // Weryfikacja poprawności
     expect(result.unitPrintPrice).toBe(2.0);

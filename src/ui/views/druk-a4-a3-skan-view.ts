@@ -16,6 +16,7 @@ import {
   setButtonGuarded,
   isButtonGuardDisabled,
   mountInOptionsRegion,
+  renderPriceResult,
   updateSurchargeSummary,
 } from "../viewHelpers";
 
@@ -300,6 +301,30 @@ export const DrukA4A3SkanView: View = {
       };
 
       const result = calculateDrukA4A3Skan(currentOptions, pricing);
+
+      // D-102: ✕ usunęło wszystkie zakresy tego trybu×formatu — „—" i blokada
+      // koszyka zamiast wyjątku; reszta formularza liczy się dalej po zmianie opcji.
+      if (
+        result.totalPrice === null ||
+        result.baseTotal === null ||
+        result.unitPrintPrice === null ||
+        result.totalPrintPrice === null
+      ) {
+        currentResult = null;
+        if (breakdownDisplay) breakdownDisplay.style.display = "none";
+        resultDisplay.style.display = "block";
+        renderPriceResult({
+          totalPrice: null,
+          totalEl: totalPriceSpan,
+          button: addToCartBtn,
+          hintEl: printQtyHint,
+          unavailableHint: "Brak ceny druku dla tego trybu i formatu — uzupełnij w Ustawieniach",
+          placeholder: "—",
+        });
+        updateSurchargeSummary(resultDisplay, resultDisplay, []);
+        blockedHints = [printQtyHint];
+        return;
+      }
       currentResult = result;
 
       const sleeveUnit = Number(getPRICE()?.sleeve_price ?? 0.8);

@@ -20,7 +20,25 @@ export interface DrukA4A3SkanOptions {
   checkedSurchargeIds?: string[];
 }
 
-export function calculateDrukA4A3Skan(options: DrukA4A3SkanOptions, pricing?: any) {
+/** Pola `null` = brak ceny druku (D-102). */
+export interface DrukA4A3SkanResult {
+  totalPrice: number | null;
+  unitPrintPrice: number | null;
+  totalPrintPrice: number | null;
+  unitScanPrice: number;
+  totalScanPrice: number;
+  emailPrice: number;
+  stickerPrice: number;
+  sleevePrice: number;
+  sleeveQty: number;
+  surchargePrice: number;
+  baseTotal: number | null;
+}
+
+export function calculateDrukA4A3Skan(
+  options: DrukA4A3SkanOptions,
+  pricing?: any
+): DrukA4A3SkanResult {
   const format = options.format.toUpperCase() as "A4" | "A3";
   const printResult = calculateSimplePrint({
     mode: options.mode,
@@ -49,6 +67,24 @@ export function calculateDrukA4A3Skan(options: DrukA4A3SkanOptions, pricing?: an
   const requestedSleeveQty = Math.max(0, Math.floor(Number(options.sleeveQty ?? 0)));
   const sleeveQty = options.sleeve ? requestedSleeveQty : 0;
   const sleevePrice = sleeveQty > 0 ? sleeveUnitPrice * sleeveQty : 0;
+
+  // D-102: ✕ usunęło wszystkie zakresy tego trybu×formatu — brak ceny druku
+  // (null) zamiast wyjątku; widok pokaże „—" i zablokuje koszyk.
+  if (printResult.grandTotal === null || printResult.printTotal === null) {
+    return {
+      totalPrice: null,
+      unitPrintPrice: null,
+      totalPrintPrice: null,
+      unitScanPrice: scanResult.unitPrice,
+      totalScanPrice: scanResult.total,
+      emailPrice: printResult.emailTotal,
+      stickerPrice: parseFloat(stickerPrice.toFixed(2)),
+      sleevePrice: parseFloat(sleevePrice.toFixed(2)),
+      sleeveQty,
+      surchargePrice: parseFloat(printResult.inkTotal.toFixed(2)),
+      baseTotal: null,
+    };
+  }
 
   const baseTotal = printResult.grandTotal + scanResult.total + stickerPrice + sleevePrice;
   let finalTotal = baseTotal;
@@ -339,6 +375,14 @@ export const drukA4A3Category: CategoryModule = {
         scanQty,
         express,
       });
+
+      // D-102: brak ceny druku (✕ wszystkich zakresów) — „—", bez wyjątku.
+      if (currentResult.totalPrice === null) {
+        currentResult = null;
+        if (totalDisplay) totalDisplay.textContent = "—";
+        if (pricePerPageDisplay) pricePerPageDisplay.textContent = "—";
+        return;
+      }
 
       currentPrice = currentResult.totalPrice;
 

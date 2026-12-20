@@ -28,6 +28,18 @@ function storedPrice(key: string, defaultUnit: number): number {
   return resolveStoredPrice(key, defaultUnit);
 }
 
+/**
+ * Wynik druku A4/A3. Pola `null` = brak ceny (D-102: „—" i blokada koszyka);
+ * zdarza się tylko, gdy ✕ usunęło WSZYSTKIE zakresy danego trybu×formatu.
+ */
+export interface SimplePrintResult {
+  unitPrice: number | null;
+  printTotal: number | null;
+  emailTotal: number;
+  inkTotal: number;
+  grandTotal: number | null;
+}
+
 /** A4/A3 Print calculation logic */
 export function calculateSimplePrint(options: {
   mode: "bw" | "color";
@@ -36,7 +48,7 @@ export function calculateSimplePrint(options: {
   email: boolean;
   ink25: boolean;
   ink25Qty: number;
-}) {
+}): SimplePrintResult {
   const PRICE = getPRICE();
   if (options.pages <= 0) {
     return {
@@ -69,7 +81,11 @@ export function calculateSimplePrint(options: {
     const sorted = [...tiers].sort((a: any, b: any) => a.from - b.from);
     tier = sorted.find((t: any) => t.from >= options.pages) ?? sorted[sorted.length - 1];
   }
-  if (!tier) throw new Error("Brak progu cenowego dla druku.");
+  // Wszystkie zakresy trybu×formatu usunięte (✕): brak ceny zamiast wyjątku,
+  // żeby widok pokazał „—" i zablokował koszyk, a reszta formularza liczyła dalej.
+  if (!tier) {
+    return { unitPrice: null, printTotal: null, emailTotal: 0, inkTotal: 0, grandTotal: null };
+  }
 
   const printStorageKey = `druk-${modeKey}-${fmtKey}-${tierRange(tier.from, tier.to)}`;
   const unitPrice = storedPrice(printStorageKey, tier.unit);

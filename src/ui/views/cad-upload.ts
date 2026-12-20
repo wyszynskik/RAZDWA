@@ -270,6 +270,8 @@ export const CadUploadView: View = {
       let dpi = 300;
       let grandTotalColorVariant = 0;
       let grandTotalBwVariant = 0;
+      let colorUnavailable = false;
+      let bwUnavailable = false;
       const cadPricing: any = getPrice("drukCAD");
 
       const renderLegend = () => {
@@ -601,12 +603,13 @@ export const CadUploadView: View = {
        * obowiązującego progu. Nakład = Σ (strony × Ilość), więc kopie też liczą
        * się do progu i do sumy.
        */
-      function calculateA4Total(mode: "color" | "bw"): number {
+      function calculateA4Total(mode: "color" | "bw"): number | null {
         const totalA4Pages = files
           .filter((f) => f.format === "A4")
           .reduce((sum, f) => sum + f.pageCount * (f.printQty || 1), 0);
         if (totalA4Pages <= 0) return 0;
 
+        // null = brak ceny (✕ usunęło wszystkie zakresy tego trybu, D-102).
         return calculateSimplePrint({
           mode,
           format: "A4",
@@ -622,7 +625,7 @@ export const CadUploadView: View = {
        * tabeli). Używana do pokazania realnej kwoty PER WIERSZ — ten sam próg
        * co calculateA4Total, więc suma cen wierszy = calculateA4Total.
        */
-      function calculateA4UnitPrice(mode: "color" | "bw"): number {
+      function calculateA4UnitPrice(mode: "color" | "bw"): number | null {
         const totalA4Pages = files
           .filter((f) => f.format === "A4")
           .reduce((sum, f) => sum + f.pageCount * (f.printQty || 1), 0);
@@ -638,8 +641,14 @@ export const CadUploadView: View = {
         }).unitPrice;
       }
 
-      function calculateA4RowPrice(file: CadUploadFileEntry, mode: "color" | "bw"): number {
-        return calculateA4UnitPrice(mode) * file.pageCount * (file.printQty || 1);
+      function calculateA4RowPrice(file: CadUploadFileEntry, mode: "color" | "bw"): number | null {
+        const unit = calculateA4UnitPrice(mode);
+        return unit === null ? null : unit * file.pageCount * (file.printQty || 1);
+      }
+
+      /** Kwota albo „—" (brak ceny, D-102) — nigdy „0,00 zł" ani „NaN". */
+      function formatA4Price(value: number | null): string {
+        return value === null ? "—" : formatPLN(value);
       }
 
       function calculateRowTotal(
@@ -688,13 +697,13 @@ export const CadUploadView: View = {
                 Metoda: cennik Druk A4/A3, próg ilościowy od ${totalA4Pages} str. A4 łącznie w tabeli.
               </div>
               <div class="obliczenie-text">
-                🎨 Kolor: ${a4UnitColor.toFixed(2)} × ${file.pageCount} = ${formatPLN(a4RowColor)}
+                🎨 Kolor: ${a4UnitColor === null ? "—" : a4UnitColor.toFixed(2)} × ${file.pageCount} = ${formatA4Price(a4RowColor)}
               </div>
               <div class="obliczenie-text">
-                ⚫ Czarny: ${a4UnitBw.toFixed(2)} × ${file.pageCount} = ${formatPLN(a4RowBw)}
+                ⚫ Czarny: ${a4UnitBw === null ? "—" : a4UnitBw.toFixed(2)} × ${file.pageCount} = ${formatA4Price(a4RowBw)}
               </div>
               <div class="obliczenie-cena">
-                🎨 ${formatPLN(a4RowColor)} &nbsp;|&nbsp; ⚫ ${formatPLN(a4RowBw)}
+                🎨 ${formatA4Price(a4RowColor)} &nbsp;|&nbsp; ⚫ ${formatA4Price(a4RowBw)}
               </div>
               ${buildSourceFileBreakdownHtml(file)}
             </div>
@@ -778,7 +787,7 @@ export const CadUploadView: View = {
             const fBw = isFA4
               ? calculateA4RowPrice(f, "bw")
               : calculateRowTotal(f, "bw", surcharge);
-            return `<div class="cad-source-breakdown-row">${escapeHtml(formatLabel(f.format))}: ${f.pageCount} str. — 🎨 ${formatPLN(fColor)} / ⚫ ${formatPLN(fBw)}</div>`;
+            return `<div class="cad-source-breakdown-row">${escapeHtml(formatLabel(f.format))}: ${f.pageCount} str. — 🎨 ${formatA4Price(fColor)} / ⚫ ${formatA4Price(fBw)}</div>`;
           })
           .join("");
 
@@ -894,8 +903,8 @@ export const CadUploadView: View = {
           </td>
           <td class="col-price">
             <div class="cad-price-cell">
-              <div class="cad-price-line"><span>🎨 Kolor</span><strong>${formatPLN(rowColor)}</strong></div>
-              <div class="cad-price-line"><span>⚫ Cz-B</span><strong>${formatPLN(rowBw)}</strong></div>
+              <div class="cad-price-line"><span>🎨 Kolor</span><strong>${formatA4Price(rowColor)}</strong></div>
+              <div class="cad-price-line"><span>⚫ Cz-B</span><strong>${formatA4Price(rowBw)}</strong></div>
             </div>
           </td>
           <td class="col-remove">
@@ -939,8 +948,12 @@ export const CadUploadView: View = {
         // — dlatego dodawane PO pomnożeniu przez surcharge powyżej.
         const a4ColorSubtotal = calculateA4Total("color");
         const a4BwSubtotal = calculateA4Total("bw");
-        totalPrintColorVariant += a4ColorSubtotal;
-        totalPrintBwVariant += a4BwSubtotal;
+        // Brak ceny A4 w jednym trybie blokuje tylko ten wariant (D-102): suma
+        // nie dostaje wtedy 0 zł, tylko „—" i wyłączony przycisk wyboru.
+        colorUnavailable = a4ColorSubtotal === null;
+        bwUnavailable = a4BwSubtotal === null;
+        totalPrintColorVariant += a4ColorSubtotal ?? 0;
+        totalPrintBwVariant += a4BwSubtotal ?? 0;
 
         const emailFee = optEmail?.checked ? resolveStoredPrice("druk-email", 1) : 0;
         const extraServicesTotal = getExtraServicesTotal();
@@ -973,12 +986,12 @@ export const CadUploadView: View = {
         const totalBwEl = container.querySelector<HTMLElement>("#results-total-bw");
 
         if (totalColorEl) {
-          totalColorEl.textContent = formatPLN(grandTotalColorVariant);
+          totalColorEl.textContent = colorUnavailable ? "—" : formatPLN(grandTotalColorVariant);
           const colorRow = totalColorEl.closest("tr") as HTMLElement;
           if (colorRow) colorRow.style.display = files.length > 0 ? "" : "none";
         }
         if (totalBwEl) {
-          totalBwEl.textContent = formatPLN(grandTotalBwVariant);
+          totalBwEl.textContent = bwUnavailable ? "—" : formatPLN(grandTotalBwVariant);
           const bwRow = totalBwEl.closest("tr") as HTMLElement;
           if (bwRow) bwRow.style.display = files.length > 0 ? "" : "none";
         }
@@ -988,11 +1001,15 @@ export const CadUploadView: View = {
         const selectColorBtn = container.querySelector<HTMLButtonElement>("#selectColor");
         const selectBwBtn = container.querySelector<HTMLButtonElement>("#selectBw");
 
-        if (selectColorPrice) selectColorPrice.textContent = formatPLN(grandTotalColorVariant);
-        if (selectBwPrice) selectBwPrice.textContent = formatPLN(grandTotalBwVariant);
+        if (selectColorPrice)
+          selectColorPrice.textContent = colorUnavailable ? "—" : formatPLN(grandTotalColorVariant);
+        if (selectBwPrice)
+          selectBwPrice.textContent = bwUnavailable ? "—" : formatPLN(grandTotalBwVariant);
 
         if (selectColorBtn) selectColorBtn.style.display = files.length > 0 ? "" : "none";
         if (selectBwBtn) selectBwBtn.style.display = files.length > 0 ? "" : "none";
+        if (selectColorBtn) selectColorBtn.disabled = colorUnavailable;
+        if (selectBwBtn) selectBwBtn.disabled = bwUnavailable;
 
         // Update skan/skladanie monitor
         const cadExtrasMonitor = container.querySelector<HTMLElement>("#cadExtrasMonitor");
@@ -1090,9 +1107,10 @@ export const CadUploadView: View = {
         }
 
         if (grandTotal) {
-          grandTotal.textContent = formatPLN(
-            getMode() === "color" ? grandTotalColorVariant : grandTotalBwVariant
-          );
+          const modeUnavailable = getMode() === "color" ? colorUnavailable : bwUnavailable;
+          grandTotal.textContent = modeUnavailable
+            ? "—"
+            : formatPLN(getMode() === "color" ? grandTotalColorVariant : grandTotalBwVariant);
         }
 
         if (summaryPanel) {
@@ -1281,8 +1299,8 @@ export const CadUploadView: View = {
           const priceCell = rowEl.querySelector<HTMLElement>(".cad-price-cell");
           if (priceCell) {
             priceCell.innerHTML =
-              `<div class="cad-price-line"><span>🎨 Kolor</span><strong>${formatPLN(rowColor)}</strong></div>` +
-              `<div class="cad-price-line"><span>⚫ Cz-B</span><strong>${formatPLN(rowBw)}</strong></div>`;
+              `<div class="cad-price-line"><span>🎨 Kolor</span><strong>${formatA4Price(rowColor)}</strong></div>` +
+              `<div class="cad-price-line"><span>⚫ Cz-B</span><strong>${formatA4Price(rowBw)}</strong></div>`;
           }
         });
 
@@ -1498,6 +1516,8 @@ export const CadUploadView: View = {
             return;
           }
 
+          // D-102: wariant bez ceny A4 (✕ wszystkich zakresów) nie trafia do koszyka.
+          if (mode === "color" ? colorUnavailable : bwUnavailable) return;
           const grandTotalPrice = mode === "color" ? grandTotalColorVariant : grandTotalBwVariant;
           const totalFolding = files.reduce((sum, f) => sum + f.foldingPrice, 0);
           const totalScan = files.reduce((sum, f) => sum + f.scanPrice, 0);

@@ -851,3 +851,38 @@ describe("Dodaj ponownie po ✕ — cena z klucza po reload i po arkuszu (16 kat
     });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Siatka regresji (prompt 17): kwoty w stanie czystym (bez ✕, bez dodanych
+// kluczy) dla szerokiej siatki ilości. Uruchamiana tylko z SIATKA_OUT=<plik>;
+// wynik „przed” (origin/main) i „po” (gałąź) porównuje się diffem JSON.
+// ---------------------------------------------------------------------------
+describe.skipIf(!process.env.SIATKA_OUT)("Siatka regresji — stan czysty", () => {
+  beforeEach(() => {
+    stubStorage();
+  });
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("zrzut kwot", async () => {
+    await newSession();
+    const grid: number[] = [];
+    for (let x = 1; x <= 60; x++) grid.push(x);
+    for (const x of [75, 100, 150, 200, 250, 300, 500, 750, 999, 1000, 1500, 2000, 5000, 7500]) {
+      grid.push(x);
+    }
+    const out: Record<string, Array<[number, number | null | string]>> = {};
+    for (const probe of PROBES) {
+      const id = `${probe.category}|${probe.key}`;
+      out[id] = [];
+      for (const x of grid) {
+        const r = await read(probe, x);
+        out[id].push([x, r.threw ? `ERR:${r.threw}` : r.value]);
+      }
+    }
+    writeFileSync(process.env.SIATKA_OUT as string, JSON.stringify(out, null, 1));
+  });
+});
