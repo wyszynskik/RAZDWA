@@ -5,6 +5,7 @@ import {
   getWfScanPricePerCm,
   getBIZ,
   pickTier,
+  appendStoredAdjacentRanges,
   isStoredPriceTombstoned,
   resolveStoredPrice,
   money,
@@ -59,11 +60,34 @@ export function calculateSimplePrint(options: {
       grandTotal: options.email ? PRICE.email_price : 0,
     };
   }
-  const allTiers = (PRICE.print as any)[options.mode][options.format];
+  const factoryTiers = (PRICE.print as any)[options.mode][options.format];
 
   // Map to storage key: druk-{bw|kolor}-{a4|a3}-{range}
   const modeKey = options.mode === "bw" ? "bw" : "kolor";
   const fmtKey = options.format.toLowerCase();
+
+  // Część B (prompt 17): nowy zakres dopisany w Ustawieniach (klucz
+  // druk-{tryb}-{format}-{od}-{do} | -{od}+) wchodzi do tablicy zakresów, o ile
+  // nie nachodzi na żywy zakres. Bez dopisanych kluczy `allTiers` to dokładnie
+  // tablica fabryczna.
+  const rangePrefix = `druk-${modeKey}-${fmtKey}`;
+  const toRange = (t: { from: number; to: number; unit: number }) => ({
+    min: t.from,
+    max: t.to > 50000 ? null : t.to,
+    price: t.unit,
+  });
+  const liveRanges = factoryTiers
+    .filter((t: any) => !isStoredPriceTombstoned(`${rangePrefix}-${tierRange(t.from, t.to)}`))
+    .map(toRange);
+  const addedRanges = appendStoredAdjacentRanges(
+    rangePrefix,
+    factoryTiers.map(toRange),
+    liveRanges
+  ).filter((r) => !liveRanges.some((l: any) => l.min === r.min && l.max === r.max));
+  const allTiers = [
+    ...factoryTiers,
+    ...addedRanges.map((r) => ({ from: r.min, to: r.max ?? 999999, unit: r.price })),
+  ];
 
   // D-224: zakres z trwałym usunięciem (znacznik __deleted__) wypada z tabeli.
   // Gdy cokolwiek usunięto, ilość spoza pozostałych zakresów liczy się z
@@ -77,7 +101,7 @@ export function calculateSimplePrint(options: {
       )
   );
   let tier = pickTier(tiers, options.pages);
-  if (!tier && tiers.length !== allTiers.length && tiers.length > 0) {
+  if (!tier && (tiers.length !== allTiers.length || addedRanges.length > 0) && tiers.length > 0) {
     const sorted = [...tiers].sort((a: any, b: any) => a.from - b.from);
     tier = sorted.find((t: any) => t.from >= options.pages) ?? sorted[sorted.length - 1];
   }

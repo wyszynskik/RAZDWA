@@ -2,6 +2,7 @@ import { calculatePrice } from "../core/pricing";
 import { PriceTable } from "../core/types";
 import { getPrice } from "../services/priceService";
 import {
+  appendStoredAdjacentRanges,
   getInterpolatedPrice,
   isStoredPriceTombstoned,
   mergeStoredNumericTiers,
@@ -88,44 +89,6 @@ export function resolveWlepkiGroupTiers(material: MaterialDefinition): any[] {
   const storagePrefix = getWlepkiGroupKeyBase(material.id);
   const overridden = overrideTiersWithStoredPrices(storagePrefix, material.tiers);
   return appendStoredAdjacentRanges(storagePrefix, material.tiers, overridden);
-}
-
-/**
- * Nowe zakresy m² dopisane w Ustawieniach do grupy fabrycznej (model „sąsiedni
- * zakres", D-224). Dopisujemy tylko poprawne, kanoniczne klucze
- * `{prefiks}-{od}-{do}` / `{prefiks}-{od}+` z dodatnią ceną, bez nagrobka i bez
- * nakładania się na żywy zakres — dzięki temu kwoty istniejących zakresów
- * nigdy się nie zmieniają.
- */
-function appendStoredAdjacentRanges(
-  storagePrefix: string,
-  factoryTiers: Array<{ min: number; max: number | null; price: number }>,
-  live: Array<{ min: number; max: number | null; price: number }>
-): Array<{ min: number; max: number | null; price: number }> {
-  const factoryKeys = new Set(
-    factoryTiers.map((t) => `${storagePrefix}-${buildTierSuffix(t.min, t.max)}`)
-  );
-  const candidates: Array<{ min: number; max: number | null; price: number }> = [];
-  for (const [key, value] of Object.entries(readStoredPrices())) {
-    if (!key.startsWith(`${storagePrefix}-`) || factoryKeys.has(key)) continue;
-    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
-    const suffix = key.slice(storagePrefix.length + 1);
-    const range = parseTierSuffix(suffix);
-    if (!range || range.min < 1 || buildTierSuffix(range.min, range.max) !== suffix) continue;
-    if (range.max !== null && range.max <= range.min) continue;
-    if (isStoredPriceTombstoned(key)) continue;
-    candidates.push({ ...range, price: value });
-  }
-  if (candidates.length === 0) return live;
-
-  const accepted = [...live];
-  const overlaps = (a: { min: number; max: number | null }, b: typeof a) =>
-    a.min <= (b.max ?? Number.POSITIVE_INFINITY) && b.min <= (a.max ?? Number.POSITIVE_INFINITY);
-  for (const candidate of candidates.sort((a, b) => a.min - b.min)) {
-    if (accepted.some((t) => overlaps(t, candidate))) continue;
-    accepted.push(candidate);
-  }
-  return accepted.sort((a, b) => a.min - b.min);
 }
 
 /**

@@ -7,6 +7,7 @@ import {
 } from "../services/priceService";
 import { priceStore } from "../services/priceStore";
 import { collectTombstonedKeys, originalKeyFromTombstone } from "./tombstones";
+import { buildTierSuffix, parseTierSuffix } from "./variantKeys";
 
 export function money(n: any) {
   return (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
@@ -463,6 +464,59 @@ export function overrideTiersWithStoredPrices(
       const key = `${prefix}-${tierSuffix(tier)}`;
       return typeof stored[key] === "number" ? { ...tier, price: stored[key] } : tier;
     });
+}
+
+/**
+ * Nowe zakresy m² dopisane w Ustawieniach do grupy fabrycznej (model „sąsiedni
+ * zakres", D-224). Dopisujemy tylko poprawne, kanoniczne klucze
+ * `{prefiks}-{od}-{do}` / `{prefiks}-{od}+` z dodatnią ceną, bez nagrobka i bez
+ * nakładania się na żywy zakres — dzięki temu kwoty istniejących zakresów
+ * nigdy się nie zmieniają. Wspólne dla Wlepek m², Solwentu, Bannera, Rollupa,
+ * Folii szronionej i Druku A4/A3 (prompt 17, część B).
+ */
+export function appendStoredAdjacentRanges(
+  storagePrefix: string,
+  factoryTiers: Array<{ min: number; max: number | null; price: number }>,
+  live: Array<{ min: number; max: number | null; price: number }>
+): Array<{ min: number; max: number | null; price: number }> {
+  const factoryKeys = new Set(
+    factoryTiers.map((t) => `${storagePrefix}-${buildTierSuffix(t.min, t.max)}`)
+  );
+  const candidates: Array<{ min: number; max: number | null; price: number }> = [];
+  for (const [key, value] of Object.entries(readStoredPrices())) {
+    if (!key.startsWith(`${storagePrefix}-`) || factoryKeys.has(key)) continue;
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
+    const suffix = key.slice(storagePrefix.length + 1);
+    const range = parseTierSuffix(suffix);
+    if (!range || range.min < 1 || buildTierSuffix(range.min, range.max) !== suffix) continue;
+    if (range.max !== null && range.max <= range.min) continue;
+    if (isStoredPriceTombstoned(key)) continue;
+    candidates.push({ ...range, price: value });
+  }
+  if (candidates.length === 0) return live;
+
+  const accepted = [...live];
+  const overlaps = (a: { min: number; max: number | null }, b: typeof a) =>
+    a.min <= (b.max ?? Number.POSITIVE_INFINITY) && b.min <= (a.max ?? Number.POSITIVE_INFINITY);
+  for (const candidate of candidates.sort((a, b) => a.min - b.min)) {
+    if (accepted.some((t) => overlaps(t, candidate))) continue;
+    accepted.push(candidate);
+  }
+  return accepted.sort((a, b) => a.min - b.min);
+}
+
+/**
+ * `overrideTiersWithStoredPrices` + nowe zakresy dopisane w Ustawieniach
+ * (model „sąsiedni zakres", D-224). Idempotentne: klucz zakresu, który jest już
+ * w `tiers`, nie jest dopisywany drugi raz, więc można je wołać na wyniku
+ * poprzedniego wywołania. Osobna funkcja (nie zmiana overrideTiers…), bo ta jest
+ * też używana przez kategorie spoza zakresu części B (np. Laminowanie).
+ */
+export function overrideTiersWithStoredPricesAndRanges(
+  prefix: string,
+  tiers: Array<{ min: number; max: number | null; price: number }>
+): Array<{ min: number; max: number | null; price: number }> {
+  return appendStoredAdjacentRanges(prefix, tiers, overrideTiersWithStoredPrices(prefix, tiers));
 }
 
 /**

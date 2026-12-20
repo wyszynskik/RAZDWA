@@ -1,7 +1,7 @@
 import { getPrice } from "../services/priceService";
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
-import { overrideTiersWithStoredPrices, resolveStoredPrice } from "../core/compat";
+import { overrideTiersWithStoredPricesAndRanges, resolveStoredPrice } from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -32,7 +32,7 @@ export function getRollUpFormats(): MaterialDefinition[] {
     })
   );
   return getCombinedMaterials("rollup", staticFormats, (m) =>
-    overrideTiersWithStoredPrices(`rollup-${m.id}`, m.tiers)
+    overrideTiersWithStoredPricesAndRanges(`rollup-${m.id}`, m.tiers)
   );
 }
 
@@ -90,7 +90,7 @@ export function calculateRollUp(options: RollUpOptions): CalculationResult {
       title: `Roll-up Komplet (${material.name})`,
       unit: "szt",
       pricing: "per_unit",
-      tiers: overrideTiersWithStoredPrices(`rollup-${options.format}`, material.tiers),
+      tiers: overrideTiersWithStoredPricesAndRanges(`rollup-${options.format}`, material.tiers),
       modifiers: [
         {
           id: "express",

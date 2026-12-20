@@ -1,7 +1,7 @@
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { overrideTiersWithStoredPrices, resolveStoredPrice } from "../core/compat";
+import { overrideTiersWithStoredPricesAndRanges, resolveStoredPrice } from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -27,7 +27,7 @@ export interface BannerOptions {
  * do statycznej bazy mirrorował żywą cenę wszędzie, nie tylko przy checkout.
  */
 export function resolveStaticBannerTiers(material: MaterialDefinition): MaterialTier[] {
-  return overrideTiersWithStoredPrices(`banner-${material.id}`, material.tiers);
+  return overrideTiersWithStoredPricesAndRanges(`banner-${material.id}`, material.tiers);
 }
 
 export function calculateBanner(options: BannerOptions): CalculationResult {
@@ -45,7 +45,7 @@ export function calculateBanner(options: BannerOptions): CalculationResult {
     title: tableData.title,
     unit: tableData.unit,
     pricing: tableData.pricing,
-    tiers: overrideTiersWithStoredPrices(`banner-${options.material}`, materialData.tiers),
+    tiers: overrideTiersWithStoredPricesAndRanges(`banner-${options.material}`, materialData.tiers),
     modifiers: withResolvedExpress(
       tableData.modifiers.map((m: any) => {
         if (m.id === "oczkowanie") {
