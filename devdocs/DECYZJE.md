@@ -17,6 +17,20 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-231 Trwałe ✕ w pozostałych kategoriach i pozycjach płaskich (Plan E domknięty)
+
+- **Data:** 2026-12-20 (decyzje Karola: reguły 1 i 2, „brakująca cena nigdy nie liczy się z innego wariantu ani innej pozycji")
+- **Decyzja:** ✕ w Ustawieniach działa trwale (nagrobek `__deleted__`) we WSZYSTKICH zakładkach: Plakaty WF, Druk A4/A3 (zakresy skanowania i dodatki), Druk CAD (+ CAD Upload), Laminowanie (usługi intro, oprawy, bindowanie), Banner (oczkowanie), Roll-up (wymiana wkładu), Artykuły, Usługi, koperty. Ponowne dodanie tego samego klucza zdejmuje nagrobek. Żadna opcja wyboru nie znika z formularza (Canvas z D-230 zostaje wyjątkiem, bo tak zdecydowano osobno).
+- **Reguła 1 — pozycja główna** (bez niej nie ma wyniku): pozycja zostaje na liście, cena „—", koszyk zablokowany (D-102); reszta formularza liczy się normalnie. Dotyczy: rozmiary Plakatów WF (`plakaty-format-*`), stawki formatów Druku CAD (`druk-cad-{bw|kolor}-{fmt|mb}-*`), wariant oprawy/bindowania Laminowania (`laminowanie-oprawa-*`, `laminowanie-bindowanie-*`; dopłata za grubość z ✕ blokuje całą oprawę), Artykuły (`artykuly-*`), Usługi (`uslugi-*`), koperty (`artykuly-koperta-*`), skanowanie gdy ✕ obejmuje wszystkie zakresy wybranego typu.
+- **Reguła 2 — opcja doliczana** (checkbox lub usługa dodatkowa): zostaje w tym samym miejscu, wyszarzona (disabled + aria-disabled) z dopiskiem „niedostępne"; nie da się jej zaznaczyć, nic nie dolicza, zaznaczona w chwili wczytania jest odznaczana; legenda pokazuje „—". Koszyk nie jest blokowany. Dotyczy: `druk-email`, `druk-label-sticker`, `druk-koszulka`, `cad-klient-skladanie`, `cad-nieformatowe-skladanie`, `cad-paski-wzmacniajace`, `cad-skanowanie`, `cad-fold-*` (składanie per plik), `laminowanie-intro-*` (opcja listy wyboru: disabled + „(niedostępne)"), `laminowanie-oprawa-twarda-rozszycie` / `-ponowne-zszycie`, płyta CD w oprawach (`artykuly-plyty-cd`), `banner-oczkowanie`, wymiana wkładu Roll-up (✕ którejkolwiek z `rollup-wymiana-labor` / `-m2`, opcja listy wyboru).
+- **Sąsiedni zakres (D-224):** `skan-(auto|reczne)-*` — ilość spoza pozostałych zakresów liczy się z następnego wyższego, a gdy go brak z ostatniego niższego; wszystkie zakresy usunięte → „—".
+- **Łańcuch płyty CD:** po ✕ `artykuly-plyty-cd` opcja płyty w oprawach jest niedostępna; ✕ `uslugi-archiwizacja-cd` nie zmienia jej ceny i nigdy nie liczy się z `artykuly-plyty-dvd`. Bez ✕ kwota bez zmian.
+- **Kontrakt techniczny:** kategorie w `TOMBSTONE_ALLOWED_CATEGORIES` + regex w `SUPPRESSED_KEY_FAMILIES` (pokrycie: plakaty-wf 32/32, druk-a4-a3 37/38 — poza rodziną tylko `modifier-druk-zadruk25`, druk-cad 38/38, laminowanie 57/57, banner 7/7, rollup 10/10, artykuly 20/20, uslugi 18/18, koperty 4/4); odczyt przez `resolveStoredPriceOrNull` / `resolveOptionalRate`; wspólny helper UI `ui/optionUnavailable.ts` wołany centralnie z routera. `modifier-*` i etykiety poza zakresem (kolejny krok planu).
+- **Znane odstępstwa:** formularz skanu WF w Druku CAD (`calculateWfScan`) nie czyta nadpisania `cad-skanowanie` (CAD Upload czyta) — istniejąca rozbieżność, nietknięta (zmieniłaby kwoty bez ✕); ✕ działa w obu. Pozycje bez ścieżki „Dodaj ponownie" w kreatorze (picker buduje inny klucz): `druk-email`, `druk-label-sticker`, `druk-koszulka`, `banner-oczkowanie`, statyczne `laminowanie-intro-*` — cofnięcie ✕ wymaga dopisania klucza w arkuszu albo rozszerzenia kreatora (osobne zadanie).
+- **Dowód „kwoty bez zmian":** siatka 2242 punktów (stan fabryczny i z nadpisaniami) przed vs po = 0 różnic (`tests/siatkaReszta.test.ts`, `SIATKA_RESZTA_OUT=<plik>`).
+- **Status planu E (`devdocs/plans/E-trwale-usuwanie.md`):** ZREALIZOWANY — PR #312, #329, ten PR; Broszury nieaktualne po D-218.
+- **Status:** OBOWIĄZUJE
+
 ### D-230 Kontrakt ✕ / dodaj próg: Canvas znika z wyboru, Druk bez wyjątku, nowy zakres czytany w 5 kategoriach
 
 - **Data:** 2026-12-20 (decyzja Karola: Canvas; część B potwierdzona tego dnia)

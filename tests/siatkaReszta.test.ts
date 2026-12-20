@@ -36,7 +36,9 @@ async function snapshot(withOverrides: boolean): Promise<Grid> {
   const op = await import("../src/core/orphanedPriceKeys");
   if (withOverrides) {
     const factory = op.getFactoryDefaultPricesMap() as Record<string, number | null>;
-    const next: Record<string, number | null> = { ...(ps.getPrice("defaultPrices") as never) };
+    const next: Record<string, number | null> = {
+      ...(ps.getPrice("defaultPrices") as Record<string, number | null>),
+    };
     for (const [k, v] of Object.entries(factory)) {
       if (typeof v !== "number" || !OVERRIDE_KEYS.test(k)) continue;
       next[k] = parseFloat((v * 1.37 + 0.11).toFixed(2));
