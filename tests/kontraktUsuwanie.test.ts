@@ -24,6 +24,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { buildUniquePriceKey, buildUniqueQuantityKey } from "../src/core/variantKeys";
 import { join } from "node:path";
 
 // ---------------------------------------------------------------------------
@@ -735,4 +736,118 @@ describe("Bramka nagrobka obejmuje wszystkie fabryczne progi", () => {
       }
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// „Dodaj ponownie” po ✕ (prompt 17, A3): ta sama ścieżka co kreator — klucz
+// budowany builderami handlera, zdjęcie nagrobka (LIFT) i zapis ceny.
+// ---------------------------------------------------------------------------
+
+interface WizardKey {
+  mode: "qty" | "name";
+  prefix: string;
+  input: string;
+}
+
+/** Jak handler dobiera tryb i prefiks (ustawienia.ts ~7503). Brak wpisu = klucz zapisywany wprost. */
+const WIZARD_KEYS: Record<string, WizardKey> = {
+  "zaproszenia-a6-single-normal-32": {
+    mode: "qty",
+    prefix: "zaproszenia-a6-single-normal-",
+    input: "32",
+  },
+  "ulotki-jed-a6-60": { mode: "qty", prefix: "ulotki-jed-a6-", input: "60" },
+  "wizytowki-85x55-none-150szt": { mode: "qty", prefix: "wizytowki-85x55-none-", input: "150" },
+  "dyplomy-qty-15": { mode: "qty", prefix: "dyplomy-qty-", input: "15" },
+  "dyplomy-eko-A4-qty-30": { mode: "qty", prefix: "dyplomy-eko-A4-qty-", input: "30" },
+  "plakaty-duzy-canon-a4-200-kreda-200-60": {
+    mode: "qty",
+    prefix: "plakaty-duzy-canon-a4-200-kreda-200-",
+    input: "60",
+  },
+  "vouchery-15-jed": { mode: "qty", prefix: "vouchery-jed-", input: "15" },
+  "druk-bw-a4-6-20": { mode: "name", prefix: "druk-bw-a4-", input: "6-20" },
+  "laminowanie-a4-51-100": { mode: "name", prefix: "laminowanie-a4-", input: "51-100" },
+  "solwent-150g-10-20": { mode: "name", prefix: "solwent-150g-", input: "10-20" },
+  "banner-powlekany-26-50": { mode: "name", prefix: "banner-powlekany-", input: "26-50" },
+  "rollup-100x200-6-10": { mode: "name", prefix: "rollup-100x200-", input: "6-10" },
+  "folia-szroniona-wydruk-6-25": { mode: "name", prefix: "folia-szroniona-wydruk-", input: "6-25" },
+  "wycinanie-folii-kolorowa": { mode: "name", prefix: "wycinanie-folii-", input: "kolorowa" },
+  "canvas-framed-70x50": { mode: "name", prefix: "canvas-framed-", input: "70x50" },
+};
+
+const readdMismatches: string[] = [];
+
+describe("Dodaj ponownie po ✕ — cena z klucza po reload i po arkuszu (16 kategorii)", () => {
+  beforeEach(() => {
+    stubStorage();
+  });
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  afterAll(() => {
+    if (readdMismatches.length > 0) {
+      console.info(`Kreator buduje inny klucz niż fabryczny:\n${readdMismatches.join("\n")}`);
+    }
+  });
+
+  for (const probe of PROBES) {
+    it(`${probe.category}: ${probe.key}`, async () => {
+      storage = {};
+      let s = await newSession();
+      const factory = s.op.getFactoryDefaultPricesMap() as PriceMap;
+      const factoryValue = factory[probe.key] as number;
+      expect(typeof factoryValue).toBe("number");
+      const base = (await read(probe, probe.mid)).value as number;
+
+      simulateDelete(s, probe, "handler");
+
+      // Ścieżka kreatora: klucz z builderów handlera na mapie po ✕.
+      const afterCross: PriceMap = { ...(s.ps.getPrice("defaultPrices") as PriceMap) };
+      const wiz = WIZARD_KEYS[probe.key];
+      const builtKey = wiz
+        ? wiz.mode === "qty"
+          ? buildUniqueQuantityKey(probe.category, wiz.prefix, wiz.input, afterCross)
+          : buildUniquePriceKey(wiz.prefix, wiz.input, afterCross)
+        : probe.key;
+      if (builtKey !== probe.key)
+        readdMismatches.push(`${probe.category}: ${probe.key} → ${builtKey}`);
+      expect(builtKey, `kreator buduje klucz ${probe.key}`).toBe(probe.key);
+
+      const entered = factoryValue + 7;
+      const readd: PriceMap = { ...afterCross };
+      readd[builtKey] = entered;
+      delete readd[s.ts.buildTombstoneKey(builtKey)];
+      s.ps.setPrice("defaultPrices", readd);
+      const saved: PriceMap = { ...(s.ps.getPrice("defaultPrices") as PriceMap) };
+
+      const afterReadd = await read(probe, probe.mid);
+      expect(afterReadd.value, "po dodaniu ponownie").not.toBeNull();
+      expect(afterReadd.value as number).toBeGreaterThan(0);
+      expect(close(afterReadd.value as number, base), "cena z wpisanego klucza ≠ fabryczna").toBe(
+        false
+      );
+
+      s = await newSession();
+      const afterReload = await read(probe, probe.mid);
+      expect(close(afterReload.value as number, afterReadd.value as number), "po reload").toBe(
+        true
+      );
+
+      const pull = await s.cs.applyCatalogState(makeRemote(saved));
+      expect(pull.ok).toBe(true);
+      const afterPull = await read(probe, probe.mid);
+      expect(close(afterPull.value as number, afterReadd.value as number), "po arkuszu").toBe(true);
+
+      // Sanity: ta sama ścieżka z wartością fabryczną wraca dokładnie do bazy.
+      const restore: PriceMap = { ...saved, [builtKey]: factoryValue };
+      s.ps.setPrice("defaultPrices", restore);
+      expect(close((await read(probe, probe.mid)).value as number, base), "wartość fabryczna").toBe(
+        true
+      );
+    });
+  }
 });
