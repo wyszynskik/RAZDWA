@@ -3,7 +3,12 @@ import { autoCalc } from "../autoCalc";
 import { calculateDrukA4A3Skan } from "../../categories/druk-a4-a3-skan";
 import { formatPLN } from "../../core/money";
 import categories from "../../../data/categories.json";
-import { getPRICE, resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
+import {
+  getPRICE,
+  isStoredPriceTombstoned,
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+} from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -199,7 +204,7 @@ export const DrukA4A3SkanView: View = {
         </table>
 
         <div class="d-note">
-          <strong>Zadruk &gt;25% powierzchni:</strong> +${Math.round(resolveStoredPrice("modifier-druk-zadruk25", 0.5) * 100)}% ceny strony<br>
+          <strong>Zadruk &gt;25% powierzchni:</strong> ${isStoredPriceTombstoned("modifier-druk-zadruk25") ? "—" : `+${Math.round(resolveStoredPrice("modifier-druk-zadruk25", 0.5) * 100)}%`} ceny strony<br>
           <strong>E-mail:</strong> ${ratePLN(resolveStoredPriceOrNull("druk-email", PRICE?.email_price ?? 1))}<br>
           <strong>Naklejka A6:</strong> ${ratePLN(resolveStoredPriceOrNull("druk-label-sticker", PRICE?.label_sticker_cost ?? 1.6))}
         </div>

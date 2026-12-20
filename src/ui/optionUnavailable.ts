@@ -31,7 +31,42 @@ function findLabel(input: HTMLInputElement): HTMLElement | null {
   return null;
 }
 
+/**
+ * D-232: opcja zadanej ILOŚCI (Druk A4/A3: „Zadruk >25%” = pole liczby stron z
+ * dopłatą) nie ma checkboxa — po ✕ pole jest wyszarzone, wyczyszczone, z
+ * dopiskiem „niedostępne”, a kalkulator i tak liczy dopłatę jako 0.
+ */
+function applyQtyState(input: HTMLInputElement, unavailable: boolean): void {
+  const next = input.nextElementSibling;
+  const note = next?.hasAttribute(NOTE_ATTR) ? next : null;
+  if (unavailable) {
+    const hadValue = input.value !== "";
+    input.value = "";
+    input.disabled = true;
+    input.setAttribute("aria-disabled", "true");
+    input.style.opacity = "0.55";
+    if (!note) {
+      const span = document.createElement("span");
+      span.setAttribute(NOTE_ATTR, "1");
+      span.textContent = ` (${NOTE_TEXT})`;
+      input.insertAdjacentElement("afterend", span);
+    }
+    if (hadValue) input.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
+  if (note) {
+    note.remove();
+    input.disabled = false;
+    input.removeAttribute("aria-disabled");
+    input.style.opacity = "";
+  }
+}
+
 function applyState(input: HTMLInputElement, unavailable: boolean): void {
+  if (input.type === "number") {
+    applyQtyState(input, unavailable);
+    return;
+  }
   const label = findLabel(input);
   const card = input.closest<HTMLElement>(".option-card");
   const existingNote = label?.querySelector(`[${NOTE_ATTR}]`) ?? null;

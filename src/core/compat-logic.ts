@@ -10,6 +10,7 @@ import {
   resolveStoredPrice,
   resolveStoredPriceOrNull,
   resolveOptionalRate,
+  resolveZadruk25Rate,
   money,
   mergeStoredQuantityTable,
 } from "./compat";
@@ -115,7 +116,8 @@ export function calculateSimplePrint(options: {
 
   const printStorageKey = `druk-${modeKey}-${fmtKey}-${tierRange(tier.from, tier.to)}`;
   const unitPrice = storedPrice(printStorageKey, tier.unit);
-  const surchargeFactor = storedPrice("modifier-druk-zadruk25", 0.5);
+  // D-232: ✕ zadruku = opcja niedostępna, nic nie dolicza (jedno źródło dla 3 widoków).
+  const surchargeFactor = resolveZadruk25Rate();
 
   const requestedSurchargeQty = Number.isFinite(options.ink25Qty)
     ? Math.max(0, options.ink25Qty)

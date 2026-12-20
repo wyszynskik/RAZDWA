@@ -201,7 +201,10 @@ describe("✕ — brzegi", () => {
     const ts = await import("../src/core/tombstones");
     for (const cat of ts.TOMBSTONE_ALLOWED_CATEGORIES) {
       expect(ts.isTombstoneSuppressedKey(cat, "modifier-express")).toBe(false);
-      expect(ts.isTombstoneSuppressedKey(cat, "modifier-druk-zadruk25")).toBe(false);
+      // D-232: stawki papieru też bez ✕ (zadruk >25% jest już usuwalny — osobny test).
+      expect(ts.isTombstoneSuppressedKey(cat, "modifier-satyna")).toBe(false);
+      expect(ts.isTombstoneSuppressedKey(cat, "modifier-modigliani")).toBe(false);
+      expect(ts.isTombstoneSuppressedKey(cat, "modifier-satyna-eko")).toBe(false);
     }
   });
 });

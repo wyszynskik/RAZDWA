@@ -6,7 +6,7 @@ import {
   PRICES_STORAGE_KEY,
 } from "../services/priceService";
 import { priceStore } from "../services/priceStore";
-import { collectTombstonedKeys, originalKeyFromTombstone } from "./tombstones";
+import { PROTECTED_RATE_KEYS, collectTombstonedKeys, originalKeyFromTombstone } from "./tombstones";
 import { buildTierSuffix, parseTierSuffix } from "./variantKeys";
 
 export function money(n: any) {
@@ -354,7 +354,8 @@ function getTombstonedKeys(): Set<string> {
     const out = new Set<string>();
     for (const key of _priceCache.keys()) {
       const original = originalKeyFromTombstone(key);
-      if (original) out.add(original);
+      // D-232: nagrobek stawki papieru/EXPRESS jest ignorowany (nie da się ich usunąć).
+      if (original && !PROTECTED_RATE_KEYS.includes(original)) out.add(original);
     }
     return out;
   }
@@ -448,6 +449,14 @@ export function resolveStoredPriceOrNull(key: string, defaultValue: number): num
  */
 export function resolveOptionalRate(key: string, defaultValue: number): number {
   return resolveStoredPriceOrNull(key, defaultValue) ?? 0;
+}
+
+/**
+ * Dopłata za zadruk >25% (ułamek ceny strony) — JEDNO źródło dla Druku A4/A3,
+ * Druku CAD i CAD Upload. Po ✕ (D-232) opcja jest niedostępna i nic nie dolicza (0).
+ */
+export function resolveZadruk25Rate(): number {
+  return resolveOptionalRate("modifier-druk-zadruk25", 0.5);
 }
 
 function tierSuffix(tier: { min: number; max: number | null }): string {

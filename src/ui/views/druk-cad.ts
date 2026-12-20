@@ -7,6 +7,7 @@ import { getPrice } from "../../services/priceService";
 import {
   resolveStoredPrice,
   resolveOptionalRate,
+  resolveZadruk25Rate,
   isStoredPriceTombstoned,
 } from "../../core/compat";
 import { isCadFoldUnavailable } from "../../core/compat-logic";
@@ -375,12 +376,13 @@ export const DrukCADView: View = {
 
     const getCadOpsTotal = () => collectCommitOps().reduce((sum, op) => sum + op.totalPrice, 0);
 
-    const zadrukFactor = resolveStoredPrice("modifier-druk-zadruk25", 0.5);
+    // Funkcja, nie stała: ✕ (D-232) może zmienić stawkę bez remountu widoku.
+    const getZadrukFactor = () => resolveZadruk25Rate();
     // Funkcja, nie stała: stawka z ✕ (D-231) może się zmienić bez remountu widoku.
     const getEmailFeeUnit = () => resolveOptionalRate("druk-email", 1);
 
     const getPrintOptionsBreakdown = (printTotal: number) => {
-      const zadruk25 = optZadruk25?.checked ? printTotal * zadrukFactor : 0;
+      const zadruk25 = optZadruk25?.checked ? printTotal * getZadrukFactor() : 0;
       const scale = optScale?.checked ? printTotal * 0.5 : 0;
       const email = optEmail?.checked ? getEmailFeeUnit() : 0;
       const total = zadruk25 + scale + email;
