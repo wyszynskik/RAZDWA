@@ -14,7 +14,8 @@ import {
 import { formatPLN } from "../../core/money";
 import { parseNumericInput } from "../../core/numericInput";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, resolveOptionalRate, isStoredPriceTombstoned } from "../../core/compat";
+import { formatRateOrDash } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -194,7 +195,7 @@ export const WlepkiView: View = {
 
     const allModifiers = (getTableData().modifiers || []).map((m: any) => {
       const modKey = `wlepki-modifier-${String(m.id).replace(/_/g, "-")}`;
-      return { ...m, value: resolveStoredPrice(modKey, m.value) };
+      return { ...m, value: resolveOptionalRate(modKey, m.value) };
     });
 
     const piecePaperGroup = container.querySelector("#wlepki-piece-paper-group") as HTMLElement;
@@ -302,7 +303,7 @@ export const WlepkiView: View = {
 
         cennikPanel.innerHTML = `
           ${m2Blocks}
-          <p class="wlepki-cennik-note">Dopłaty: mocny klej +${Math.round(resolveStoredPrice("wlepki-modifier-mocny-klej", 0.12) * 100)}%, arkusze ${formatPLN(resolveStoredPrice("wlepki-modifier-arkusze", 2))}/m², pojedyncze ${formatPLN(resolveStoredPrice("wlepki-modifier-pojedyncze", 10))}/m².</p>
+          <p class="wlepki-cennik-note">Dopłaty: mocny klej ${isStoredPriceTombstoned("wlepki-modifier-mocny-klej") ? "—" : `+${Math.round(resolveStoredPrice("wlepki-modifier-mocny-klej", 0.12) * 100)}%`}, arkusze ${formatRateOrDash("wlepki-modifier-arkusze", 2)}/m², pojedyncze ${formatRateOrDash("wlepki-modifier-pojedyncze", 10)}/m².</p>
         `;
         return;
       }

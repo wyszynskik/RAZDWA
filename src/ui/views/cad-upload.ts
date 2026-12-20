@@ -11,7 +11,7 @@ import {
   isCadScanRateUnavailable,
 } from "../../categories/cad-upload";
 import { formatPLN } from "../../core/money";
-import { resolveStoredPrice, resolveOptionalRate } from "../../core/compat";
+import { resolveOptionalRate, resolveZadruk25Rate } from "../../core/compat";
 import { formatRateOrDash } from "../../core/rateLabels";
 import { calculateSimplePrint } from "../../core/compat-logic";
 import { getPrice } from "../../services/priceService";
@@ -376,7 +376,7 @@ export const CadUploadView: View = {
 
       function calcSurchargeMultiplier(): number {
         let m = 1;
-        if (optFill?.checked) m += resolveStoredPrice("modifier-druk-zadruk25", 0.5);
+        if (optFill?.checked) m += resolveZadruk25Rate();
         if (optScale?.checked) m += 0.5;
         return m;
       }
