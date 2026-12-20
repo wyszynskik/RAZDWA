@@ -122,19 +122,19 @@ export const DrukA4A3SkanView: View = {
 
       const bwA4 = (drukPricing?.bw?.A4 ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(printTierKey("bw", "A4", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(printTierKey("bw", "A4", tier.from, tier.to), tier.unit),
       }));
       const bwA3 = (drukPricing?.bw?.A3 ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(printTierKey("bw", "A3", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(printTierKey("bw", "A3", tier.from, tier.to), tier.unit),
       }));
       const colorA4 = (drukPricing?.color?.A4 ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(printTierKey("color", "A4", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(printTierKey("color", "A4", tier.from, tier.to), tier.unit),
       }));
       const colorA3 = (drukPricing?.color?.A3 ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(printTierKey("color", "A3", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(printTierKey("color", "A3", tier.from, tier.to), tier.unit),
       }));
       const autoScan = (scanPricing?.auto ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
@@ -160,7 +160,7 @@ export const DrukA4A3SkanView: View = {
             .map((_, idx) => {
               const a4 = bwA4[idx];
               const a3 = bwA3[idx];
-              return `<tr><td>${a4?.range ?? a3?.range ?? "-"} str.</td><td>${a4 ? formatPLN(a4.price) : "-"}</td><td>${a3 ? formatPLN(a3.price) : "-"}</td></tr>`;
+              return `<tr><td>${a4?.range ?? a3?.range ?? "-"} str.</td><td>${a4 ? ratePLN(a4.price) : "-"}</td><td>${a3 ? ratePLN(a3.price) : "-"}</td></tr>`;
             })
             .join("")}
         </table>
@@ -176,7 +176,7 @@ export const DrukA4A3SkanView: View = {
             .map((_, idx) => {
               const a4 = colorA4[idx];
               const a3 = colorA3[idx];
-              return `<tr><td>${a4?.range ?? a3?.range ?? "-"} str.</td><td>${a4 ? formatPLN(a4.price) : "-"}</td><td>${a3 ? formatPLN(a3.price) : "-"}</td></tr>`;
+              return `<tr><td>${a4?.range ?? a3?.range ?? "-"} str.</td><td>${a4 ? ratePLN(a4.price) : "-"}</td><td>${a3 ? ratePLN(a3.price) : "-"}</td></tr>`;
             })
             .join("")}
         </table>

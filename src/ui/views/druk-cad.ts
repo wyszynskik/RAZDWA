@@ -351,7 +351,7 @@ export const DrukCADView: View = {
         } else {
           drukHint = `${qty} × ${formatLabel}`;
         }
-        pushLine(`Druk (${drukHint}):`, currentResult.totalPrice);
+        if (currentResult.totalPrice > 0) pushLine(`Druk (${drukHint}):`, currentResult.totalPrice);
       }
 
       const printBreakdown = currentResult
@@ -369,6 +369,9 @@ export const DrukCADView: View = {
       summaryLines.innerHTML = lines.join("");
       if (optionsSummary) optionsSummary.style.display = currentResult ? "block" : "none";
     };
+
+    // D-231: rozmiar z ✕ (pozycja główna bez ceny) — sumy „—", nie same opcje.
+    const mainBlocked = (): boolean => currentResult !== null && !(currentResult.totalPrice > 0);
 
     const getCadOpsTotal = () => collectCommitOps().reduce((sum, op) => sum + op.totalPrice, 0);
 
@@ -400,7 +403,9 @@ export const DrukCADView: View = {
 
       const opsTotal = getCadOpsTotal();
       if (totalWithOptionsSpan)
-        totalWithOptionsSpan.innerText = formatPLN(printTotal + breakdown.total + opsTotal);
+        totalWithOptionsSpan.innerText = mainBlocked()
+          ? "—"
+          : formatPLN(printTotal + breakdown.total + opsTotal);
       updateCadOpsSummary();
     };
 
@@ -409,7 +414,9 @@ export const DrukCADView: View = {
       const printTotal = currentResult?.totalPrice ?? 0;
       const optionsTotal = getPrintOptionsBreakdown(printTotal).total;
       const opsTotal = getCadOpsTotal();
-      grandTotalSpan.innerText = formatPLN(printTotal + optionsTotal + opsTotal);
+      grandTotalSpan.innerText = mainBlocked()
+        ? "—"
+        : formatPLN(printTotal + optionsTotal + opsTotal);
     };
 
     foldAddBtn?.addEventListener("click", () => {

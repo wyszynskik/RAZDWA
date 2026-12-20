@@ -321,7 +321,7 @@ export function getCurrentOprawyCdPrice(): number {
   if (isStoredPriceTombstoned("artykuly-plyty-cd")) return 0;
   const second = resolveStoredPriceOrNull(
     "uslugi-archiwizacja-cd",
-    resolveStoredPrice("artykuly-plyty-dvd", 3.2)
+    resolveStoredPriceOrNull("artykuly-plyty-dvd", 3.2) ?? 0
   );
   const raw = resolveStoredPrice("artykuly-plyty-cd", second ?? 0);
 
@@ -1076,6 +1076,12 @@ export const LaminowanieView: View = {
       );
       bindBlockedHints = bindIsValid ? [] : [bindQtyHint];
 
+      if (!bindIsValid) {
+        // D-231: brak ceny — bez rozbicia z „0,00 zł".
+        clearCalcBreakdown();
+        if (bindBreakdown) bindBreakdown.style.display = "none";
+        return;
+      }
       renderCalcBreakdown("Bindowanie", [
         `Typ: ${type} / ${subtype}`,
         `Kolor: ${color}`,
@@ -1311,11 +1317,13 @@ export const LaminowanieView: View = {
       const hardCoverOnly = type === "kanałowa";
       if (oprHardUnbindCheck) {
         if (!hardCoverOnly) oprHardUnbindCheck.checked = false;
-        oprHardUnbindCheck.disabled = !hardCoverOnly;
+        oprHardUnbindCheck.disabled =
+          !hardCoverOnly || isStoredPriceTombstoned("laminowanie-oprawa-twarda-rozszycie");
       }
       if (oprHardResewCheck) {
         if (!hardCoverOnly) oprHardResewCheck.checked = false;
-        oprHardResewCheck.disabled = !hardCoverOnly;
+        oprHardResewCheck.disabled =
+          !hardCoverOnly || isStoredPriceTombstoned("laminowanie-oprawa-twarda-ponowne-zszycie");
       }
       if (oprHardUnbindPrice) {
         if (!hardCoverOnly) oprHardUnbindPrice.value = getOprawaTwardaRozszycie().toString();
@@ -1473,13 +1481,19 @@ export const LaminowanieView: View = {
       const extraThicknessPrice = parseFloat((extraCmUnits * extraPerCm).toFixed(2));
 
       const expressFactor = ctx.expressMode ? 1 + resolveStoredPrice("modifier-express", 0.2) : 1;
-      const hardUnbind = type === "kanałowa" && (oprHardUnbindCheck?.checked ?? false);
+      const hardUnbind =
+        type === "kanałowa" &&
+        (oprHardUnbindCheck?.checked ?? false) &&
+        !isStoredPriceTombstoned("laminowanie-oprawa-twarda-rozszycie");
       const hardUnbindUnitPrice = parseHardCoverServicePrice(
         oprHardUnbindPrice?.value,
         getOprawaTwardaRozszycie()
       );
       const hardUnbindPrice = hardUnbind ? hardUnbindUnitPrice : 0;
-      const hardResew = type === "kanałowa" && (oprHardResewCheck?.checked ?? false);
+      const hardResew =
+        type === "kanałowa" &&
+        (oprHardResewCheck?.checked ?? false) &&
+        !isStoredPriceTombstoned("laminowanie-oprawa-twarda-ponowne-zszycie");
       const hardResewUnitPrice = parseHardCoverServicePrice(
         oprHardResewPrice?.value,
         getOprawaTwardaPonowneZszycie()
@@ -1541,6 +1555,12 @@ export const LaminowanieView: View = {
         oprIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       oprBlockedHints = oprIsValid ? [] : [oprQtyHint];
+      if (!oprIsValid) {
+        // D-231: brak ceny pozycji głównej — bez rozbicia z „0,00 zł".
+        clearCalcBreakdown();
+        if (oprBreakdown) oprBreakdown.style.display = "none";
+        return;
+      }
 
       const typeLabel = type === "skrecana" ? "skręcana" : type;
       const details: string[] = [
