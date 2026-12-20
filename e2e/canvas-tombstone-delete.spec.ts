@@ -63,9 +63,8 @@ async function save(page: Page): Promise<void> {
   await expect(page.locator("#save-msg")).toBeVisible();
 }
 
-async function selectFramed50x30(page: Page): Promise<void> {
+async function selectFramedMode(page: Page): Promise<void> {
   await page.locator("#cv-mode").selectOption("framed");
-  await page.locator("#cv-format").selectOption("50x30");
   await page.locator("#cv-qty").fill("1");
 }
 
@@ -74,7 +73,7 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
     page.on("dialog", (dialog) => dialog.accept());
   });
 
-  test("✕ na 50x30 z oprawą: zapis, reload w tym samym kontekście → — + blokada koszyka", async ({
+  test("✕ na 50x30 z oprawą: zapis, reload → rozmiar znika z listy i legendy (D-230), reszta bez zmian", async ({
     page,
   }) => {
     test.setTimeout(45_000);
@@ -97,16 +96,65 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
     await expect(page.locator(`#prices-tbody tr[data-key="${KEY}"]`)).toHaveCount(0);
     await expect(page.locator(`tr[data-key="${MARKER}"]`)).toHaveCount(0);
 
-    // Kalkulator: 50x30 z oprawą → "—" + koszyk zablokowany (nie 69 zł z kodu).
+    // Kalkulator (D-230): rozmiar po ✕ znika z listy (nie 69 zł z kodu, nie wyszarzona pozycja).
     await page.goto("/#/canvas");
-    await selectFramed50x30(page);
-    await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator("#cv-qty-hint")).toContainText("Brak ceny");
+    await selectFramedMode(page);
+    await expect(page.locator('#cv-format option[value="50x30"]')).toHaveCount(0);
+    await expect(page.locator("#cv-format")).not.toContainText("50×30");
+    await expect(page.locator("#cv-legend-framed-rows")).not.toContainText("50 × 30");
+    await expect(page.locator("#cv-legend-framed-rows")).toContainText("50 × 40");
 
     // Sąsiedni format (50x40) nietknięty — nie jest regresją tego fixu.
     await page.locator("#cv-format").selectOption("50x40");
     await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "false");
     await expect(page.locator("#cv-total")).toContainText("78");
+  });
+
+  test("dodaj ponownie (kreator, z oprawą): rozmiar wraca na listę z ceną z kreatora, po reload też", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+
+    await stubAppsScriptWritesBlocked(page);
+    await seedAdmin(page);
+    await page.goto("/#/ustawienia");
+    await openCanvasTab(page);
+    await deleteRow(page, KEY);
+    await save(page);
+
+    await page.selectOption("#new-price-category", "canvas");
+    await page.selectOption("#new-price-prefix", { label: "Canvas – z oprawą" });
+    await page.fill("#new-price-label", "50x30");
+    await page.fill("#new-price-value", "55");
+    await page.click("#btn-add-row");
+    await expect(page.locator("#save-msg")).toContainText("Dodano rozmiar Canvas");
+    await save(page);
+
+    await page.reload();
+    await page.goto("/#/canvas");
+    await selectFramedMode(page);
+    await expect(page.locator('#cv-format option[value="50x30"]')).toHaveCount(1);
+    await page.locator("#cv-format").selectOption("50x30");
+    await expect(page.locator("#cv-total")).toContainText("55");
+    await expect(page.locator("#cv-add")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  test("✕ stawki „Własny rozmiar” z oprawą: opcja znika tylko w tym trybie", async ({ page }) => {
+    test.setTimeout(60_000);
+
+    await stubAppsScriptWritesBlocked(page);
+    await seedAdmin(page);
+    await page.goto("/#/ustawienia");
+    await openCanvasTab(page);
+    await deleteRow(page, "canvas-framed-custom-m2");
+    await save(page);
+
+    await page.reload();
+    await page.goto("/#/canvas");
+    await selectFramedMode(page);
+    await expect(page.locator('#cv-format option[value="custom"]')).toHaveCount(0);
+    await page.locator("#cv-mode").selectOption("unframed");
+    await expect(page.locator('#cv-format option[value="custom"]')).toHaveCount(1);
   });
 
   // Dawniej test.fixme jako „niestabilny lokalnie”: prawdziwa przyczyna to
@@ -176,8 +224,8 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
       await expect(page2.locator(`#prices-tbody tr[data-key="${KEY}"]`)).toHaveCount(0);
 
       await page2.goto("/#/canvas");
-      await selectFramed50x30(page2);
-      await expect(page2.locator("#cv-add")).toHaveAttribute("aria-disabled", "true");
+      await selectFramedMode(page2);
+      await expect(page2.locator('#cv-format option[value="50x30"]')).toHaveCount(0);
     } finally {
       await ctx2.close();
     }

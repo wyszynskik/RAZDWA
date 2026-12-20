@@ -203,6 +203,42 @@ describe("A2 — Canvas: pozycja z nagrobkiem znika z wyboru", () => {
   });
 });
 
+describe("A2 — Canvas: dodaj ponownie przez kreator (materiał dynamiczny o tym samym id)", () => {
+  it("rozmiar po ✕ wraca z ceną wpisaną w kreatorze; stary nagrobek go nie blokuje", async () => {
+    await save((p, tomb) => cross(p, tomb, "canvas-unframed-50x30"));
+    vi.resetModules();
+    const ps = await import("../src/services/priceService");
+    const dm = await import("../src/core/dynamicMaterials");
+    const vk = await import("../src/core/variantKeys");
+    ps.setVariantDefinitions([
+      {
+        key: dm.buildMaterialAssignmentKey("canvasUnframed", "50x30"),
+        categoryId: "canvasUnframed",
+        subcategoryPrefix: vk.MATERIAL_ASSIGNMENT_PREFIX,
+        subgroupLabel: "",
+        label: "50x30",
+        legend: "",
+        visibleInSettings: true,
+        visibleInCalculator: true,
+        sortOrder: 0,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    ps.setPrice(`defaultPrices.canvas-unframed-50x30-${vk.buildTierSuffix(1, null)}`, 41);
+    const c = await import("../src/categories/canvas");
+    const data = ps.getPrice("canvas") as any;
+    expect(
+      c.getCanvasFormatOptions("unframed", data).find((o) => o.id === "50x30")?.available
+    ).toBe(true);
+    expect(
+      c.calculateCanvas({ modeId: "unframed", formatId: "50x30", quantity: 1, express: false })
+        .tierPrice
+    ).toBe(41);
+    ps.setVariantDefinitions([]);
+  });
+});
+
 describe("B — nowy zakres czytany regułą „sąsiedni zakres”", () => {
   it("Solwent: po ✕ 41+ nowy zakres 41-60 liczy cenę; powyżej — ostatni niższy", async () => {
     await save((p, tomb) => {

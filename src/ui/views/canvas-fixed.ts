@@ -7,6 +7,7 @@ import {
   formatCanvasSizeLabel,
   getCanvasFormatOptions,
   getCanvasMaterials,
+  isCanvasCustomSizeAvailable,
   resolveCanvasUnitPrice,
   type CanvasFormatModeId,
 } from "../../categories/canvas";
@@ -173,9 +174,10 @@ export const CanvasView: View = {
           }
           formatSel.appendChild(opt);
         });
-        const customEntries = (mode.formats ?? []).filter(
-          (f: any) => f.customSize || f.customQuote
-        );
+        // D-230: „Własny rozmiar" znika w trybie, w którym ✕ usunęło jego stawkę.
+        const customEntries = isCanvasCustomSizeAvailable(modeId as CanvasFormatModeId, mode)
+          ? (mode.formats ?? []).filter((f: any) => f.customSize || f.customQuote)
+          : [];
         customEntries.forEach((f: any) => {
           const opt = document.createElement("option");
           opt.value = f.id;
@@ -183,12 +185,17 @@ export const CanvasView: View = {
           formatSel.appendChild(opt);
         });
 
+        const selectable = Array.from(formatSel.options).filter((o) => o.value && !o.disabled);
         if (
           previouslySelected &&
           Array.from(formatSel.options).some((o) => o.value === previouslySelected)
         ) {
           formatSel.value = previouslySelected;
+        } else if (previouslySelected && selectable.length > 0) {
+          // D-230: wybrany rozmiar zniknął po ✕ — pierwszy dostępny i przeliczenie.
+          formatSel.value = selectable[0].value;
         }
+        if (selectable.length === 0) placeholderOpt.text = "Brak dostępnych rozmiarów";
       }
 
       formatSel.onchange = () => {
@@ -224,7 +231,11 @@ export const CanvasView: View = {
       }
       if (modeSel.value !== "m2-unframed" && !formatSel.value) {
         if (resultEl) resultEl.style.display = "none";
-        setFieldHint(formatHint, "Wybierz format, aby zobaczyć cenę.");
+        const noSizes = !Array.from(formatSel.options).some((o) => o.value && !o.disabled);
+        setFieldHint(
+          formatHint,
+          noSizes ? "Brak dostępnych rozmiarów." : "Wybierz format, aby zobaczyć cenę."
+        );
         setButtonGuarded(addBtn, false);
         blockedHints = [formatHint];
         return;

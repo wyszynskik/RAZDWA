@@ -82,9 +82,12 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   wizytowki:
     /^wizytowki-(?:(?:85x55|90x50)-(?:none|matt_gloss|softtouch)|deluxe_(?:uv3d_softtouch|uv3d_gold_softtouch))-\d+szt$/,
   // Canvas: KAŻDY próg jest płaskim kluczem przez resolveStoredPriceOrNull
-  // (nie tablicą tiers) — tombstone nigdy nie pustoszy tablicy, tylko daje
-  // `null` zamiast ceny z kodu, więc kalkulator pokazuje "—" i blokuje koszyk
-  // (D-102). Formaty z oprawą/bez oprawy (5 rozmiarów × 2 tryby), "Sam
+  // (nie tablicą tiers) — tombstone daje `null` zamiast ceny z kodu. D-230
+  // (decyzja Karola 2026-12-20): rozmiar stały i stawka „Własny rozmiar" z
+  // nagrobkiem ZNIKAJĄ z wyboru w kalkulatorze i z legendy (nie „—"); gdy w
+  // trybie nic nie zostaje — „Brak dostępnych rozmiarów" i blokada koszyka.
+  // Wyjątek: `canvas-m2-unframed` („Sam wydruk") zostaje „—" (D-102).
+  // Formaty z oprawą/bez oprawy (5 rozmiarów × 2 tryby), "Sam
   // wydruk" za m², i 3 stawki "Własny rozmiar" (ramka liczona tylko dla
   // "z oprawą" — nie ma "canvas-unframed-custom-border").
   canvas:
