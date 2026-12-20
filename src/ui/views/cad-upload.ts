@@ -1044,11 +1044,11 @@ export const CadUploadView: View = {
               ? `
           <div class="summary-item">
             <span>⚫ Czarno-biały (${formatPlikCount(files.length)}):</span>
-            <span><strong>${formatPLN(totalPrintBwVariant)}</strong></span>
+            <span><strong>${bwUnavailable ? "—" : formatPLN(totalPrintBwVariant)}</strong></span>
           </div>
           <div class="summary-item">
             <span>🎨 Kolor (${formatPlikCount(files.length)}):</span>
-            <span><strong>${formatPLN(totalPrintColorVariant)}</strong></span>
+            <span><strong>${colorUnavailable ? "—" : formatPLN(totalPrintColorVariant)}</strong></span>
           </div>`
               : ""
           }

@@ -375,6 +375,13 @@ describe("B — walidacja nakładania w kreatorze (evaluateRangeKeyAddition)", (
     expect((await evalKey("artykuly", "artykuly-x-1-5")).ok).toBe(true);
   });
 
+  it("górna granica > 50000 i etykieta 51+ w trybie nazwy są odrzucane", async () => {
+    expect((await evalKey("banner", "banner-powlekany-100-60000")).ok).toBe(false);
+    const { evaluateRangeKeyAddition } = await import("../src/core/rangeTiers");
+    expect(evaluateRangeKeyAddition("banner", "banner-powlekany-51", {}, true).ok).toBe(false);
+    expect(evaluateRangeKeyAddition("banner", "banner-powlekany-51", {}, false).ok).toBe(true);
+  });
+
   it("Druk, Banner, Rollup, Folia: nakładanie odrzucone", async () => {
     expect((await evalKey("druk-a4-a3", "druk-bw-a4-10-30")).ok).toBe(false);
     expect((await evalKey("banner", "banner-powlekany-30-40")).ok).toBe(false);

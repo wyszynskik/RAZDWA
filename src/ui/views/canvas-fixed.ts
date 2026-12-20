@@ -188,7 +188,7 @@ export const CanvasView: View = {
         const selectable = Array.from(formatSel.options).filter((o) => o.value && !o.disabled);
         if (
           previouslySelected &&
-          Array.from(formatSel.options).some((o) => o.value === previouslySelected)
+          Array.from(formatSel.options).some((o) => o.value === previouslySelected && !o.disabled)
         ) {
           formatSel.value = previouslySelected;
         } else if (previouslySelected && selectable.length > 0) {

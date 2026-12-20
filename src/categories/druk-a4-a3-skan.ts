@@ -379,6 +379,7 @@ export const drukA4A3Category: CategoryModule = {
       // D-102: brak ceny druku (✕ wszystkich zakresów) — „—", bez wyjątku.
       if (currentResult.totalPrice === null) {
         currentResult = null;
+        currentPrice = 0;
         if (totalDisplay) totalDisplay.textContent = "—";
         if (pricePerPageDisplay) pricePerPageDisplay.textContent = "—";
         return;

@@ -54,10 +54,23 @@ export type RangeKeyEvaluation = { ok: true } | { ok: false; message: string };
 export function evaluateRangeKeyAddition(
   categoryId: string,
   key: string,
-  prices: Record<string, unknown>
+  prices: Record<string, unknown>,
+  requireRangeShape = false
 ): RangeKeyEvaluation {
   const candidate = parseRangeKey(categoryId, key);
-  if (!candidate) return { ok: true };
+  if (!candidate) {
+    // Tryb nazwy: klucz w grupie zakresów, który nie jest zakresem (np. „51+" → `-51`),
+    // byłby cicho martwy — odrzucamy z komunikatem zamiast zapisywać.
+    const prefix = RANGE_GROUP_PREFIX[categoryId];
+    if (requireRangeShape && prefix && new RegExp(`^(?:${prefix})-`).test(key)) {
+      return {
+        ok: false,
+        message:
+          "Wpisz zakres jako dwie liczby całkowite, np. 11-20 (zakres otwarty z plusem nie jest dostępny w kreatorze).",
+      };
+    }
+    return { ok: true };
+  }
 
   const canonical =
     candidate.max === null ? `${candidate.min}+` : `${candidate.min}-${candidate.max}`;
@@ -66,6 +79,10 @@ export function evaluateRangeKeyAddition(
       ok: false,
       message: "Zakres musi składać się z liczb całkowitych od 1 (np. 11-20), bez zer wiodących.",
     };
+  }
+  // Powyżej 50000 kalkulator czyta zakres jako otwarty ({od}+), więc taki klucz byłby martwy.
+  if (candidate.max !== null && candidate.max > 50000) {
+    return { ok: false, message: "Górna granica zakresu nie może przekraczać 50000." };
   }
   if (candidate.max !== null && candidate.max <= candidate.min) {
     return { ok: false, message: "W zakresie „do” musi być większe niż „od”." };

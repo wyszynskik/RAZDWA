@@ -7496,7 +7496,12 @@ export const UstawieniaView: View = {
         const probeKey = useQtyMode
           ? buildQuantityKey(chosenCategoryId, chosenPrefix, qtyValue)
           : `${normalizePricePrefix(chosenPrefix)}${slugifyKeySegment(productLabel)}`;
-        const rangeCheck = evaluateRangeKeyAddition(chosenCategoryId, probeKey, prices);
+        const rangeCheck = evaluateRangeKeyAddition(
+          chosenCategoryId,
+          probeKey,
+          prices,
+          !useQtyMode
+        );
         if (!rangeCheck.ok) {
           showStatus(`⚠️ ${rangeCheck.message}`, "error");
           addLabelInput?.focus();
