@@ -243,9 +243,12 @@ describe("D-232 — trwałe ✕ pięciu dopłat fabrycznych (macierz)", () => {
       ink25: false,
       ink25Qty: 0,
     });
-    expect(close((on.grandTotal as number) - (off.grandTotal as number), 0.5 * 10 * (on.unitPrice as number))).toBe(
-      true
-    );
+    expect(
+      close(
+        (on.grandTotal as number) - (off.grandTotal as number),
+        0.5 * 10 * (on.unitPrice as number)
+      )
+    ).toBe(true);
     const w = await import("../src/categories/wlepki-naklejki");
     expect(
       w.calculateWlepki({ groupId: "wlepki_obrys_folia", area: 1, modifiers: ["mocny_klej"] })

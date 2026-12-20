@@ -101,7 +101,10 @@ export function protectedRateNote(key: string): string {
 }
 
 function trimNumber(value: number, digits: number): string {
-  return value.toFixed(digits).replace(/\.?0+$/, "").replace(".", ",");
+  return value
+    .toFixed(digits)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
 }
 
 export function formatFactoryValue(unit: FactoryUnit, value: number): string {
