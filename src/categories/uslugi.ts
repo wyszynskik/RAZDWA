@@ -1,6 +1,6 @@
 import { CategoryModule } from "../ui/router";
 import { getDefaultPricesMap } from "../core/compat";
-import { resolveStoredPrice } from "../core/compat";
+import { resolveStoredPrice, isStoredPriceTombstoned } from "../core/compat";
 import { getVariantDefinitions } from "../services/priceService";
 import uslugiData from "../../data/normalized/uslugi.json";
 
@@ -78,9 +78,13 @@ function findEquivalentStoredServiceKey(
   return null;
 }
 
-function resolveServicePrice(serviceId: string, defaultValue: number): number {
+function resolveServicePrice(serviceId: string, defaultValue: number): number | null {
   const storedPrices = getDefaultPricesMap();
   const canonicalKey = `${CUSTOM_SERVICE_PREFIX}${serviceId}`;
+
+  // D-231: usługa z trwałym ✕ zostaje na liście, ale bez ceny („—", przycisk
+  // wyłączony) — ani literał z kodu, ani cena „równoważnego" klucza z aliasu.
+  if (isStoredPriceTombstoned(canonicalKey)) return null;
 
   if (typeof storedPrices[canonicalKey] === "number") {
     return resolveStoredPrice(canonicalKey, defaultValue);
@@ -188,7 +192,8 @@ export function quoteUslugi(options: UslugiOptions): any {
   let totalPrice = 0;
 
   for (const service of options.selectedServices) {
-    const price = resolveServicePrice(service.serviceId, service.price);
+    // D-231: usługa z ✕ (null) nie liczy się nigdzie — 0, nie kwota z kodu.
+    const price = resolveServicePrice(service.serviceId, service.price) ?? 0;
     const qty = service.quantity || 1;
     const hours = service.hours || 1;
     totalPrice += price * qty * hours;

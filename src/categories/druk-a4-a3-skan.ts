@@ -1,6 +1,6 @@
 import { CategoryModule } from "../ui/router";
 import { calculateSimplePrint, calculateSimpleScan } from "../core/compat-logic";
-import { getPRICE, resolveStoredPrice } from "../core/compat";
+import { getPRICE, resolveStoredPrice, resolveOptionalRate } from "../core/compat";
 import { getPrice } from "../services/priceService";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
@@ -59,18 +59,22 @@ export function calculateDrukA4A3Skan(
 
   const stickerBase = pricing?.label_sticker_cost ?? 1.6;
   const stickerPrice = options.labelSticker
-    ? resolveStoredPrice("druk-label-sticker", stickerBase)
+    ? resolveOptionalRate("druk-label-sticker", stickerBase)
     : 0;
 
   const sleeveBase = 0.8;
-  const sleeveUnitPrice = resolveStoredPrice("druk-koszulka", sleeveBase);
+  const sleeveUnitPrice = resolveOptionalRate("druk-koszulka", sleeveBase);
   const requestedSleeveQty = Math.max(0, Math.floor(Number(options.sleeveQty ?? 0)));
   const sleeveQty = options.sleeve ? requestedSleeveQty : 0;
   const sleevePrice = sleeveQty > 0 ? sleeveUnitPrice * sleeveQty : 0;
 
   // D-102: ✕ usunęło wszystkie zakresy tego trybu×formatu — brak ceny druku
   // (null) zamiast wyjątku; widok pokaże „—" i zablokuje koszyk.
-  if (printResult.grandTotal === null || printResult.printTotal === null) {
+  // D-231: wszystkie zakresy wybranego skanowania usunięte (✕) → też brak ceny
+  // (nie pomijamy po cichu skanu, który klient zamówił).
+  const scanRequested = options.scanType !== "none" && options.scanQty > 0;
+  const scanUnavailable = scanRequested && scanResult.unitPrice <= 0;
+  if (printResult.grandTotal === null || printResult.printTotal === null || scanUnavailable) {
     return {
       totalPrice: null,
       unitPrintPrice: null,

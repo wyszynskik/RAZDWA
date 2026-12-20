@@ -440,6 +440,16 @@ export function resolveStoredPriceOrNull(key: string, defaultValue: number): num
   return resolveStoredPriceChain(key, defaultValue);
 }
 
+/**
+ * Stawka opcji doliczanej (checkbox / usługa dodatkowa) — D-231, reguła 2.
+ * Klucz z nagrobkiem (✕) = opcja niedostępna: zwraca 0, więc nic nie dolicza
+ * (kwoty nigdy nie wolno wziąć z literału w kodzie). Bez nagrobka identycznie
+ * jak resolveStoredPrice — zero zmiany dla kluczy nietkniętych przez ✕.
+ */
+export function resolveOptionalRate(key: string, defaultValue: number): number {
+  return resolveStoredPriceOrNull(key, defaultValue) ?? 0;
+}
+
 function tierSuffix(tier: { min: number; max: number | null }): string {
   return tier.max === null || tier.max > 50000 ? `${tier.min}+` : `${tier.min}-${tier.max}`;
 }

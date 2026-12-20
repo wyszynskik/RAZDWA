@@ -9,10 +9,15 @@ import {
   getIntroligatorniaServices,
   getFoliowanieTiers,
   resolveIntroligatorniaUnitPrice,
+  isIntroServiceUnavailable,
 } from "../../categories/laminowanie";
 import { formatPLN } from "../../core/money";
 import { escapeHtml } from "../../core/validation";
-import { resolveStoredPrice } from "../../core/compat";
+import {
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+  isStoredPriceTombstoned,
+} from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -88,6 +93,16 @@ const BINDOWANIE_FALLBACK = {
   },
 } as const;
 
+/**
+ * D-231: cena pozycji Introligatorni z trwałym ✕ (nagrobek) = 0, nigdy literał z
+ * kodu. 0 oznacza „brak ceny" (D-102): widok pokazuje „—" i blokuje koszyk.
+ */
+const rs = (key: string, defaultValue: number): number =>
+  resolveStoredPriceOrNull(key, defaultValue) ?? 0;
+
+/** Legenda: stawka ≤ 0 (brak ceny / ✕) → „—", nigdy „0,00 zł" (D-102). */
+const legendPLN = (value: number): string => (value > 0 ? formatPLN(value) : "—");
+
 function getBindowaniePrices() {
   const data = getPrice("laminowanie") as any;
   const source = data?.bindowanie ?? {};
@@ -98,13 +113,13 @@ function getBindowaniePrices() {
   const do20SpiralaBase =
     typeof do20Source === "object" ? Number(do20Source?.spirala) : Number(do20Source);
 
-  const do20Listwa = resolveStoredPrice(
+  const do20Listwa = rs(
     "laminowanie-bindowanie-plastik-1-50-do20-listwa",
     Number.isFinite(do20ListwaBase)
       ? do20ListwaBase
       : BINDOWANIE_FALLBACK.plastik["1-50"].do20.listwa
   );
-  const do20Spirala = resolveStoredPrice(
+  const do20Spirala = rs(
     "laminowanie-bindowanie-plastik-1-50-do20-spirala",
     Number.isFinite(do20SpiralaBase)
       ? do20SpiralaBase
@@ -115,30 +130,30 @@ function getBindowaniePrices() {
     plastik: {
       "1-50": {
         do20: { listwa: do20Listwa, spirala: do20Spirala },
-        "21-100": resolveStoredPrice(
+        "21-100": rs(
           "laminowanie-bindowanie-plastik-1-50-21-100",
           Number(
             source?.plastik?.["1-50"]?.["21-100"] ?? BINDOWANIE_FALLBACK.plastik["1-50"]["21-100"]
           )
         ),
-        "100+": resolveStoredPrice(
+        "100+": rs(
           "laminowanie-bindowanie-plastik-1-50-100plus",
           Number(source?.plastik?.["1-50"]?.["100+"] ?? BINDOWANIE_FALLBACK.plastik["1-50"]["100+"])
         ),
       },
       "51-100": {
-        do20: resolveStoredPrice(
+        do20: rs(
           "laminowanie-bindowanie-plastik-51-100-do20",
           Number(source?.plastik?.["51-100"]?.do20 ?? BINDOWANIE_FALLBACK.plastik["51-100"].do20)
         ),
-        "21-100": resolveStoredPrice(
+        "21-100": rs(
           "laminowanie-bindowanie-plastik-51-100-21-100",
           Number(
             source?.plastik?.["51-100"]?.["21-100"] ??
               BINDOWANIE_FALLBACK.plastik["51-100"]["21-100"]
           )
         ),
-        "100+": resolveStoredPrice(
+        "100+": rs(
           "laminowanie-bindowanie-plastik-51-100-100plus",
           Number(
             source?.plastik?.["51-100"]?.["100+"] ?? BINDOWANIE_FALLBACK.plastik["51-100"]["100+"]
@@ -146,18 +161,18 @@ function getBindowaniePrices() {
         ),
       },
       "101-200": {
-        do20: resolveStoredPrice(
+        do20: rs(
           "laminowanie-bindowanie-plastik-101-200-do20",
           Number(source?.plastik?.["101-200"]?.do20 ?? BINDOWANIE_FALLBACK.plastik["101-200"].do20)
         ),
-        "21-100": resolveStoredPrice(
+        "21-100": rs(
           "laminowanie-bindowanie-plastik-101-200-21-100",
           Number(
             source?.plastik?.["101-200"]?.["21-100"] ??
               BINDOWANIE_FALLBACK.plastik["101-200"]["21-100"]
           )
         ),
-        "100+": resolveStoredPrice(
+        "100+": rs(
           "laminowanie-bindowanie-plastik-101-200-100plus",
           Number(
             source?.plastik?.["101-200"]?.["100+"] ?? BINDOWANIE_FALLBACK.plastik["101-200"]["100+"]
@@ -167,29 +182,29 @@ function getBindowaniePrices() {
     },
     metal: {
       "1-50": {
-        do40: resolveStoredPrice(
+        do40: rs(
           "laminowanie-bindowanie-metal-1-50-do40",
           Number(source?.metal?.["1-50"]?.do40 ?? BINDOWANIE_FALLBACK.metal["1-50"].do40)
         ),
-        do80: resolveStoredPrice(
+        do80: rs(
           "laminowanie-bindowanie-metal-1-50-do80",
           Number(source?.metal?.["1-50"]?.do80 ?? BINDOWANIE_FALLBACK.metal["1-50"].do80)
         ),
-        do120: resolveStoredPrice(
+        do120: rs(
           "laminowanie-bindowanie-metal-1-50-do120",
           Number(source?.metal?.["1-50"]?.do120 ?? BINDOWANIE_FALLBACK.metal["1-50"].do120)
         ),
       },
       "51-100": {
-        do40: resolveStoredPrice(
+        do40: rs(
           "laminowanie-bindowanie-metal-51-100-do40",
           Number(source?.metal?.["51-100"]?.do40 ?? BINDOWANIE_FALLBACK.metal["51-100"].do40)
         ),
-        do80: resolveStoredPrice(
+        do80: rs(
           "laminowanie-bindowanie-metal-51-100-do80",
           Number(source?.metal?.["51-100"]?.do80 ?? BINDOWANIE_FALLBACK.metal["51-100"].do80)
         ),
-        do120: resolveStoredPrice(
+        do120: rs(
           "laminowanie-bindowanie-metal-51-100-do120",
           Number(source?.metal?.["51-100"]?.do120 ?? BINDOWANIE_FALLBACK.metal["51-100"].do120)
         ),
@@ -205,100 +220,94 @@ function getOprawyPrices() {
   return {
     grzbietowa: {
       do30: {
-        A4: resolveStoredPrice(
+        A4: rs(
           "laminowanie-oprawa-grzbietowa-a4-do30",
           Number(source?.grzbietowa?.A4?.do30 ?? 3.5)
         ),
-        A3: resolveStoredPrice(
+        A3: rs(
           "laminowanie-oprawa-grzbietowa-a3-do30",
           Number(source?.grzbietowa?.A3?.do30 ?? 7.0)
         ),
       },
       do60: {
-        A4: resolveStoredPrice(
+        A4: rs(
           "laminowanie-oprawa-grzbietowa-a4-do60",
           Number(source?.grzbietowa?.A4?.do60 ?? 4.5)
         ),
-        A3: resolveStoredPrice(
+        A3: rs(
           "laminowanie-oprawa-grzbietowa-a3-do60",
           Number(source?.grzbietowa?.A3?.do60 ?? 8.0)
         ),
       },
       do90: {
-        A4: resolveStoredPrice(
+        A4: rs(
           "laminowanie-oprawa-grzbietowa-a4-do90",
           Number(source?.grzbietowa?.A4?.do90 ?? 5.5)
         ),
-        A3: resolveStoredPrice(
+        A3: rs(
           "laminowanie-oprawa-grzbietowa-a3-do90",
           Number(source?.grzbietowa?.A3?.do90 ?? 9.0)
         ),
       },
       do150: {
-        A4: resolveStoredPrice(
+        A4: rs(
           "laminowanie-oprawa-grzbietowa-a4-do150",
           Number(source?.grzbietowa?.A4?.do150 ?? 7.0)
         ),
-        A3: resolveStoredPrice(
+        A3: rs(
           "laminowanie-oprawa-grzbietowa-a3-do150",
           Number(source?.grzbietowa?.A3?.do150 ?? 14.0)
         ),
       },
     },
     kanałowa: {
-      standard: resolveStoredPrice(
+      standard: rs(
         "laminowanie-oprawa-kanalowa-standard",
         Number(source?.kanalowa?.standard ?? 25.0)
       ),
-      pozostale: resolveStoredPrice(
+      pozostale: rs(
         "laminowanie-oprawa-kanalowa-pozostale",
         Number(source?.kanalowa?.pozostale ?? 35.0)
       ),
-      bezNapisu: resolveStoredPrice(
+      bezNapisu: rs(
         "laminowanie-oprawa-kanalowa-bez-napisu",
         Number(source?.kanalowa?.bezNapisu ?? 20.0)
       ),
-      wkarta: resolveStoredPrice(
-        "laminowanie-oprawa-kanalowa-wkarta",
-        Number(source?.kanalowa?.wkarta ?? 10.0)
-      ),
+      wkarta: rs("laminowanie-oprawa-kanalowa-wkarta", Number(source?.kanalowa?.wkarta ?? 10.0)),
     },
     zaciskowa: {
-      miękka: resolveStoredPrice(
-        "laminowanie-oprawa-zaciskowa-miekka",
-        Number(source?.zaciskowa?.miekka ?? 15.0)
-      ),
-      thermoBiala: resolveStoredPrice(
+      miękka: rs("laminowanie-oprawa-zaciskowa-miekka", Number(source?.zaciskowa?.miekka ?? 15.0)),
+      thermoBiala: rs(
         "laminowanie-oprawa-zaciskowa-thermo-biala",
         Number(source?.zaciskowa?.thermoBiala ?? 8.0)
       ),
-      skoroszytZszywanie: resolveStoredPrice(
+      skoroszytZszywanie: rs(
         "laminowanie-oprawa-zaciskowa-skoroszyt-zszywanie",
         Number(source?.zaciskowa?.skoroszytZszywanie ?? 7.0)
       ),
     },
     zbijana: {
-      zbijanePrintedHere: resolveStoredPrice(
+      zbijanePrintedHere: rs(
         "laminowanie-oprawa-zbijane-printed-here",
         Number(source?.zbijana?.printedHere?.zbijane ?? 50.0)
       ),
-      skrecanePrintedHere: resolveStoredPrice(
+      skrecanePrintedHere: rs(
         "laminowanie-oprawa-skrecane-printed-here",
         Number(source?.zbijana?.printedHere?.skrecane ?? 60.0)
       ),
-      zbijaneClientSupplied: resolveStoredPrice(
+      zbijaneClientSupplied: rs(
         "laminowanie-oprawa-zbijane-client-supplied",
         Number(source?.zbijana?.clientSupplied?.zbijane ?? 60.0)
       ),
-      skrecaneClientSupplied: resolveStoredPrice(
+      skrecaneClientSupplied: rs(
         "laminowanie-oprawa-skrecane-client-supplied",
         Number(source?.zbijana?.clientSupplied?.skrecane ?? 70.0)
       ),
-      extraPerCmPrintedHere: resolveStoredPrice(
+      extraPerCmPrintedHere: rs(
         "laminowanie-oprawa-zbijane-extra-per-cm-printed-here",
         Number(source?.zbijana?.extraPerCm?.printedHere ?? 10.0)
       ),
-      extraPerCmClientSupplied: resolveStoredPrice(
+      extraPerCmClientSupplied: rs(
         "laminowanie-oprawa-zbijane-extra-per-cm-client-supplied",
         Number(source?.zbijana?.extraPerCm?.clientSupplied ?? 12.0)
       ),
@@ -306,24 +315,24 @@ function getOprawyPrices() {
   } as const;
 }
 
-function getCurrentOprawyCdPrice(): number {
-  const raw = resolveStoredPrice(
-    "artykuly-plyty-cd",
-    resolveStoredPrice("uslugi-archiwizacja-cd", resolveStoredPrice("artykuly-plyty-dvd", 3.2))
+export function getCurrentOprawyCdPrice(): number {
+  // D-231: płyta CD z ✕ = opcja niedostępna (0). Przy ✕ nie wolno liczyć z innej
+  // pozycji (uslugi-archiwizacja-cd / artykuly-plyty-dvd).
+  if (isStoredPriceTombstoned("artykuly-plyty-cd")) return 0;
+  const second = resolveStoredPriceOrNull(
+    "uslugi-archiwizacja-cd",
+    resolveStoredPriceOrNull("artykuly-plyty-dvd", 3.2) ?? 0
   );
+  const raw = resolveStoredPrice("artykuly-plyty-cd", second ?? 0);
 
-  return Number.isFinite(raw) && raw > 0 ? raw : 3.2;
+  return Number.isFinite(raw) && raw > 0 ? raw : second === null ? 0 : 3.2;
 }
-const OPRAWA_TWARDA_ROZSZYCIE_DEFAULT = resolveStoredPrice(
-  "laminowanie-oprawa-twarda-rozszycie",
-  25
-);
-const OPRAWA_TWARDA_PONOWNE_ZSZYCIE_DEFAULT = resolveStoredPrice(
-  "laminowanie-oprawa-twarda-ponowne-zszycie",
-  25
-);
+// Funkcje, nie stałe modułu: stawka z ✕ (D-231) musi działać bez przeładowania.
+const getOprawaTwardaRozszycie = (): number => rs("laminowanie-oprawa-twarda-rozszycie", 25);
+const getOprawaTwardaPonowneZszycie = (): number =>
+  rs("laminowanie-oprawa-twarda-ponowne-zszycie", 25);
 
-function getBindingUnitPrice(
+export function getBindingUnitPrice(
   type: "plastik" | "metal",
   subtype: "spirala" | "listwa",
   qty: number,
@@ -351,7 +360,7 @@ function getBindingUnitPrice(
   return row.do120;
 }
 
-function getOprUnitPrice(
+export function getOprUnitPrice(
   type: "grzbietowa" | "kanałowa" | "zaciskowa" | "thermo" | "skoroszyt" | "zbijana" | "skrecana",
   format: "A4" | "A3",
   pages: number,
@@ -462,7 +471,7 @@ export const LaminowanieView: View = {
       const getItems = () =>
         getVariantDefinitions()
           .filter((v) => v.categoryId === "laminowanie" && v.subcategoryPrefix === prefix)
-          .map((v) => ({ id: v.key, name: v.label, price: resolveStoredPrice(v.key, 0) }));
+          .map((v) => ({ id: v.key, name: v.label, price: rs(v.key, 0) }));
 
       const recalc = () => {
         const items = getItems();
@@ -618,7 +627,7 @@ export const LaminowanieView: View = {
       const introRows = getIntroligatorniaServices()
         .map((item) => {
           const price = resolveIntroligatorniaUnitPrice(item);
-          return `<tr><td>${normalizePolishText(item.name)}</td><td>${formatPLN(price)}</td></tr>`;
+          return `<tr><td>${normalizePolishText(item.name)}</td><td>${isIntroServiceUnavailable(item.id) ? "—" : legendPLN(price)}</td></tr>`;
         })
         .join("");
 
@@ -647,21 +656,21 @@ export const LaminowanieView: View = {
           <tr><th>Ilość kartek</th><th>do 20</th><th>21-100</th><th>powyżej 100</th></tr>
           <tr>
             <td>1-50 szt.</td>
-            <td>${formatPLN(bindowaniePrices.plastik["1-50"].do20.listwa)} / ${formatPLN(bindowaniePrices.plastik["1-50"].do20.spirala)}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["1-50"]["21-100"])}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["1-50"]["100+"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["1-50"].do20.listwa)} / ${legendPLN(bindowaniePrices.plastik["1-50"].do20.spirala)}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["1-50"]["21-100"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["1-50"]["100+"])}</td>
           </tr>
           <tr>
             <td>51-100 szt.</td>
-            <td>${formatPLN(bindowaniePrices.plastik["51-100"].do20)}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["51-100"]["21-100"])}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["51-100"]["100+"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["51-100"].do20)}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["51-100"]["21-100"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["51-100"]["100+"])}</td>
           </tr>
           <tr>
             <td>101-200 szt.</td>
-            <td>${formatPLN(bindowaniePrices.plastik["101-200"].do20)}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["101-200"]["21-100"])}</td>
-            <td>${formatPLN(bindowaniePrices.plastik["101-200"]["100+"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["101-200"].do20)}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["101-200"]["21-100"])}</td>
+            <td>${legendPLN(bindowaniePrices.plastik["101-200"]["100+"])}</td>
           </tr>
         </table>
         <h5 style="margin:10px 0 6px;">Metal (spirala metalowa)</h5>
@@ -669,15 +678,15 @@ export const LaminowanieView: View = {
           <tr><th>Ilość kartek</th><th>do 40</th><th>do 80</th><th>do 120</th></tr>
           <tr>
             <td>1-50 szt.</td>
-            <td>${formatPLN(bindowaniePrices.metal["1-50"].do40)}</td>
-            <td>${formatPLN(bindowaniePrices.metal["1-50"].do80)}</td>
-            <td>${formatPLN(bindowaniePrices.metal["1-50"].do120)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["1-50"].do40)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["1-50"].do80)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["1-50"].do120)}</td>
           </tr>
           <tr>
             <td>51-100 szt.</td>
-            <td>${formatPLN(bindowaniePrices.metal["51-100"].do40)}</td>
-            <td>${formatPLN(bindowaniePrices.metal["51-100"].do80)}</td>
-            <td>${formatPLN(bindowaniePrices.metal["51-100"].do120)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["51-100"].do40)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["51-100"].do80)}</td>
+            <td>${legendPLN(bindowaniePrices.metal["51-100"].do120)}</td>
           </tr>
         </table>
       `;
@@ -691,23 +700,23 @@ export const LaminowanieView: View = {
         <h5 style="margin:8px 0 6px; font-size:12px; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.04em;">Oprawa grzbietowa (listwa wsuwana)</h5>
         <table>
           <tr><th>Ilość stron</th><th>A4</th><th>A3</th></tr>
-          <tr><td>do 30</td><td>${formatPLN(oprawy.grzbietowa.do30.A4)}</td><td>${formatPLN(oprawy.grzbietowa.do30.A3)}</td></tr>
-          <tr><td>do 60</td><td>${formatPLN(oprawy.grzbietowa.do60.A4)}</td><td>${formatPLN(oprawy.grzbietowa.do60.A3)}</td></tr>
-          <tr><td>do 90</td><td>${formatPLN(oprawy.grzbietowa.do90.A4)}</td><td>${formatPLN(oprawy.grzbietowa.do90.A3)}</td></tr>
-          <tr><td>do 150</td><td>${formatPLN(oprawy.grzbietowa.do150.A4)}</td><td>${formatPLN(oprawy.grzbietowa.do150.A3)}</td></tr>
+          <tr><td>do 30</td><td>${legendPLN(oprawy.grzbietowa.do30.A4)}</td><td>${legendPLN(oprawy.grzbietowa.do30.A3)}</td></tr>
+          <tr><td>do 60</td><td>${legendPLN(oprawy.grzbietowa.do60.A4)}</td><td>${legendPLN(oprawy.grzbietowa.do60.A3)}</td></tr>
+          <tr><td>do 90</td><td>${legendPLN(oprawy.grzbietowa.do90.A4)}</td><td>${legendPLN(oprawy.grzbietowa.do90.A3)}</td></tr>
+          <tr><td>do 150</td><td>${legendPLN(oprawy.grzbietowa.do150.A4)}</td><td>${legendPLN(oprawy.grzbietowa.do150.A3)}</td></tr>
         </table>
         <h5 style="margin:10px 0 6px; font-size:12px; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.04em;">Oprawy kanałowe / zaciskowe</h5>
         <table>
           <tr><th>Pozycja</th><th>Cena</th></tr>
-          <tr><td>Kanałowa standard</td><td>${formatPLN(oprawy.kanałowa.standard)}</td></tr>
-          <tr><td>Kanałowa pozostałe kolory</td><td>${formatPLN(oprawy.kanałowa.pozostale)}</td></tr>
-          <tr><td>Kanałowa bez napisu</td><td>${formatPLN(oprawy.kanałowa.bezNapisu)}</td></tr>
-          <tr><td>Kanałowa własna okładka</td><td>${formatPLN(oprawy.kanałowa.wkarta)}</td></tr>
-          <tr><td>Zaciskowa miękka</td><td>${formatPLN(oprawy.zaciskowa.miękka)}</td></tr>
-          <tr><td>Biała – zszywka THERMO</td><td>${formatPLN(oprawy.zaciskowa.thermoBiala)}</td></tr>
-          <tr><td>Skoroszyt + zszywanie</td><td>${formatPLN(oprawy.zaciskowa.skoroszytZszywanie)}</td></tr>
+          <tr><td>Kanałowa standard</td><td>${legendPLN(oprawy.kanałowa.standard)}</td></tr>
+          <tr><td>Kanałowa pozostałe kolory</td><td>${legendPLN(oprawy.kanałowa.pozostale)}</td></tr>
+          <tr><td>Kanałowa bez napisu</td><td>${legendPLN(oprawy.kanałowa.bezNapisu)}</td></tr>
+          <tr><td>Kanałowa własna okładka</td><td>${legendPLN(oprawy.kanałowa.wkarta)}</td></tr>
+          <tr><td>Zaciskowa miękka</td><td>${legendPLN(oprawy.zaciskowa.miękka)}</td></tr>
+          <tr><td>Biała – zszywka THERMO</td><td>${legendPLN(oprawy.zaciskowa.thermoBiala)}</td></tr>
+          <tr><td>Skoroszyt + zszywanie</td><td>${legendPLN(oprawy.zaciskowa.skoroszytZszywanie)}</td></tr>
         </table>
-        <div style="margin-top:8px;">Dopłata za każdy dodatkowy 1 cm powyżej 5 cm: ${formatPLN(oprawy.zbijana.extraPerCmPrintedHere)} (drukowane u nas) / ${formatPLN(oprawy.zbijana.extraPerCmClientSupplied)} (dostarczone przez klienta).</div>
+        <div style="margin-top:8px;">Dopłata za każdy dodatkowy 1 cm powyżej 5 cm: ${legendPLN(oprawy.zbijana.extraPerCmPrintedHere)} (drukowane u nas) / ${legendPLN(oprawy.zbijana.extraPerCmClientSupplied)} (dostarczone przez klienta).</div>
       `;
 
       if (activeTab === "bindowanie") {
@@ -878,10 +887,10 @@ export const LaminowanieView: View = {
       const unitPrice = result.totalPrice / qty;
       const unitPriceSpan = container.querySelector("#lam-unit-price") as HTMLElement;
       if (unitPriceSpan) {
-        unitPriceSpan.innerText = formatPLN(unitPrice);
+        unitPriceSpan.innerText = legendPLN(unitPrice);
       }
       if (lamTierHint) {
-        lamTierHint.textContent = `${qty} szt, format: ${formatLabel} → ${formatPLN(unitPrice)} zł/szt${ctx.expressMode ? " × 1.20 (EXPRESS)" : ""}`;
+        lamTierHint.textContent = `${qty} szt, format: ${formatLabel} → ${legendPLN(unitPrice)} zł/szt${ctx.expressMode ? " × 1.20 (EXPRESS)" : ""}`;
       }
 
       // Add breakdown section for laminowanie
@@ -1054,10 +1063,10 @@ export const LaminowanieView: View = {
       const total = parseFloat((unitPrice * qty * expressFactor).toFixed(2));
 
       bindState = { type, subtype, color, qty, pages, unitPrice, total };
-      if (bindUnitPrice) bindUnitPrice.innerText = formatPLN(unitPrice * expressFactor);
-      if (bindTotalPrice) bindTotalPrice.innerText = formatPLN(total);
+      if (bindUnitPrice) bindUnitPrice.innerText = legendPLN(unitPrice * expressFactor);
+      if (bindTotalPrice) bindTotalPrice.innerText = legendPLN(total);
       if (bindTierHint)
-        bindTierHint.innerText = `Liczone: ${qty} szt. × ${formatPLN(unitPrice)}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
+        bindTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
       if (bindResult) bindResult.style.display = "block";
       const bindIsValid = total > 0;
       if (bindAddBtn) setButtonGuarded(bindAddBtn, bindIsValid);
@@ -1067,12 +1076,18 @@ export const LaminowanieView: View = {
       );
       bindBlockedHints = bindIsValid ? [] : [bindQtyHint];
 
+      if (!bindIsValid) {
+        // D-231: brak ceny — bez rozbicia z „0,00 zł".
+        clearCalcBreakdown();
+        if (bindBreakdown) bindBreakdown.style.display = "none";
+        return;
+      }
       renderCalcBreakdown("Bindowanie", [
         `Typ: ${type} / ${subtype}`,
         `Kolor: ${color}`,
         `Ilość: ${qty} szt`,
         `Kartki: ${pages}`,
-        `Cena jednostkowa: ${formatPLN(unitPrice)}`,
+        `Cena jednostkowa: ${legendPLN(unitPrice)}`,
         ctx.expressMode ? "EXPRESS: +20%" : "EXPRESS: nie",
         `Cena końcowa: ${formatPLN(total)}`,
       ]);
@@ -1085,10 +1100,10 @@ export const LaminowanieView: View = {
             label: "Parametry",
             value: `${qty} szt, ${type} ${subtype}, kolor: ${color}, ${pages} kartek`,
           },
-          { label: "Cena jednostkowa", value: formatPLN(unitPrice) },
+          { label: "Cena jednostkowa", value: legendPLN(unitPrice) },
           {
             label: "Cena bazowa",
-            value: `${qty} × ${formatPLN(unitPrice)} = ${formatPLN(baseTotal)}`,
+            value: `${qty} × ${legendPLN(unitPrice)} = ${formatPLN(baseTotal)}`,
           },
         ];
 
@@ -1206,34 +1221,34 @@ export const LaminowanieView: View = {
     ) as HTMLElement | null;
 
     if (oprCdLabel) {
-      oprCdLabel.innerText = `Dodaj (+${formatPLN(getCurrentOprawyCdPrice())})`;
+      oprCdLabel.innerText = `Dodaj (+${legendPLN(getCurrentOprawyCdPrice())})`;
     }
 
     if (oprHardUnbindPrice) {
-      oprHardUnbindPrice.value = OPRAWA_TWARDA_ROZSZYCIE_DEFAULT.toString();
+      oprHardUnbindPrice.value = getOprawaTwardaRozszycie().toString();
     }
 
     if (oprHardResewPrice) {
-      oprHardResewPrice.value = OPRAWA_TWARDA_PONOWNE_ZSZYCIE_DEFAULT.toString();
+      oprHardResewPrice.value = getOprawaTwardaPonowneZszycie().toString();
     }
 
     const oprawyPricesForTable = getOprawyPrices();
     if (oprZbPriceZbijaneUs) {
-      oprZbPriceZbijaneUs.innerText = formatPLN(oprawyPricesForTable.zbijana.zbijanePrintedHere);
+      oprZbPriceZbijaneUs.innerText = legendPLN(oprawyPricesForTable.zbijana.zbijanePrintedHere);
     }
 
     if (oprZbPriceZbijaneClient) {
-      oprZbPriceZbijaneClient.innerText = formatPLN(
+      oprZbPriceZbijaneClient.innerText = legendPLN(
         oprawyPricesForTable.zbijana.zbijaneClientSupplied
       );
     }
 
     if (oprZbPriceSkrecaneUs) {
-      oprZbPriceSkrecaneUs.innerText = formatPLN(oprawyPricesForTable.zbijana.skrecanePrintedHere);
+      oprZbPriceSkrecaneUs.innerText = legendPLN(oprawyPricesForTable.zbijana.skrecanePrintedHere);
     }
 
     if (oprZbPriceSkrecaneClient) {
-      oprZbPriceSkrecaneClient.innerText = formatPLN(
+      oprZbPriceSkrecaneClient.innerText = legendPLN(
         oprawyPricesForTable.zbijana.skrecaneClientSupplied
       );
     }
@@ -1302,19 +1317,20 @@ export const LaminowanieView: View = {
       const hardCoverOnly = type === "kanałowa";
       if (oprHardUnbindCheck) {
         if (!hardCoverOnly) oprHardUnbindCheck.checked = false;
-        oprHardUnbindCheck.disabled = !hardCoverOnly;
+        oprHardUnbindCheck.disabled =
+          !hardCoverOnly || isStoredPriceTombstoned("laminowanie-oprawa-twarda-rozszycie");
       }
       if (oprHardResewCheck) {
         if (!hardCoverOnly) oprHardResewCheck.checked = false;
-        oprHardResewCheck.disabled = !hardCoverOnly;
+        oprHardResewCheck.disabled =
+          !hardCoverOnly || isStoredPriceTombstoned("laminowanie-oprawa-twarda-ponowne-zszycie");
       }
       if (oprHardUnbindPrice) {
-        if (!hardCoverOnly) oprHardUnbindPrice.value = OPRAWA_TWARDA_ROZSZYCIE_DEFAULT.toString();
+        if (!hardCoverOnly) oprHardUnbindPrice.value = getOprawaTwardaRozszycie().toString();
         oprHardUnbindPrice.disabled = !hardCoverOnly;
       }
       if (oprHardResewPrice) {
-        if (!hardCoverOnly)
-          oprHardResewPrice.value = OPRAWA_TWARDA_PONOWNE_ZSZYCIE_DEFAULT.toString();
+        if (!hardCoverOnly) oprHardResewPrice.value = getOprawaTwardaPonowneZszycie().toString();
         oprHardResewPrice.disabled = !hardCoverOnly;
       }
 
@@ -1433,7 +1449,7 @@ export const LaminowanieView: View = {
       let unitPrice = getOprUnitPrice(type, format, pages, color);
       const currentCdPrice = getCurrentOprawyCdPrice();
       if (oprCdLabel) {
-        oprCdLabel.innerText = `Dodaj (+${formatPLN(currentCdPrice)})`;
+        oprCdLabel.innerText = `Dodaj (+${legendPLN(currentCdPrice)})`;
       }
 
       const docSource = (
@@ -1465,16 +1481,22 @@ export const LaminowanieView: View = {
       const extraThicknessPrice = parseFloat((extraCmUnits * extraPerCm).toFixed(2));
 
       const expressFactor = ctx.expressMode ? 1 + resolveStoredPrice("modifier-express", 0.2) : 1;
-      const hardUnbind = type === "kanałowa" && (oprHardUnbindCheck?.checked ?? false);
+      const hardUnbind =
+        type === "kanałowa" &&
+        (oprHardUnbindCheck?.checked ?? false) &&
+        !isStoredPriceTombstoned("laminowanie-oprawa-twarda-rozszycie");
       const hardUnbindUnitPrice = parseHardCoverServicePrice(
         oprHardUnbindPrice?.value,
-        OPRAWA_TWARDA_ROZSZYCIE_DEFAULT
+        getOprawaTwardaRozszycie()
       );
       const hardUnbindPrice = hardUnbind ? hardUnbindUnitPrice : 0;
-      const hardResew = type === "kanałowa" && (oprHardResewCheck?.checked ?? false);
+      const hardResew =
+        type === "kanałowa" &&
+        (oprHardResewCheck?.checked ?? false) &&
+        !isStoredPriceTombstoned("laminowanie-oprawa-twarda-ponowne-zszycie");
       const hardResewUnitPrice = parseHardCoverServicePrice(
         oprHardResewPrice?.value,
-        OPRAWA_TWARDA_PONOWNE_ZSZYCIE_DEFAULT
+        getOprawaTwardaPonowneZszycie()
       );
       const hardResewPrice = hardResew ? hardResewUnitPrice : 0;
       const cdBurn = oprCdCheck?.checked ?? false;
@@ -1508,8 +1530,8 @@ export const LaminowanieView: View = {
         zaciskColor,
         docSource,
       };
-      if (oprUnitPrice) oprUnitPrice.innerText = formatPLN(unitPrice * expressFactor);
-      if (oprTotalPrice) oprTotalPrice.innerText = formatPLN(total);
+      if (oprUnitPrice) oprUnitPrice.innerText = legendPLN(unitPrice * expressFactor);
+      if (oprTotalPrice) oprTotalPrice.innerText = legendPLN(total);
       if (oprTierHint) {
         const extras: string[] = [];
         if ((extraThicknessPrice ?? 0) > 0)
@@ -1518,23 +1540,33 @@ export const LaminowanieView: View = {
         if (hardResew) extras.push(`ponowne zszycie ${formatPLN(hardResewPrice)}`);
         if (cdBurn) extras.push(`płyta ${formatPLN(cdPrice)}`);
         const extrasHint = extras.length ? ` + ${extras.join(" + ")}` : "";
-        oprTierHint.innerText = `Liczone: ${qty} szt. × ${formatPLN(unitPrice)}${extrasHint}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
+        oprTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${extrasHint}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
       }
       if (oprExpressHint) oprExpressHint.style.display = ctx.expressMode ? "block" : "none";
       if (oprResult) oprResult.style.display = "block";
-      const oprIsValid = total > 0;
+      // D-231: pozycja główna (wariant oprawy) bez ceny blokuje CAŁĄ pozycję —
+      // same dodatki (rozszycie, płyta…) nie mogą jej „uratować" ani dać 0 + dodatki.
+      // Dopłata za grubość z ✕ stawki też blokuje całość (składnik obowiązkowy).
+      const thicknessUnpriced = extraCmUnits > 0 && extraPerCm <= 0;
+      const oprIsValid = total > 0 && unitPrice > 0 && !thicknessUnpriced;
       if (oprAddBtn) setButtonGuarded(oprAddBtn, oprIsValid);
       setFieldHint(
         oprQtyHint,
         oprIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
       oprBlockedHints = oprIsValid ? [] : [oprQtyHint];
+      if (!oprIsValid) {
+        // D-231: brak ceny pozycji głównej — bez rozbicia z „0,00 zł".
+        clearCalcBreakdown();
+        if (oprBreakdown) oprBreakdown.style.display = "none";
+        return;
+      }
 
       const typeLabel = type === "skrecana" ? "skręcana" : type;
       const details: string[] = [
         `Typ: ${typeLabel}`,
         `Ilość: ${qty} szt`,
-        `Cena jednostkowa: ${formatPLN(unitPrice)}`,
+        `Cena jednostkowa: ${legendPLN(unitPrice)}`,
         ctx.expressMode ? "EXPRESS: +20%" : "EXPRESS: nie",
       ];
 
@@ -1589,7 +1621,7 @@ export const LaminowanieView: View = {
             label: "Parametry",
             value: `${qty} szt, typ: ${type === "skrecana" ? "skręcana" : type}`,
           },
-          { label: "Cena jednostkowa", value: formatPLN(unitPrice) },
+          { label: "Cena jednostkowa", value: legendPLN(unitPrice) },
         ];
 
         if (extraThicknessPrice > 0) {
@@ -1725,7 +1757,7 @@ export const LaminowanieView: View = {
     oprHardUnbindPrice?.addEventListener("blur", () => {
       const normalized = parseHardCoverServicePrice(
         oprHardUnbindPrice.value,
-        OPRAWA_TWARDA_ROZSZYCIE_DEFAULT
+        getOprawaTwardaRozszycie()
       );
       oprHardUnbindPrice.value = normalized.toString();
     });
@@ -1733,7 +1765,7 @@ export const LaminowanieView: View = {
     oprHardResewPrice?.addEventListener("blur", () => {
       const normalized = parseHardCoverServicePrice(
         oprHardResewPrice.value,
-        OPRAWA_TWARDA_PONOWNE_ZSZYCIE_DEFAULT
+        getOprawaTwardaPonowneZszycie()
       );
       oprHardResewPrice.value = normalized.toString();
     });
@@ -1774,12 +1806,18 @@ export const LaminowanieView: View = {
       introService.innerHTML =
         `<option value="" disabled${previouslySelected ? "" : " selected"}>— wybierz usługę —</option>` +
         services
-          .map(
-            (s) =>
-              `<option value="${escapeHtml(s.id)}">${escapeHtml(normalizePolishText(s.name))}</option>`
+          .map((s) =>
+            // D-231 (reguła 2): usługa z ✕ zostaje na liście, ale wyszarzona.
+            isIntroServiceUnavailable(s.id)
+              ? `<option value="${escapeHtml(s.id)}" disabled aria-disabled="true">${escapeHtml(normalizePolishText(s.name))} (niedostępne)</option>`
+              : `<option value="${escapeHtml(s.id)}">${escapeHtml(normalizePolishText(s.name))}</option>`
           )
           .join("");
-      if (previouslySelected && services.some((s) => s.id === previouslySelected)) {
+      if (
+        previouslySelected &&
+        services.some((s) => s.id === previouslySelected) &&
+        !isIntroServiceUnavailable(previouslySelected)
+      ) {
         introService.value = previouslySelected;
       }
     };
@@ -1789,7 +1827,7 @@ export const LaminowanieView: View = {
       introPriceTiers.innerHTML = getIntroligatorniaServices()
         .map(
           (item) =>
-            `<div>${normalizePolishText(item.name)} → ${formatPLN(resolveIntroligatorniaUnitPrice(item))}</div>`
+            `<div>${normalizePolishText(item.name)} → ${isIntroServiceUnavailable(item.id) ? "—" : legendPLN(resolveIntroligatorniaUnitPrice(item))}</div>`
         )
         .join("");
     };
@@ -1833,10 +1871,10 @@ export const LaminowanieView: View = {
       introSurchargeNames = formatCheckedSurchargeNames("laminowanie", introCheckedSurchargeIds);
       const serviceName = normalizePolishText(result.serviceName);
       if (introResult) introResult.style.display = "block";
-      if (introTotalPrice) introTotalPrice.innerText = formatPLN(result.totalPrice);
-      if (introUnitPrice) introUnitPrice.innerText = formatPLN(result.totalPrice / result.qty);
+      if (introTotalPrice) introTotalPrice.innerText = legendPLN(result.totalPrice);
+      if (introUnitPrice) introUnitPrice.innerText = legendPLN(result.totalPrice / result.qty);
       if (introTierHint)
-        introTierHint.innerText = `Liczone: ${result.qty} operacji × ${formatPLN(result.totalPrice / result.qty)}.`;
+        introTierHint.innerText = `Liczone: ${result.qty} operacji × ${legendPLN(result.totalPrice / result.qty)}.`;
       if (introExpressHint) introExpressHint.style.display = "none";
       const introIsValid = result.totalPrice > 0;
       if (introAddBtn) setButtonGuarded(introAddBtn, introIsValid);
@@ -1858,7 +1896,7 @@ export const LaminowanieView: View = {
         introBreakdownLines.innerHTML = [
           `<div><strong>Usługa:</strong> ${serviceName}</div>`,
           `<div><strong>Ilość operacji:</strong> ${result.qty}</div>`,
-          `<div><strong>Cena jednostkowa:</strong> ${formatPLN(unitPrice)}</div>`,
+          `<div><strong>Cena jednostkowa:</strong> ${legendPLN(unitPrice)}</div>`,
           `<div style="padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);"><strong>Razem:</strong> ${formatPLN(result.totalPrice)}</div>`,
         ].join("");
       }

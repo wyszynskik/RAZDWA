@@ -4,6 +4,8 @@ import { PriceTable, CalculationResult } from "../core/types";
 import {
   overrideTiersWithStoredPrices,
   resolveStoredPrice,
+  resolveStoredPriceOrNull,
+  isStoredPriceTombstoned,
   readStoredPrices,
 } from "../core/compat";
 import {
@@ -126,12 +128,25 @@ export function resolveIntroligatorniaUnitPrice(material: MaterialDefinition): n
   );
   if (!isStaticService) return flatPrice;
 
+  // D-231: usługa z ✕ (nagrobek) = niedostępna → cena 0 (widok „—", opcja
+  // wyszarzona), nigdy literał z kodu.
   return material.id === "dziurkowanie-powyzej-20"
-    ? resolveStoredPrice(
+    ? (resolveStoredPriceOrNull(
         "laminowanie-intro-dziurkowanie-powyzej-20",
         resolveStoredPrice("laminowanie-intro-druk-powyzej-20", flatPrice)
-      )
-    : resolveStoredPrice(`laminowanie-intro-${material.id}`, flatPrice);
+      ) ?? 0)
+    : (resolveStoredPriceOrNull(`laminowanie-intro-${material.id}`, flatPrice) ?? 0);
+}
+
+/**
+ * D-231: usługa statyczna Introligatorni z trwałym ✕. Opcja zostaje w liście
+ * wyboru, ale jest niedostępna (disabled + „niedostępne"), nic nie dolicza.
+ */
+export function isIntroServiceUnavailable(serviceId: string): boolean {
+  const id = serviceId === "druk-powyzej-20" ? "dziurkowanie-powyzej-20" : serviceId;
+  const prices = getPrice("laminowanie") as { introligatornia?: { items?: Array<{ id: string }> } };
+  const isStatic = (prices?.introligatornia?.items ?? []).some((item) => item.id === id);
+  return isStatic && isStoredPriceTombstoned(`laminowanie-intro-${id}`);
 }
 
 export function quoteIntroligatornia(options: IntroligatorniaOptions): IntroligatorniaResult {

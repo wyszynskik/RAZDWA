@@ -3,7 +3,9 @@ import {
   getCadPrice,
   getFoldPrice,
   getWfScanPricePerCm,
+  isStoredPriceTombstoned,
   resolveStoredPrice,
+  resolveStoredPriceOrNull,
 } from "../core/compat";
 import { money } from "../core/compat";
 import { PDFDocument } from "pdf-lib";
@@ -231,6 +233,32 @@ function _cadStorageKey(mode: string, type: "fmt" | "mb", format: string): strin
   return `druk-cad-${cadModeKey}-${type}-${cadFmtKey}`;
 }
 
+/**
+ * D-231: stawka druku wybranego formatu CAD (fmt / mb, per tryb) z trwałym ✕.
+ * Rozmiar jest pozycją główną (reguła 1) — widok pokazuje „—" i blokuje wariant
+ * (jak brak ceny A4), a kalkulacja daje 0, nigdy literał z kodu ani drugą
+ * stawkę tego formatu. A4 to licznik informacyjny (bez stawki CAD).
+ */
+export function isCadPrintRateUnavailable(
+  format: string,
+  isFormatowy: boolean,
+  mode: "bw" | "color"
+): boolean {
+  if (format === "A4") return false;
+  return isStoredPriceTombstoned(_cadStorageKey(mode, isFormatowy ? "fmt" : "mb", format));
+}
+
+/** D-231: składanie formatu z ✕ — opcja per plik niedostępna (reguła 2). */
+export function isCadFoldRateUnavailable(format: string): boolean {
+  const key = FOLD_STORAGE_KEY[format];
+  return Boolean(key) && isStoredPriceTombstoned(key);
+}
+
+/** D-231: skanowanie CAD z ✕ — opcja per plik niedostępna (reguła 2). */
+export function isCadScanRateUnavailable(): boolean {
+  return isStoredPriceTombstoned("cad-skanowanie");
+}
+
 function calculateCadPrintPriceWithDimensions(
   widthMm: number,
   heightMm: number,
@@ -250,13 +278,13 @@ function calculateCadPrintPriceWithDimensions(
   if (isFormatowy) {
     const basePrice = prices.formatowe[format];
     if (!basePrice) return 0;
-    const price = resolveStoredPrice(_cadStorageKey(mode, "fmt", format), basePrice);
+    const price = resolveStoredPriceOrNull(_cadStorageKey(mode, "fmt", format), basePrice) ?? 0;
     return qty * price;
   }
 
   const basePrice = prices.mb[format];
   if (!basePrice) return 0;
-  const price = resolveStoredPrice(_cadStorageKey(mode, "mb", format), basePrice);
+  const price = resolveStoredPriceOrNull(_cadStorageKey(mode, "mb", format), basePrice) ?? 0;
   const lengthMeters = Math.max(widthMm, heightMm) / 1000;
   return qty * lengthMeters * price;
 }
@@ -291,7 +319,9 @@ export function calculateCadFoldingPrice(
   const storageKey = FOLD_STORAGE_KEY[format];
   const foldPrice = getFoldPrice();
   const defaultPrice = typeof foldPrice?.[format] === "number" ? foldPrice[format] : 0;
-  const unitPrice = storageKey ? resolveStoredPrice(storageKey, defaultPrice) : defaultPrice;
+  const unitPrice = storageKey
+    ? (resolveStoredPriceOrNull(storageKey, defaultPrice) ?? 0)
+    : defaultPrice;
   return unitPrice > 0 ? qty * unitPrice : 0;
 }
 
@@ -312,7 +342,7 @@ export function calculateCadScanningPrice(
   // Do rozliczenia skanowania liczy się dłuższy wymiar (długość przejazdu przez skaner)
   const lengthCm = Math.round(longerSideMm / 10);
 
-  const scanPerCm = resolveStoredPrice("cad-skanowanie", getWfScanPricePerCm() || 0.08);
+  const scanPerCm = resolveStoredPriceOrNull("cad-skanowanie", getWfScanPricePerCm() || 0.08) ?? 0;
   return qty * lengthCm * scanPerCm;
 }
 

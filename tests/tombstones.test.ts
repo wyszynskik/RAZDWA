@@ -116,6 +116,12 @@ describe("tombstones — zakres kategorii", () => {
       "banner",
       "rollup",
       "folia",
+      // D-231
+      "plakaty-wf",
+      "druk-cad",
+      "artykuly",
+      "uslugi",
+      "koperty",
     ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
@@ -131,8 +137,9 @@ describe("tombstones — zakres kategorii", () => {
     expect(isTombstoneAllowedForCategory("rollup")).toBe(true);
     expect(isTombstoneAllowedForCategory("folia")).toBe(true);
     expect(isTombstoneAllowedForCategory("wlepki")).toBe(true);
-    // Bez progów ilościowych — poza bramką.
-    expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(false);
+    // D-231: pozycje płaskie (rozmiary WF, CAD, artykuły, usługi, koperty) też mają ✕ trwałe.
+    expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(true);
+    expect(isTombstoneAllowedForCategory("koperty")).toBe(true);
     // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
     expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
   });

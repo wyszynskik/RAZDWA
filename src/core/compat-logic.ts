@@ -8,6 +8,8 @@ import {
   appendStoredAdjacentRanges,
   isStoredPriceTombstoned,
   resolveStoredPrice,
+  resolveStoredPriceOrNull,
+  resolveOptionalRate,
   money,
   mergeStoredQuantityTable,
 } from "./compat";
@@ -128,7 +130,8 @@ export function calculateSimplePrint(options: {
 
   let emailItemTotal = 0;
   if (options.email) {
-    emailItemTotal = storedPrice("druk-email", PRICE.email_price);
+    // D-231: e-mail z ✕ = opcja niedostępna, nic nie dolicza.
+    emailItemTotal = resolveOptionalRate("druk-email", PRICE.email_price);
   }
 
   let inkItemTotal = 0;
@@ -148,13 +151,25 @@ export function calculateSimplePrint(options: {
 /** A4/A3 Scan calculation logic */
 export function calculateSimpleScan(options: { type: "auto" | "manual"; pages: number }) {
   if (options.pages <= 0) return { unitPrice: 0, total: 0 };
-  const tiers = (getPRICE().scan as any)[options.type];
-  const tier = pickTier(tiers, options.pages);
-  if (!tier) throw new Error("Brak progu cenowego dla skanowania.");
-
+  const allTiers = (getPRICE().scan as any)[options.type];
   // Map to storage key: skan-{auto|reczne}-{range}
   const scanTypeKey = options.type === "auto" ? "auto" : "reczne";
-  const scanStorageKey = `skan-${scanTypeKey}-${tierRange(tier.from, tier.to)}`;
+  const scanKey = (t: { from: number; to: number }) =>
+    `skan-${scanTypeKey}-${tierRange(t.from, t.to)}`;
+  // D-231 (model D-224): zakres z ✕ wypada z tabeli; ilość spoza pozostałych
+  // zakresów liczy się z sąsiedniego — następny wyższy, a gdy go brak ostatni
+  // niższy. Wszystkie zakresy usunięte → brak ceny skanowania (0; widok „—").
+  // Bez nagrobka ścieżka identyczna jak dotąd (pickTier).
+  const tiers = allTiers.filter((t: any) => !isStoredPriceTombstoned(scanKey(t)));
+  if (tiers.length === 0 && allTiers.length > 0) return { unitPrice: 0, total: 0 };
+  let tier = pickTier(tiers, options.pages);
+  if (!tier && tiers.length !== allTiers.length) {
+    const sorted = [...tiers].sort((a: any, b: any) => a.from - b.from);
+    tier = sorted.find((t: any) => t.from >= options.pages) ?? sorted[sorted.length - 1];
+  }
+  if (!tier) throw new Error("Brak progu cenowego dla skanowania.");
+
+  const scanStorageKey = scanKey(tier);
   const unitPrice = storedPrice(scanStorageKey, tier.unit);
   return {
     unitPrice,
@@ -208,7 +223,9 @@ export function calculateCad(options: {
       .replace("1p", "1plus")
       .replace("r1067", "mb1067");
     const cadStorageKey = `druk-cad-${cadModeKey}-${cadTypeKey}-${cadFmtKey}`;
-    resolvedRate = storedPrice(cadStorageKey, rate);
+    // D-231: stawka z ✕ (rozmiar/mb = pozycja główna) → brak ceny (0; widok „—"),
+    // nigdy literał z kodu ani druga stawka tego formatu.
+    resolvedRate = resolveStoredPriceOrNull(cadStorageKey, rate) ?? 0;
   }
 
   let total = 0;
@@ -237,12 +254,19 @@ const FOLD_STORAGE_KEY: Record<string, string> = {
   A3L: "cad-fold-a3l",
 };
 
+/** D-231: stawka składania formatu z trwałym ✕ — pozycja niedostępna. */
+export function isCadFoldUnavailable(format: string): boolean {
+  const key = FOLD_STORAGE_KEY[format];
+  return Boolean(key) && isStoredPriceTombstoned(key);
+}
+
 /** CAD Folding logic */
 export function calculateCadFold(options: { format: string; qty: number }) {
   const defaultUnit = getFoldPrice()[options.format];
   if (defaultUnit == null) throw new Error("Brak stawki składania.");
   const storageKey = FOLD_STORAGE_KEY[options.format];
-  const unit = storageKey ? resolveStoredPrice(storageKey, defaultUnit) : defaultUnit;
+  // D-231: stawka składania z ✕ → 0 (widok „—"), nie literał z kodu.
+  const unit = storageKey ? (resolveStoredPriceOrNull(storageKey, defaultUnit) ?? 0) : defaultUnit;
   return {
     unit,
     total: Math.round(options.qty * unit * 100) / 100,
@@ -252,7 +276,10 @@ export function calculateCadFold(options: { format: string; qty: number }) {
 /** WF Scan logic */
 export function calculateWfScan(options: { lengthMm: number; qty: number }) {
   const cmRounded = Math.round(options.lengthMm / 10);
-  const unitPrice = cmRounded * getWfScanPricePerCm();
+  // D-231: skanowanie CAD z ✕ (klucz cad-skanowanie) = opcja niedostępna.
+  const unitPrice = isStoredPriceTombstoned("cad-skanowanie")
+    ? 0
+    : cmRounded * getWfScanPricePerCm();
   return {
     cmRounded,
     unitPrice,

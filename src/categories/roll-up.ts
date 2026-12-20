@@ -1,7 +1,11 @@
 import { getPrice } from "../services/priceService";
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
-import { overrideTiersWithStoredPricesAndRanges, resolveStoredPrice } from "../core/compat";
+import {
+  overrideTiersWithStoredPricesAndRanges,
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+} from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -65,9 +69,11 @@ export function calculateRollUp(options: RollUpOptions): CalculationResult {
       );
     }
     const area = formatData.width * formatData.height;
-    const labor = resolveStoredPrice("rollup-wymiana-labor", data.replacement.labor);
-    const printPerM2 = resolveStoredPrice("rollup-wymiana-m2", data.replacement.print_per_m2);
-    const pricePerSzt = area * printPerM2 + labor;
+    const labor = resolveStoredPriceOrNull("rollup-wymiana-labor", data.replacement.labor);
+    const printPerM2 = resolveStoredPriceOrNull("rollup-wymiana-m2", data.replacement.print_per_m2);
+    // D-231: ✕ którejkolwiek z dwóch stawek = wymiana niedostępna (cena 0, widok „—"),
+    // nigdy częściowa kwota ani literał z kodu.
+    const pricePerSzt = labor === null || printPerM2 === null ? 0 : area * printPerM2 + labor;
 
     priceTable = {
       id: "roll-up-replacement",

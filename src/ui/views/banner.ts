@@ -3,7 +3,8 @@ import { autoCalc } from "../autoCalc";
 import { calculateBanner, resolveStaticBannerTiers } from "../../categories/banner";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, resolveOptionalRate } from "../../core/compat";
+import { formatRateOrDash } from "../../core/rateLabels";
 import { getCombinedMaterials } from "../../core/dynamicMaterials";
 import {
   renderSurchargeCheckboxesHtml,
@@ -132,7 +133,7 @@ export const BannerView: View = {
 
       legend.innerHTML = `
         ${rows}
-        <div class="hint" style="margin-top:8px;">Oczkowanie: ${formatPLN(resolveStoredPrice("banner-oczkowanie", 2.5))}/m², EXPRESS: +${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%</div>
+        <div class="hint" style="margin-top:8px;">Oczkowanie: ${formatRateOrDash("banner-oczkowanie", 2.5)}/m², EXPRESS: +${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%</div>
       `;
     };
 
@@ -191,7 +192,7 @@ export const BannerView: View = {
       const oczkowanieModifier = bannerModifiers.find((m: any) => m.id === "oczkowanie");
       const expressModifier = bannerModifiers.find((m: any) => m.id === "express");
       const oczkowanieRate = oczkowanieModifier
-        ? resolveStoredPrice("banner-oczkowanie", oczkowanieModifier.value)
+        ? resolveOptionalRate("banner-oczkowanie", oczkowanieModifier.value)
         : 0;
       const expressRate = expressModifier?.value ?? 0;
       const oczkowanieCost = options.oczkowanie

@@ -1,5 +1,7 @@
 # Plan E: trwałe usuwanie i dodawanie pozycji — kategorie bez znacznika
 
+> **Status: ZREALIZOWANY (2026-12-20).** PR #312 (`resolveStoredPriceOrNull`), #329 (D-224: kategorie z progami), ten PR (D-231: pozycje płaskie, Plakaty WF, Druk A4/A3 dodatki i skan, Druk CAD, Laminowanie, Banner, Roll-up, Artykuły, Usługi, koperty). Broszury — nieaktualne po D-218 (klucz `{papier}-{format}-{N}str-{nakład}`). Dalej: `modifier-*` i etykiety (osobne zadanie). Treść poniżej to analiza wyjściowa, nie bieżący stan.
+
 ## Cel
 
 Rozszerzyć mechanizm nagrobka `__deleted__` (D-211/D-214, wzorzec PR #279–#304)

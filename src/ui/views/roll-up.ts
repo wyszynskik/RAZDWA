@@ -8,7 +8,7 @@ import {
 } from "../../categories/roll-up";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, isStoredPriceTombstoned } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -161,7 +161,14 @@ export const RollUpView: View = {
         );
 
         if (legendNote) {
-          legendNote.innerText = `* Wymiana wkładu: ${formatPLN(replacementLabor)} + ${formatPLN(replacementM2)}/m² wydruku (blockout z czarnym środkiem, wyłącznie dla formatów fabrycznych).`;
+          // D-231: ✕ którejkolwiek stawki wymiany → „—" zamiast kwoty.
+          const laborTxt = isStoredPriceTombstoned("rollup-wymiana-labor")
+            ? "—"
+            : formatPLN(replacementLabor);
+          const m2Txt = isStoredPriceTombstoned("rollup-wymiana-m2")
+            ? "—"
+            : formatPLN(replacementM2);
+          legendNote.innerText = `* Wymiana wkładu: ${laborTxt} + ${m2Txt}/m² wydruku (blockout z czarnym środkiem, wyłącznie dla formatów fabrycznych).`;
         }
       };
 
@@ -241,14 +248,17 @@ export const RollUpView: View = {
             "rollup-wymiana-m2",
             rollUpData.replacement.print_per_m2
           );
-          breakdown.push({ label: "Wymiana wkładu - praca", value: formatPLN(labor) });
-          breakdown.push({
-            label: "Wymiana wkładu - wydruk",
-            value: `${areaM2} m² × ${formatPLN(perM2)} = ${formatPLN(areaM2 * perM2)}`,
-          });
+          // D-231: ✕ stawki wymiany — bez wierszy z literałami z kodu.
+          if (result.totalPrice > 0) {
+            breakdown.push({ label: "Wymiana wkładu - praca", value: formatPLN(labor) });
+            breakdown.push({
+              label: "Wymiana wkładu - wydruk",
+              value: `${areaM2} m² × ${formatPLN(perM2)} = ${formatPLN(areaM2 * perM2)}`,
+            });
+          }
           breakdown.push({
             label: "Cena za szt",
-            value: formatPLN(result.totalPrice / options.qty),
+            value: result.totalPrice > 0 ? formatPLN(result.totalPrice / options.qty) : "—",
           });
         } else {
           breakdown.push({ label: "Cena za szt", value: formatPLN(unitBase) });
@@ -256,7 +266,7 @@ export const RollUpView: View = {
 
         breakdown.push({
           label: "Razem",
-          value: formatPLN(result.totalPrice),
+          value: result.totalPrice > 0 ? formatPLN(result.totalPrice) : "—",
           separatorTop: true,
           strongValue: true,
         });

@@ -1,4 +1,5 @@
-import { resolveStoredPrice } from "./compat";
+import { isStoredPriceTombstoned, resolveStoredPrice } from "./compat";
+import { formatPLN } from "./money";
 
 /**
  * Formatuje stawkę ułamkową (0.2) jako procent dla etykiety klienta: "20".
@@ -47,6 +48,17 @@ export function hydrateRateLabels(root: ParentNode): void {
     if (!key) return;
     const parsedDefault = Number(el.dataset.rateDefault ?? "0");
     const def = Number.isFinite(parsedDefault) ? parsedDefault : 0;
-    el.textContent = formatRateFixed(resolveStoredPrice(key, def));
+    // D-231: stawka z trwałym ✕ — „—" zamiast literału z kodu (D-102).
+    el.textContent = isStoredPriceTombstoned(key)
+      ? "—"
+      : formatRateFixed(resolveStoredPrice(key, def));
   });
+}
+
+/**
+ * Stawka do legendy: kwota albo „—" dla klucza z trwałym ✕ (D-231, D-102) —
+ * nigdy literał z kodu. Wspólne dla legend Druku CAD i CAD Upload.
+ */
+export function formatRateOrDash(key: string, defaultValue: number): string {
+  return isStoredPriceTombstoned(key) ? "—" : formatPLN(resolveStoredPrice(key, defaultValue));
 }

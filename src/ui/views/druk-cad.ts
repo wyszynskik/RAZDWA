@@ -4,7 +4,13 @@ import { calculateDrukCAD } from "../../categories/druk-cad";
 import { quoteCadFold, quoteCadWfScan } from "../../categories/cad-ops";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import {
+  resolveStoredPrice,
+  resolveOptionalRate,
+  isStoredPriceTombstoned,
+} from "../../core/compat";
+import { isCadFoldUnavailable } from "../../core/compat-logic";
+import { formatRateOrDash } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -175,11 +181,8 @@ export const DrukCADView: View = {
             const mbKey = `druk-cad-${modeKey}-mb-${normalized}`;
 
             const fmtPrice =
-              (fmtMap as any)[format] == null
-                ? "-"
-                : formatPLN(resolveStoredPrice(fmtKey, fmtBase));
-            const mbPrice =
-              (mbMap as any)[format] == null ? "-" : formatPLN(resolveStoredPrice(mbKey, mbBase));
+              (fmtMap as any)[format] == null ? "-" : formatRateOrDash(fmtKey, fmtBase);
+            const mbPrice = (mbMap as any)[format] == null ? "-" : formatRateOrDash(mbKey, mbBase);
 
             return `<tr><td class="col-mode">${modeLabel}</td><td class="col-format">${displayCadFormat(String(format))}</td><td class="col-format-price">${fmtPrice}</td><td class="col-nonformat-price">${mbPrice}</td></tr>`;
           })
@@ -202,9 +205,9 @@ export const DrukCADView: View = {
           <tr><td colspan="4" class="cad-legend-section" style="border-top:3px solid #0f172a;background:#eff6ff;">KOLOROWE</td></tr>
           ${colorRows}
           <tr><td colspan="4" class="cad-legend-section" style="border-top:2px solid #0f172a;background:#fff7ed;">USŁUGI DODATKOWE</td></tr>
-          <tr><td colspan="2">Składanie od klienta</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-klient-skladanie", 4.0))} / szt</td></tr>
-          <tr><td colspan="2">Składanie nieformatowych</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-nieformatowe-skladanie", 2.5))} / m²</td></tr>
-          <tr><td colspan="2">Doklejanie pasków wzmacniających</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-paski-wzmacniajace", 0.8))} / szt</td></tr>
+          <tr><td colspan="2">Składanie od klienta</td><td colspan="2">${formatRateOrDash("cad-klient-skladanie", 4.0)} / szt</td></tr>
+          <tr><td colspan="2">Składanie nieformatowych</td><td colspan="2">${formatRateOrDash("cad-nieformatowe-skladanie", 2.5)} / m²</td></tr>
+          <tr><td colspan="2">Doklejanie pasków wzmacniających</td><td colspan="2">${formatRateOrDash("cad-paski-wzmacniajace", 0.8)} / szt</td></tr>
         </table>
         <div class="hint" style="margin-top:8px;">Składanie i skan WF rozliczane wg aktualnych stawek z ustawień.</div>
       `;
@@ -260,7 +263,7 @@ export const DrukCADView: View = {
       if (!optKlientSkladanie?.checked || !klientSkladanieQtyInput) return null;
       const qty = parseInt(klientSkladanieQtyInput.value, 10);
       if (isNaN(qty) || qty <= 0) return null;
-      const price = resolveStoredPrice("cad-klient-skladanie", 4.0);
+      const price = resolveOptionalRate("cad-klient-skladanie", 4.0);
       return {
         id: "cad-klient-skladanie-inline",
         name: "Składanie rysunków od klienta",
@@ -277,7 +280,7 @@ export const DrukCADView: View = {
       if (!optNieformatoweSkladanie?.checked || !nieformatoweSkladanieQtyInput) return null;
       const qty = parseFloat(nieformatoweSkladanieQtyInput.value.replace(",", "."));
       if (isNaN(qty) || qty <= 0) return null;
-      const price = resolveStoredPrice("cad-nieformatowe-skladanie", 2.5);
+      const price = resolveOptionalRate("cad-nieformatowe-skladanie", 2.5);
       return {
         id: "cad-nieformatowe-skladanie-inline",
         name: "Składanie rysunków nieformatowych",
@@ -294,7 +297,7 @@ export const DrukCADView: View = {
       if (!optPaskiWzmacniajace?.checked || !paskiWzmacniajaceQtyInput) return null;
       const qty = parseInt(paskiWzmacniajaceQtyInput.value, 10);
       if (isNaN(qty) || qty <= 0) return null;
-      const price = resolveStoredPrice("cad-paski-wzmacniajace", 0.8);
+      const price = resolveOptionalRate("cad-paski-wzmacniajace", 0.8);
       return {
         id: "cad-paski-wzmacniajace-inline",
         name: "Doklejanie pasków wzmacniających",
@@ -348,7 +351,7 @@ export const DrukCADView: View = {
         } else {
           drukHint = `${qty} × ${formatLabel}`;
         }
-        pushLine(`Druk (${drukHint}):`, currentResult.totalPrice);
+        if (currentResult.totalPrice > 0) pushLine(`Druk (${drukHint}):`, currentResult.totalPrice);
       }
 
       const printBreakdown = currentResult
@@ -367,15 +370,19 @@ export const DrukCADView: View = {
       if (optionsSummary) optionsSummary.style.display = currentResult ? "block" : "none";
     };
 
+    // D-231: rozmiar z ✕ (pozycja główna bez ceny) — sumy „—", nie same opcje.
+    const mainBlocked = (): boolean => currentResult !== null && !(currentResult.totalPrice > 0);
+
     const getCadOpsTotal = () => collectCommitOps().reduce((sum, op) => sum + op.totalPrice, 0);
 
     const zadrukFactor = resolveStoredPrice("modifier-druk-zadruk25", 0.5);
-    const emailFeeUnit = resolveStoredPrice("druk-email", 1);
+    // Funkcja, nie stała: stawka z ✕ (D-231) może się zmienić bez remountu widoku.
+    const getEmailFeeUnit = () => resolveOptionalRate("druk-email", 1);
 
     const getPrintOptionsBreakdown = (printTotal: number) => {
       const zadruk25 = optZadruk25?.checked ? printTotal * zadrukFactor : 0;
       const scale = optScale?.checked ? printTotal * 0.5 : 0;
-      const email = optEmail?.checked ? emailFeeUnit : 0;
+      const email = optEmail?.checked ? getEmailFeeUnit() : 0;
       const total = zadruk25 + scale + email;
 
       return {
@@ -396,7 +403,9 @@ export const DrukCADView: View = {
 
       const opsTotal = getCadOpsTotal();
       if (totalWithOptionsSpan)
-        totalWithOptionsSpan.innerText = formatPLN(printTotal + breakdown.total + opsTotal);
+        totalWithOptionsSpan.innerText = mainBlocked()
+          ? "—"
+          : formatPLN(printTotal + breakdown.total + opsTotal);
       updateCadOpsSummary();
     };
 
@@ -405,7 +414,9 @@ export const DrukCADView: View = {
       const printTotal = currentResult?.totalPrice ?? 0;
       const optionsTotal = getPrintOptionsBreakdown(printTotal).total;
       const opsTotal = getCadOpsTotal();
-      grandTotalSpan.innerText = formatPLN(printTotal + optionsTotal + opsTotal);
+      grandTotalSpan.innerText = mainBlocked()
+        ? "—"
+        : formatPLN(printTotal + optionsTotal + opsTotal);
     };
 
     foldAddBtn?.addEventListener("click", () => {
@@ -416,6 +427,8 @@ export const DrukCADView: View = {
       try {
         const formatKey = normalizeFoldFormat(foldFormatSelect.value);
         const result = quoteCadFold({ format: formatKey, qty });
+        // D-231: stawka składania tego formatu z ✕ — pozycja niedostępna, nic nie dodajemy.
+        if (!(result.unit > 0)) return;
         const labelFmt = foldFormatSelect.value;
         cadOps.push({
           id: `cad-fold-${Date.now()}`,
@@ -453,6 +466,8 @@ export const DrukCADView: View = {
       try {
         const mm = Math.round(cm * 10);
         const result = quoteCadWfScan({ lengthMm: mm, qty });
+        // D-231: skanowanie z ✕ (cad-skanowanie) — niedostępne, nic nie dodajemy.
+        if (!(result.unitPrice > 0)) return;
         cadOps.push({
           id: `cad-wf-scan-${Date.now()}`,
           name: "Skanowanie wielkoformatowe",
@@ -641,12 +656,14 @@ export const DrukCADView: View = {
         const formatLabel = displayCadFormat(currentOptions.format);
         if (result.isMeter) {
           const mbPerSheet = currentOptions.lengthMm / 1000;
-          qtyHintSpan.innerText = `${qty} × ${mbPerSheet.toFixed(3)} mb (${formatLabel}, ${currentOptions.lengthMm} mm) = ${formatPLN(result.basePrice)}`;
+          qtyHintSpan.innerText = `${qty} × ${mbPerSheet.toFixed(3)} mb (${formatLabel}, ${currentOptions.lengthMm} mm) = ${result.basePrice > 0 ? formatPLN(result.basePrice) : "—"}`;
         } else {
-          qtyHintSpan.innerText = `${qty} × ${formatLabel} = ${formatPLN(result.basePrice)}`;
+          qtyHintSpan.innerText = `${qty} × ${formatLabel} = ${result.basePrice > 0 ? formatPLN(result.basePrice) : "—"}`;
         }
       }
-      if (totalPriceSpan) totalPriceSpan.innerText = formatPLN(result.totalPrice);
+      // D-231: rozmiar z ✕ → „—" (D-102), nigdy „0,00 zł".
+      if (totalPriceSpan)
+        totalPriceSpan.innerText = result.totalPrice > 0 ? formatPLN(result.totalPrice) : "—";
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
       const cadIsValid = result.totalPrice > 0;
@@ -676,7 +693,31 @@ export const DrukCADView: View = {
 
     autoCalc({ root: container, calc: performCalculation, cancelOn: [addToCartBtn] });
 
+    // D-231 (reguła 2): przyciski „dodaj składanie / skan" wyszarzone, gdy stawka
+    // ma ✕ — opcja zostaje w miejscu z dopiskiem, nie da się jej dodać.
+    const syncCadOpsAvailability = () => {
+      const foldOff =
+        !!foldFormatSelect && isCadFoldUnavailable(normalizeFoldFormat(foldFormatSelect.value));
+      const scanOff = isStoredPriceTombstoned("cad-skanowanie");
+      const mark = (btn: HTMLButtonElement | null, off: boolean, label: string) => {
+        if (!btn) return;
+        btn.disabled = off;
+        if (off) {
+          btn.setAttribute("aria-disabled", "true");
+          btn.title = `${label} — niedostępne`;
+        } else {
+          btn.removeAttribute("aria-disabled");
+          btn.removeAttribute("title");
+        }
+      };
+      mark(foldAddBtn, foldOff, "Składanie");
+      mark(wfScanAddBtn, scanOff, "Skanowanie");
+    };
+    foldFormatSelect?.addEventListener("change", syncCadOpsAvailability);
+    syncCadOpsAvailability();
+
     ctx?.on?.("prices-updated", () => {
+      syncCadOpsAvailability();
       populateDynamicCadFormatOptions();
       ensureLegend();
       renderSurcharges();
@@ -707,7 +748,7 @@ export const DrukCADView: View = {
           `Cena druku: ${printBreakdownHint}`,
           optZadruk25?.checked ? "Zadruk >25% (+50%)" : "",
           optScale?.checked ? "Skalowanie (+50%)" : "",
-          optEmail?.checked ? `Wysyłka e-mail (+${formatPLN(emailFeeUnit)})` : "",
+          optEmail?.checked ? `Wysyłka e-mail (+${formatPLN(getEmailFeeUnit())})` : "",
           ctx.expressMode ? "EXPRESS" : "",
           formatCheckedSurchargeNames("druk-cad", currentOptions.checkedSurchargeIds ?? []),
         ]
