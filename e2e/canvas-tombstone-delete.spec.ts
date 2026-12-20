@@ -157,6 +157,24 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
     await expect(page.locator('#cv-format option[value="custom"]')).toHaveCount(1);
   });
 
+  test("✕ stawki Sam wydruk (canvas-m2-unframed): znika Własny rozmiar bez oprawy (wspólna stawka za m²)", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+
+    await stubAppsScriptWritesBlocked(page);
+    await seedAdmin(page);
+    await page.goto("/#/ustawienia");
+    await openCanvasTab(page);
+    await deleteRow(page, "canvas-m2-unframed");
+    await save(page);
+
+    await page.reload();
+    await page.goto("/#/canvas");
+    await page.locator("#cv-mode").selectOption("unframed");
+    await expect(page.locator('#cv-format option[value="custom"]')).toHaveCount(0);
+  });
+
   // Dawniej test.fixme jako „niestabilny lokalnie”: prawdziwa przyczyna to
   // lokalny build bez GOOGLE_APPS_SCRIPT_URL — aplikacja w ogóle nie wołała
   // getRevision/getState, więc stub nie miał czego przechwycić (w CI build ma
