@@ -65,6 +65,23 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "artykuly",
   "uslugi",
   "koperty",
+  // D-232: zakładka dopłat globalnych — tylko zadruk >25% i rabat Zaproszeń
+  // (rodzina `modifiers` poniżej nie łapie stawek papieru ani EXPRESS).
+  "modifiers",
+];
+
+/**
+ * D-232: stawki, których NIE wolno usunąć ✕ — papier (satyna, Modigliani,
+ * satyna eko) jest częścią ceny wybranego papieru, a EXPRESS ma checkbox w
+ * każdym formularzu. Nagrobek takiego klucza w danych (np. z arkusza) jest
+ * ignorowany w collectTombstonedKeys, więc stawka dalej się liczy i wiersz
+ * zostaje w Ustawieniach.
+ */
+export const PROTECTED_RATE_KEYS: readonly string[] = [
+  "modifier-satyna",
+  "modifier-modigliani",
+  "modifier-satyna-eko",
+  "modifier-express",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -109,11 +126,11 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   vouchery: /^vouchery-\d+-(?:jed|dwu)$/,
   // Wlepki: tabele szt. `wlepki-szt-{tabela}-{qty}` + grupy m² `wlepki-{grupa}-{min}-{max}|{min}+`.
   wlepki:
-    /^wlepki-szt-[a-z0-9-]+-\d+$|^wlepki-(?:obrys-folia|polipropylen|standard-folia)-(?:\d+-\d+|\d+\+)$/,
+    /^wlepki-szt-[a-z0-9-]+-\d+$|^wlepki-(?:obrys-folia|polipropylen|standard-folia)-(?:\d+-\d+|\d+\+)$|^wlepki-modifier-(?:mocny-klej|arkusze|pojedyncze)$/,
   // D-231: + zakresy skanowania (sąsiedni zakres, jak druk) i dodatki płaskie
   // (e-mail, naklejka A6, koszulka — reguła 2: opcja niedostępna).
   "druk-a4-a3":
-    /^druk-(?:bw|kolor)-a[34]-(?:\d+-\d+|\d+\+)$|^skan-(?:auto|reczne)-(?:\d+-\d+|\d+\+)$|^druk-(?:email|label-sticker|koszulka)$/,
+    /^druk-(?:bw|kolor)-a[34]-(?:\d+-\d+|\d+\+)$|^skan-(?:auto|reczne)-(?:\d+-\d+|\d+\+)$|^druk-(?:email|label-sticker|koszulka)$|^modifier-druk-zadruk25$/,
   // D-231: + pozycje płaskie Introligatorni: usługi intro, oprawy, bindowanie
   // (stawki kodowane w widoku/laminowanie.ts, nie progi ilościowe).
   laminowanie:
@@ -134,6 +151,10 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   // doliczane (reguła 2).
   banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$|^banner-oczkowanie$/,
   rollup: /^rollup-\d+x\d+-(?:\d+-\d+|\d+\+)$|^rollup-wymiana-(?:labor|m2)$/,
+  // D-232: tylko dwa klucze z zakładki dopłat globalnych mają ✕ (zadruk >25% i
+  // rabat Zaproszeń). Satyna/Modigliani/satyna eko/EXPRESS oraz modifier-dyn-*
+  // (osobna ścieżka D-228) nie wchodzą.
+  modifiers: /^modifier-(?:druk-zadruk25|zaproszenia-rabat)$/,
   folia: /^folia-szroniona-(?:owv-)?(?:wydruk|oklejanie)-(?:\d+-\d+|\d+\+)$/,
 };
 
@@ -171,7 +192,7 @@ export function collectTombstonedKeys(prices: Record<string, unknown>): Set<stri
   const out = new Set<string>();
   for (const key of Object.keys(prices)) {
     const original = originalKeyFromTombstone(key);
-    if (original) out.add(original);
+    if (original && !PROTECTED_RATE_KEYS.includes(original)) out.add(original);
   }
   return out;
 }

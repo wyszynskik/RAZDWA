@@ -122,6 +122,8 @@ describe("tombstones — zakres kategorii", () => {
       "artykuly",
       "uslugi",
       "koperty",
+      // D-232
+      "modifiers",
     ]);
     expect(isTombstoneAllowedForCategory("zaproszenia")).toBe(true);
     expect(isTombstoneAllowedForCategory("ulotki")).toBe(true);
@@ -140,8 +142,11 @@ describe("tombstones — zakres kategorii", () => {
     // D-231: pozycje płaskie (rozmiary WF, CAD, artykuły, usługi, koperty) też mają ✕ trwałe.
     expect(isTombstoneAllowedForCategory("plakaty-wf")).toBe(true);
     expect(isTombstoneAllowedForCategory("koperty")).toBe(true);
-    // Kategoria "modifiers" nigdy — tam ✕ to przywrócenie wartości domyślnej (D-105).
-    expect(isTombstoneAllowedForCategory("modifiers")).toBe(false);
+    // D-232: "modifiers" jest dozwolona, ale rodzina łapie WYŁĄCZNIE zadruk >25% i rabat
+    // Zaproszeń; reszta modifier-* zostaje przy ✕ = przywrócenie wartości domyślnej (D-105).
+    expect(isTombstoneAllowedForCategory("modifiers")).toBe(true);
+    expect(isTombstoneSuppressedKey("modifiers", "modifier-satyna")).toBe(false);
+    expect(isTombstoneSuppressedKey("modifiers", "modifier-dyn-abc")).toBe(false);
   });
 });
 

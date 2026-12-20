@@ -7,6 +7,8 @@ import {
   mergeStoredNumericTiers,
   overrideTiersWithStoredPrices,
   resolveStoredPrice,
+  resolveOptionalRate,
+  isStoredPriceTombstoned,
 } from "../core/compat";
 import { getWlepkiGroupKeyBase } from "../core/wlepkiWizard";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
@@ -196,12 +198,16 @@ export function calculateWlepki(input: WlepkiCalculation): WlepkiM2Result {
         return { ...m, value: resolveStoredPrice("modifier-express", m.value) };
       }
       const modKey = `wlepki-modifier-${m.id.replace(/_/g, "-")}`;
-      return { ...m, value: resolveStoredPrice(modKey, m.value) };
+      // D-232: opcja z ✕ jest niedostępna (0), nigdy nie wraca do literału z kodu.
+      return { ...m, value: resolveOptionalRate(modKey, m.value) };
     }),
     rules,
   };
 
-  const activeModifiers = [...input.modifiers];
+  // D-232: opcja z ✕ nie wchodzi do wyceny (także gdy przyszła z zapamiętanego stanu).
+  const activeModifiers = input.modifiers.filter(
+    (id) => !isStoredPriceTombstoned(`wlepki-modifier-${id.replace(/_/g, "-")}`)
+  );
   if (input.express) {
     activeModifiers.push("express");
   }

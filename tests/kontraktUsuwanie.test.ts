@@ -731,7 +731,9 @@ describe("Bramka nagrobka obejmuje wszystkie fabryczne progi", () => {
     }
     expect(missed).toEqual([]);
     for (const category of Object.keys(THRESHOLD_FAMILIES)) {
-      for (const key of factory.filter((k) => k.startsWith("modifier-"))) {
+      // D-232: zadruk >25% i rabat Zaproszeń to świadomie usuwalne opcje doliczane.
+      const removable = ["modifier-druk-zadruk25", "modifier-zaproszenia-rabat"];
+      for (const key of factory.filter((k) => k.startsWith("modifier-") && !removable.includes(k))) {
         expect(s.ts.isTombstoneSuppressedKey(category, key), `${category} ${key}`).toBe(false);
       }
     }

@@ -315,7 +315,7 @@ describe("D-232 — rejestr „Dopłaty i opcje fabryczne”", () => {
     const pc = await import("../src/core/productCat");
     for (const opt of s.fs.FACTORY_OPTIONS) {
       expect(typeof factory[opt.key], `fabryczny ${opt.key}`).toBe("number");
-      expect(["percent", "pln", "pln-szt", "pln-m2"]).toContain(opt.unit);
+      expect(s.fs.formatFactoryValue(opt.unit, 1)).not.toBe("—");
       if (opt.removable) {
         const cats = pc.BASE_PRICE_CATEGORIES.filter((c) =>
           c.prefixes.some((p) => opt.key.startsWith(p))
