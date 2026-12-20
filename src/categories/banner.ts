@@ -1,7 +1,11 @@
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { overrideTiersWithStoredPricesAndRanges, resolveStoredPrice } from "../core/compat";
+import {
+  overrideTiersWithStoredPricesAndRanges,
+  resolveStoredPrice,
+  resolveOptionalRate,
+} from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -49,7 +53,7 @@ export function calculateBanner(options: BannerOptions): CalculationResult {
     modifiers: withResolvedExpress(
       tableData.modifiers.map((m: any) => {
         if (m.id === "oczkowanie") {
-          const value = resolveStoredPrice("banner-oczkowanie", m.value);
+          const value = resolveOptionalRate("banner-oczkowanie", m.value);
           return {
             ...m,
             name: `Oczkowanie (+${value.toFixed(2)} zł/m2)`,

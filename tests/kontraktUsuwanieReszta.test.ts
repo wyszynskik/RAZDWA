@@ -161,6 +161,56 @@ const cadUploadFold = (format: string) => async (): Promise<number> => {
   ).foldingPrice;
 };
 
+const intro = (serviceId: string) => async (): Promise<number> => {
+  const m = await import("../src/categories/laminowanie");
+  return m.quoteIntroligatornia({ serviceId, qty: 1, express: false }).totalPrice;
+};
+const lamBind =
+  (type: "plastik" | "metal", subtype: "spirala" | "listwa", qty: number, pages: number) =>
+  async (): Promise<number> => {
+    const m = await import("../src/ui/views/laminowanie");
+    return m.getBindingUnitPrice(type, subtype, qty, pages);
+  };
+const lamOpr =
+  (
+    type: "grzbietowa" | "kanałowa" | "zaciskowa" | "thermo" | "skoroszyt" | "zbijana" | "skrecana",
+    format: "A4" | "A3",
+    pages: number,
+    color: string
+  ) =>
+  async (): Promise<number> => {
+    const m = await import("../src/ui/views/laminowanie");
+    return m.getOprUnitPrice(type, format, pages, color);
+  };
+const lamCd = async (): Promise<number> => {
+  const m = await import("../src/ui/views/laminowanie");
+  return m.getCurrentOprawyCdPrice();
+};
+/** Doliczka oczkowania = różnica cen z i bez oczkowania. */
+const bannerGrommet = async (): Promise<number> => {
+  const m = await import("../src/categories/banner");
+  const on = m.calculateBanner({ material: "powlekany", areaM2: 3, oczkowanie: true });
+  const off = m.calculateBanner({ material: "powlekany", areaM2: 3, oczkowanie: false });
+  return parseFloat((on.totalPrice - off.totalPrice).toFixed(2));
+};
+const rollupReplacement = async (): Promise<number> => {
+  const m = await import("../src/categories/roll-up");
+  return m.calculateRollUp({ format: "85x200", qty: 1, isReplacement: true, express: false })
+    .totalPrice;
+};
+const article = (itemId: string) => async (): Promise<number> => {
+  const m = await import("../src/categories/artykuly-biurowe");
+  for (const c of m.getRenderedArtykulyBiuroweCategories())
+    for (const i of c.items) if (i.id === itemId) return i.price ?? 0;
+  throw new Error(`brak pozycji ${itemId}`);
+};
+const service = (serviceId: string) => async (): Promise<number> => {
+  const m = await import("../src/categories/uslugi");
+  for (const c of m.getRenderedUslugiCategories())
+    for (const i of c.items) if (i.id === serviceId) return i.price ?? 0;
+  throw new Error(`brak usługi ${serviceId}`);
+};
+
 const PROBES: Probe[] = [
   // Grupa 1: Plakaty WF
   { category: "plakaty-wf", key: "plakaty-format-120g-formatowe-420x594", read: wf("420x594") },
@@ -207,6 +257,49 @@ const PROBES: Probe[] = [
   { category: "druk-cad", key: "cad-fold-a3", read: cadFold("A3") },
   { category: "druk-cad", key: "cad-fold-a3", read: cadUploadFold("A3") },
   { category: "druk-cad", key: "cad-skanowanie", read: cadScan },
+  // Grupa 4: Laminowanie (usługi intro, oprawy, bindowanie, płyta CD)
+  { category: "laminowanie", key: "laminowanie-intro-gilotyna", read: intro("gilotyna") },
+  {
+    category: "laminowanie",
+    key: "laminowanie-intro-dziurkowanie-powyzej-20",
+    read: intro("dziurkowanie-powyzej-20"),
+  },
+  {
+    category: "laminowanie",
+    key: "laminowanie-oprawa-grzbietowa-a4-do30",
+    read: lamOpr("grzbietowa", "A4", 20, ""),
+  },
+  {
+    category: "laminowanie",
+    key: "laminowanie-oprawa-kanalowa-standard",
+    read: lamOpr("kanałowa", "A4", 20, "standard"),
+  },
+  {
+    category: "laminowanie",
+    key: "laminowanie-oprawa-zbijane-printed-here",
+    read: lamOpr("zbijana", "A4", 20, ""),
+  },
+  {
+    category: "laminowanie",
+    key: "laminowanie-bindowanie-metal-1-50-do40",
+    read: lamBind("metal", "spirala", 10, 30),
+  },
+  {
+    category: "laminowanie",
+    key: "laminowanie-bindowanie-plastik-1-50-do20-listwa",
+    read: lamBind("plastik", "listwa", 10, 10),
+  },
+  // Grupa 5: Banner (oczkowanie), Roll-up (wymiana wkładu: obie stawki)
+  { category: "banner", key: "banner-oczkowanie", read: bannerGrommet },
+  { category: "rollup", key: "rollup-wymiana-labor", read: rollupReplacement },
+  { category: "rollup", key: "rollup-wymiana-m2", read: rollupReplacement },
+  // Grupa 6: Artykuły, Usługi, Koperty
+  { category: "artykuly", key: "artykuly-teczka-biala-gumka", read: article("teczka-biala-gumka") },
+  { category: "artykuly", key: "artykuly-dugopis", read: article("dugopis") },
+  { category: "artykuly", key: "artykuly-plyty-cd", read: article("plyty-cd") },
+  { category: "uslugi", key: "uslugi-formatowanie", read: service("formatowanie") },
+  { category: "uslugi", key: "uslugi-scalanie-20+", read: service("scalanie-20+") },
+  { category: "koperty", key: "artykuly-koperta-zwykla", read: article("koperta-zwykla") },
 ];
 
 function close(a: number, b: number): boolean {
@@ -347,5 +440,104 @@ describe("D-231 — Druk CAD: skan WF i składanie po ✕ (formularze Druku CAD)
     expect(up.isCadPrintRateUnavailable("A3", true, "color")).toBe(false);
     expect(up.isCadPrintRateUnavailable("A3", false, "bw")).toBe(false);
     expect(await cad("color", "A3", 420)()).toBeGreaterThan(0);
+  });
+});
+
+describe("D-231 — pokrycie rodzin nagrobka kluczami fabrycznymi (dopasowane / wszystkie)", () => {
+  const SCOPE = [
+    "plakaty-wf",
+    "druk-a4-a3",
+    "druk-cad",
+    "laminowanie",
+    "banner",
+    "rollup",
+    "artykuly",
+    "uslugi",
+    "koperty",
+  ];
+  /** Klucze fabryczne kategorii celowo POZA rodziną (różnica wyjaśniona w raporcie/D-231). */
+  const EXPECTED_UNMATCHED: Record<string, RegExp> = {
+    // Nie-cenowe/dynamiczne: dopłaty globalne (prompt 19) i długość bazowa formatu CAD.
+    "druk-a4-a3": /^modifier-/,
+    "druk-cad": /^druk-cad-baza-dlugosc-/,
+  };
+
+  it("regex łapie tylko klucze swojej kategorii, a pominięte są wyjaśnione", async () => {
+    vi.resetModules();
+    const ts = await import("../src/core/tombstones");
+    const pc = await import("../src/core/productCat");
+    const op = await import("../src/core/orphanedPriceKeys");
+    const factory = Object.keys(op.getFactoryDefaultPricesMap());
+    const rows: string[] = [];
+    for (const id of SCOPE) {
+      const cat = pc.BASE_PRICE_CATEGORIES.find((c) => c.id === id)!;
+      const own = factory.filter((k) => cat.prefixes.some((p) => k.startsWith(p)));
+      const matched = own.filter((k) => ts.isTombstoneSuppressedKey(id, k));
+      const missed = own.filter((k) => !ts.isTombstoneSuppressedKey(id, k));
+      const unexplained = missed.filter((k) => !(EXPECTED_UNMATCHED[id]?.test(k) ?? false));
+      rows.push(`${id}: ${matched.length}/${own.length}`);
+      expect(unexplained, `${id}: klucze fabryczne bez rodziny nagrobka`).toEqual([]);
+      // Regex nie wolno rozszerzyć na klucz spoza kategorii.
+      for (const key of factory) {
+        if (cat.prefixes.some((p) => key.startsWith(p))) continue;
+        expect(ts.isTombstoneSuppressedKey(id, key), `${id} łapie obcy klucz ${key}`).toBe(false);
+      }
+    }
+    console.info(`Pokrycie rodzin (dopasowane/wszystkie):\n${rows.join("\n")}`);
+  });
+});
+
+describe("D-231 — łańcuch płyty CD w Laminowaniu i usługi/artykuły", () => {
+  beforeEach(() => stubStorage());
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("✕ uslugi-archiwizacja-cd nie zmienia ceny płyty (nie liczy z artykuly-plyty-dvd)", async () => {
+    const s = await newSession();
+    const base = await lamCd();
+    expect(base).toBeGreaterThan(0);
+    simulateX(s, { category: "uslugi", key: "uslugi-archiwizacja-cd", read: async () => 0 });
+    expect(await lamCd()).toBe(base);
+  });
+
+  it("✕ artykuly-plyty-cd → opcja płyty 0 (nie 3,20 ani cena z innej pozycji)", async () => {
+    const s = await newSession();
+    simulateX(s, { category: "artykuly", key: "artykuly-plyty-cd", read: async () => 0 });
+    expect(await lamCd()).toBe(0);
+  });
+
+  it("quoteUslugi / quoteArtykulyBiurowe: pozycja z ✕ = 0 zł, inne bez zmian", async () => {
+    const s = await newSession();
+    simulateX(s, { category: "uslugi", key: "uslugi-formatowanie", read: async () => 0 });
+    simulateX(s, { category: "artykuly", key: "artykuly-dugopis", read: async () => 0 });
+    const u = await import("../src/categories/uslugi");
+    const a = await import("../src/categories/artykuly-biurowe");
+    expect(
+      u.quoteUslugi({
+        selectedServices: [{ serviceId: "formatowanie", serviceName: "x", price: 99 }],
+      }).totalPrice
+    ).toBe(0);
+    expect(
+      a.quoteArtykulyBiurowe({
+        selectedItems: [
+          { categoryName: "x", itemId: "dugopis", itemName: "x", price: 99, quantity: 2 },
+        ],
+      } as never).totalPrice
+    ).toBe(0);
+  });
+
+  it("Roll-up: ✕ jednej stawki wymiany ≠ częściowa kwota; Komplet bez zmian", async () => {
+    const s = await newSession();
+    const r = await import("../src/categories/roll-up");
+    const komplet = () =>
+      r.calculateRollUp({ format: "85x200", qty: 1, isReplacement: false, express: false })
+        .totalPrice;
+    const baseKomplet = komplet();
+    simulateX(s, { category: "rollup", key: "rollup-wymiana-m2", read: async () => 0 });
+    expect(await rollupReplacement()).toBe(0);
+    expect(komplet()).toBe(baseKomplet);
   });
 });

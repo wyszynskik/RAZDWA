@@ -8,7 +8,7 @@ import {
 } from "../../categories/roll-up";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, isStoredPriceTombstoned } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -161,7 +161,14 @@ export const RollUpView: View = {
         );
 
         if (legendNote) {
-          legendNote.innerText = `* Wymiana wkładu: ${formatPLN(replacementLabor)} + ${formatPLN(replacementM2)}/m² wydruku (blockout z czarnym środkiem, wyłącznie dla formatów fabrycznych).`;
+          // D-231: ✕ którejkolwiek stawki wymiany → „—" zamiast kwoty.
+          const laborTxt = isStoredPriceTombstoned("rollup-wymiana-labor")
+            ? "—"
+            : formatPLN(replacementLabor);
+          const m2Txt = isStoredPriceTombstoned("rollup-wymiana-m2")
+            ? "—"
+            : formatPLN(replacementM2);
+          legendNote.innerText = `* Wymiana wkładu: ${laborTxt} + ${m2Txt}/m² wydruku (blockout z czarnym środkiem, wyłącznie dla formatów fabrycznych).`;
         }
       };
 

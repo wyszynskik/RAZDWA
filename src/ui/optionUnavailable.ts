@@ -82,6 +82,7 @@ function applyState(input: HTMLInputElement, unavailable: boolean): void {
 
 export function applyUnavailableOptions(root: ParentNode): void {
   if (!root || typeof root.querySelectorAll !== "function") return;
+  applyUnavailableSelectOptions(root);
   root.querySelectorAll<HTMLInputElement>("input[data-option-key]").forEach((input) => {
     const key = input.dataset.optionKey;
     if (key) applyState(input, isStoredPriceTombstoned(key));
@@ -92,6 +93,37 @@ export function applyUnavailableOptions(root: ParentNode): void {
     const input = span.closest("label")?.querySelector<HTMLInputElement>("input[type='checkbox']");
     if (input && !input.hasAttribute("data-option-key")) {
       applyState(input, isStoredPriceTombstoned(key));
+    }
+  });
+}
+
+/**
+ * Wariant dla opcji w `<select>` (np. „Wymiana wkładu" w Roll-up): atrybut
+ * `data-option-keys="klucz1,klucz2"` — opcja jest niedostępna, gdy KTÓRYKOLWIEK
+ * z kluczy ma ✕ (wymiana liczy się z dwóch stawek). Opcja zostaje na liście
+ * (disabled + dopisek), a gdy była wybrana — wybór wraca do pierwszej dostępnej.
+ */
+export function applyUnavailableSelectOptions(root: ParentNode): void {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  root.querySelectorAll<HTMLOptionElement>("option[data-option-keys]").forEach((option) => {
+    const keys = (option.dataset.optionKeys ?? "").split(",").filter(Boolean);
+    const unavailable = keys.some((key) => isStoredPriceTombstoned(key));
+    const base = option.dataset.optionLabel ?? option.textContent ?? "";
+    if (option.dataset.optionLabel === undefined) option.dataset.optionLabel = base;
+    if (unavailable) {
+      option.disabled = true;
+      option.setAttribute("aria-disabled", "true");
+      option.textContent = `${base} (${NOTE_TEXT})`;
+      const select = option.closest("select");
+      if (select && select.value === option.value) {
+        const fallback = Array.from(select.options).find((o) => !o.disabled && o.value !== "");
+        select.value = fallback ? fallback.value : "";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    } else if (option.hasAttribute("aria-disabled")) {
+      option.disabled = false;
+      option.removeAttribute("aria-disabled");
+      option.textContent = base;
     }
   });
 }

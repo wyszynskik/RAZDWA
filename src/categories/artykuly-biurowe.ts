@@ -1,6 +1,10 @@
 import { CategoryModule } from "../ui/router";
 import { getDefaultPricesMap } from "../core/compat";
-import { resolveStoredPrice } from "../core/compat";
+import {
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+  isStoredPriceTombstoned,
+} from "../core/compat";
 import { getVariantDefinitions } from "../services/priceService";
 import artykulyData from "../../data/normalized/artykuly-biurowe.json";
 
@@ -62,9 +66,13 @@ function findEquivalentStoredArticleKey(
   return null;
 }
 
-function resolveArticlePrice(itemId: string, defaultValue: number): number {
+function resolveArticlePrice(itemId: string, defaultValue: number): number | null {
   const storedPrices = getDefaultPricesMap();
   const canonicalKey = `${CUSTOM_ARTYKULY_PREFIX}${itemId}`;
+
+  // D-231: pozycja z trwałym ✕ zostaje na liście, ale bez ceny („—", przycisk
+  // wyłączony) — ani literał z kodu, ani cena „równoważnego" klucza z aliasu.
+  if (isStoredPriceTombstoned(canonicalKey)) return null;
 
   if (typeof storedPrices[canonicalKey] === "number") {
     return resolveStoredPrice(canonicalKey, defaultValue);
@@ -188,7 +196,8 @@ export function quoteArtykulyBiurowe(options: ArtykulyBiuroweOptions): any {
     const storageKey = isEnvelopeLetterItem(item.itemId)
       ? item.itemId.toLowerCase()
       : `artykuly-${item.itemId}`;
-    const price = resolveStoredPrice(storageKey, item.price);
+    // D-231: pozycja z ✕ → 0 (nigdy cena z DOM/kodu).
+    const price = resolveStoredPriceOrNull(storageKey, item.price) ?? 0;
     const itemTotal = price * item.quantity;
     totalPrice += itemTotal;
     totalQuantity += item.quantity;
