@@ -5,6 +5,7 @@ import {
   getWfScanPricePerCm,
   getBIZ,
   pickTier,
+  appendStoredAdjacentRanges,
   isStoredPriceTombstoned,
   resolveStoredPrice,
   money,
@@ -28,6 +29,18 @@ function storedPrice(key: string, defaultUnit: number): number {
   return resolveStoredPrice(key, defaultUnit);
 }
 
+/**
+ * Wynik druku A4/A3. Pola `null` = brak ceny (D-102: „—" i blokada koszyka);
+ * zdarza się tylko, gdy ✕ usunęło WSZYSTKIE zakresy danego trybu×formatu.
+ */
+export interface SimplePrintResult {
+  unitPrice: number | null;
+  printTotal: number | null;
+  emailTotal: number;
+  inkTotal: number;
+  grandTotal: number | null;
+}
+
 /** A4/A3 Print calculation logic */
 export function calculateSimplePrint(options: {
   mode: "bw" | "color";
@@ -36,7 +49,7 @@ export function calculateSimplePrint(options: {
   email: boolean;
   ink25: boolean;
   ink25Qty: number;
-}) {
+}): SimplePrintResult {
   const PRICE = getPRICE();
   if (options.pages <= 0) {
     return {
@@ -47,11 +60,34 @@ export function calculateSimplePrint(options: {
       grandTotal: options.email ? PRICE.email_price : 0,
     };
   }
-  const allTiers = (PRICE.print as any)[options.mode][options.format];
+  const factoryTiers = (PRICE.print as any)[options.mode][options.format];
 
   // Map to storage key: druk-{bw|kolor}-{a4|a3}-{range}
   const modeKey = options.mode === "bw" ? "bw" : "kolor";
   const fmtKey = options.format.toLowerCase();
+
+  // Część B (prompt 17): nowy zakres dopisany w Ustawieniach (klucz
+  // druk-{tryb}-{format}-{od}-{do} | -{od}+) wchodzi do tablicy zakresów, o ile
+  // nie nachodzi na żywy zakres. Bez dopisanych kluczy `allTiers` to dokładnie
+  // tablica fabryczna.
+  const rangePrefix = `druk-${modeKey}-${fmtKey}`;
+  const toRange = (t: { from: number; to: number; unit: number }) => ({
+    min: t.from,
+    max: t.to > 50000 ? null : t.to,
+    price: t.unit,
+  });
+  const liveRanges = factoryTiers
+    .filter((t: any) => !isStoredPriceTombstoned(`${rangePrefix}-${tierRange(t.from, t.to)}`))
+    .map(toRange);
+  const addedRanges = appendStoredAdjacentRanges(
+    rangePrefix,
+    factoryTiers.map(toRange),
+    liveRanges
+  ).filter((r) => !liveRanges.some((l: any) => l.min === r.min && l.max === r.max));
+  const allTiers = [
+    ...factoryTiers,
+    ...addedRanges.map((r) => ({ from: r.min, to: r.max ?? 999999, unit: r.price })),
+  ];
 
   // D-224: zakres z trwałym usunięciem (znacznik __deleted__) wypada z tabeli.
   // Gdy cokolwiek usunięto, ilość spoza pozostałych zakresów liczy się z
@@ -65,11 +101,15 @@ export function calculateSimplePrint(options: {
       )
   );
   let tier = pickTier(tiers, options.pages);
-  if (!tier && tiers.length !== allTiers.length && tiers.length > 0) {
+  if (!tier && (tiers.length !== allTiers.length || addedRanges.length > 0) && tiers.length > 0) {
     const sorted = [...tiers].sort((a: any, b: any) => a.from - b.from);
     tier = sorted.find((t: any) => t.from >= options.pages) ?? sorted[sorted.length - 1];
   }
-  if (!tier) throw new Error("Brak progu cenowego dla druku.");
+  // Wszystkie zakresy trybu×formatu usunięte (✕): brak ceny zamiast wyjątku,
+  // żeby widok pokazał „—" i zablokował koszyk, a reszta formularza liczyła dalej.
+  if (!tier) {
+    return { unitPrice: null, printTotal: null, emailTotal: 0, inkTotal: 0, grandTotal: null };
+  }
 
   const printStorageKey = `druk-${modeKey}-${fmtKey}-${tierRange(tier.from, tier.to)}`;
   const unitPrice = storedPrice(printStorageKey, tier.unit);

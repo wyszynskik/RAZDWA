@@ -1,7 +1,7 @@
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { overrideTiersWithStoredPrices } from "../core/compat";
+import { overrideTiersWithStoredPricesAndRanges } from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -26,7 +26,7 @@ export interface FoliaSzronionaOptions {
  * żywą cenę wszędzie, nie tylko przy checkout.
  */
 export function resolveStaticFoliaTiers(material: MaterialDefinition): MaterialTier[] {
-  return overrideTiersWithStoredPrices(
+  return overrideTiersWithStoredPricesAndRanges(
     `folia-szroniona-${material.storageId ?? material.id}`,
     material.tiers
   );
@@ -54,7 +54,7 @@ export function calculateFoliaSzroniona(
     unit: tableData.unit,
     pricing: tableData.pricing,
     rules: tableData.rules,
-    tiers: overrideTiersWithStoredPrices(
+    tiers: overrideTiersWithStoredPricesAndRanges(
       `folia-szroniona-${materialData.storageId ?? materialData.id}`,
       materialData.tiers
     ),

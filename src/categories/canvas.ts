@@ -1,7 +1,11 @@
 ﻿import { calculatePrice } from "../core/pricing";
 import { CalculationResult, PriceTable } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
+import {
+  isStoredPriceTombstoned,
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+} from "../core/compat";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import { withResolvedExpress } from "../core/modifiers";
@@ -18,6 +22,46 @@ export interface CanvasOptions {
 
 export type CanvasFormatModeId = "framed" | "unframed";
 
+/** D-230: czy stały rozmiar tego trybu ma nagrobek (✕ w Ustawieniach). */
+export function isCanvasSizeTombstoned(modeId: CanvasFormatModeId, formatId: string): boolean {
+  return isStoredPriceTombstoned(`canvas-${modeId}-${formatId}`);
+}
+
+/**
+ * D-230: „Własny rozmiar" jest dostępny w trybie tylko, gdy jego składniki
+ * (stawka za m², a dla „z oprawą" także ramka) nie mają nagrobka i mają cenę.
+ * Ta sama reguła co w calculateCanvas — widok nie pokazuje opcji, której nie wyceni.
+ */
+export function isCanvasCustomSizeAvailable(modeId: CanvasFormatModeId, mode: any): boolean {
+  const hasCustomEntry = ((mode?.formats ?? []) as any[]).some(
+    (f) => f.customSize || f.customQuote
+  );
+  if (!hasCustomEntry) return false;
+  const rates = resolveCanvasCustomRates(modeId, mode);
+  return rates.m2rate !== null && rates.m2rate > 0 && rates.borderRate !== null;
+}
+
+function resolveCanvasCustomRates(
+  modeId: CanvasFormatModeId,
+  mode: any
+): { m2rate: number | null; borderRate: number | null; needsBorder: boolean } {
+  const m2rate =
+    modeId === "unframed"
+      ? isStoredPriceTombstoned("canvas-unframed-custom-m2")
+        ? null
+        : resolveStoredPriceOrNull(
+            "canvas-m2-unframed",
+            resolveStoredPriceOrNull("canvas-unframed-custom-m2", mode?.customPricePerM2 ?? 180) ??
+              0
+          )
+      : resolveStoredPriceOrNull("canvas-framed-custom-m2", mode?.customPricePerM2 ?? 180);
+  const needsBorder = modeId === "framed" && !!mode?.customPricePerCmBorder;
+  const borderRate = needsBorder
+    ? resolveStoredPriceOrNull("canvas-framed-custom-border", mode.customPricePerCmBorder)
+    : 0;
+  return { m2rate, borderRate, needsBorder };
+}
+
 /**
  * Statyczne formaty (`mode.formats[]`, z wyłączeniem "custom") jako pula
  * bazowa dla getCombinedMaterials() — canvas nie ma top-level węzła
@@ -27,6 +71,8 @@ export type CanvasFormatModeId = "framed" | "unframed";
 export function getCanvasMaterials(modeId: CanvasFormatModeId, mode: any): MaterialDefinition[] {
   const staticFormats: MaterialDefinition[] = ((mode?.formats ?? []) as any[])
     .filter((f) => !f.customSize && !f.customQuote)
+    // D-230: rozmiar stały po ✕ (nagrobek) znika z wyboru i legendy — nie liczymy go.
+    .filter((f) => !isCanvasSizeTombstoned(modeId, f.id))
     .map((f) => ({
       id: f.id,
       name: String(f.label ?? f.id),
@@ -52,9 +98,13 @@ export function resolveCanvasUnitPrice(
   material: MaterialDefinition
 ): number {
   const flatPrice = material.tiers[0]?.price ?? 0;
-  const isStaticFormat = ((mode?.formats ?? []) as any[]).some(
-    (f) => f.id === material.id && !f.customSize && !f.customQuote
-  );
+  // D-230: rozmiar stały z nagrobkiem, dodany ponownie przez kreator jako materiał
+  // dynamiczny o tym samym id, niesie już zapisaną cenę — nie czytamy płaskiego klucza.
+  const isStaticFormat =
+    !isCanvasSizeTombstoned(modeId, material.id) &&
+    ((mode?.formats ?? []) as any[]).some(
+      (f) => f.id === material.id && !f.customSize && !f.customQuote
+    );
   return isStaticFormat
     ? (resolveStoredPriceOrNull(`canvas-${modeId}-${material.id}`, flatPrice) ?? 0)
     : flatPrice;
@@ -102,7 +152,8 @@ export function getCanvasFormatOptions(
   }));
 
   for (const m of otherMaterials) {
-    if (!currentIds.has(m.id)) {
+    // D-230: ✕ w tym trybie usuwa rozmiar z wyboru także jako wyszarzoną pozycję.
+    if (!currentIds.has(m.id) && !isCanvasSizeTombstoned(currentModeId, m.id)) {
       options.push({ id: m.id, name: m.name, available: false });
     }
   }
@@ -213,19 +264,10 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
         throw new Error("Podaj poprawne wymiary dla formatu niestandardowego");
       }
       const perimeterCm = (2 * (width + height)) / 10;
-      const m2rate =
-        options.modeId === "unframed"
-          ? resolveStoredPriceOrNull(
-              "canvas-m2-unframed",
-              resolveStoredPriceOrNull("canvas-unframed-custom-m2", mode.customPricePerM2 ?? 180) ??
-                0
-            )
-          : resolveStoredPriceOrNull("canvas-framed-custom-m2", mode.customPricePerM2 ?? 180);
-      const needsBorder = options.modeId === "framed" && !!mode.customPricePerCmBorder;
-      const borderRate = needsBorder
-        ? resolveStoredPriceOrNull("canvas-framed-custom-border", mode.customPricePerCmBorder)
-        : 0;
-
+      const { m2rate, borderRate, needsBorder } = resolveCanvasCustomRates(
+        options.modeId as CanvasFormatModeId,
+        mode
+      );
       // Brak ceny (tombstone) na którymkolwiek WYMAGANYM składniku (m², albo
       // ramka gdy tryb ją ma) blokuje całą pozycję "Własny rozmiar" (D-102) —
       // inaczej usunięcie tylko stawki ramki dałoby ją po cichu za darmo.
@@ -281,6 +323,23 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
       const modeId = options.modeId as CanvasFormatModeId;
       const materials = getCanvasMaterials(modeId, mode);
       const material = materials.find((m) => m.id === options.formatId);
+      // D-230: wybrany (np. zapamiętany) rozmiar po ✕ — brak ceny, nie wyjątek;
+      // widok i tak zdejmuje go z listy i wybiera pierwszy dostępny. Rozmiar
+      // dodany ponownie przez kreator (materiał dynamiczny o tym samym id) jest
+      // w `materials`, więc stary nagrobek go nie blokuje.
+      if (!material && options.formatId && isCanvasSizeTombstoned(modeId, options.formatId)) {
+        return {
+          basePrice: 0,
+          tierPrice: 0,
+          totalPrice: 0,
+          modifiersTotal: 0,
+          effectiveQuantity: qtyForCalc,
+          appliedModifiers: [],
+          isCustom: false,
+          modeLabel: getCanvasModeLabel(options.modeId, mode.name),
+          formatLabel: normalizeCanvasText(options.formatId),
+        };
+      }
       if (!material) {
         throw new Error("Wybierz format canvas");
       }

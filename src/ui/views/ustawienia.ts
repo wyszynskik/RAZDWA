@@ -42,6 +42,7 @@ import {
   QUANTITY_BASED_CATEGORIES,
 } from "../../core/variantKeys";
 import { formatCanvasSizeLabel } from "../../categories/canvas";
+import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
   evaluateWlepkiTierInput,
@@ -7487,6 +7488,26 @@ export const UstawieniaView: View = {
       // Sposób zapisu bez zmian: 0 zostaje 0, puste zostaje null (P6). Stan
       // „blad" został już odrzucony wyżej, więc tu zostaje tylko ok/do-uzupełnienia.
       const newVariantPrice = priceInput.value;
+
+      // Zakres w Druku/Solwencie/Bannerze/Rollupie/Foli: nakładanie na aktywny zakres
+      // odrzucamy PRZED mutacją (inaczej zapisałby się martwy klucz — kalkulator
+      // pomija nakładające się zakresy). Klucze spoza rodziny zakresów przechodzą.
+      {
+        const probeKey = useQtyMode
+          ? buildQuantityKey(chosenCategoryId, chosenPrefix, qtyValue)
+          : `${normalizePricePrefix(chosenPrefix)}${slugifyKeySegment(productLabel)}`;
+        const rangeCheck = evaluateRangeKeyAddition(
+          chosenCategoryId,
+          probeKey,
+          prices,
+          !useQtyMode
+        );
+        if (!rangeCheck.ok) {
+          showStatus(`⚠️ ${rangeCheck.message}`, "error");
+          addLabelInput?.focus();
+          return;
+        }
+      }
 
       // Idempotent upsert: jeśli wariant o tej samej sygnaturze już istnieje, rób update zamiast tworzyć nowy klucz.
       // Kategorie natywnie ilościowe (vouchery/wizytówki mają własny format klucza) idą przez

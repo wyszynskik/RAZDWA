@@ -1,7 +1,7 @@
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
 import { getPrice } from "../services/priceService";
-import { overrideTiersWithStoredPrices } from "../core/compat";
+import { overrideTiersWithStoredPricesAndRanges } from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
@@ -48,7 +48,7 @@ function normalizeMaterialKey(value: string): string {
  * do statycznej bazy mirrorował żywą cenę wszędzie, nie tylko przy checkout.
  */
 export function resolveStaticSolwentTiers(material: MaterialDefinition): MaterialTier[] {
-  return overrideTiersWithStoredPrices(`solwent-${material.id}`, material.tiers);
+  return overrideTiersWithStoredPricesAndRanges(`solwent-${material.id}`, material.tiers);
 }
 
 export function calculateSolwentPlakaty(input: SolwentPlakatyInput): CalculationResult {
@@ -84,7 +84,7 @@ export function calculateSolwentPlakaty(input: SolwentPlakatyInput): Calculation
     title: tableData.title,
     unit: tableData.unit,
     pricing: tableData.pricing,
-    tiers: overrideTiersWithStoredPrices(`solwent-${materialData.id}`, materialData.tiers),
+    tiers: overrideTiersWithStoredPricesAndRanges(`solwent-${materialData.id}`, materialData.tiers),
     rules: tableData.rules,
     modifiers: withResolvedExpress(tableData.modifiers),
   };

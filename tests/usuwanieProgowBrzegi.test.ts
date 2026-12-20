@@ -88,11 +88,11 @@ describe("✕ — brzegi", () => {
     expect(m.getVoucheryPriceForQuantity(30, true)).toBeGreaterThan(0);
   });
 
-  it("Druk A4/A3: wszystkie zakresy BW A4 usunięte → wyjątek (brak ceny), kolor A4 bez zmian", async () => {
+  it("Druk A4/A3: wszystkie zakresy BW A4 usunięte → brak ceny (null, bez wyjątku), kolor A4 bez zmian", async () => {
     await deleteKeys((f) => f.filter((k) => /^druk-bw-a4-/.test(k)));
     const m = await import("../src/core/compat-logic");
     const base = { format: "A4" as const, pages: 10, email: false, ink25: false, ink25Qty: 0 };
-    expect(() => m.calculateSimplePrint({ ...base, mode: "bw" })).toThrow();
+    expect(m.calculateSimplePrint({ ...base, mode: "bw" }).unitPrice).toBeNull();
     expect(m.calculateSimplePrint({ ...base, mode: "color" }).unitPrice).toBeGreaterThan(0);
   });
 
