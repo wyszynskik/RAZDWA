@@ -41,7 +41,10 @@ export function hydrateRateLabels(root: ParentNode): void {
     if (!key) return;
     const parsedDefault = Number(el.dataset.rateDefault ?? "0");
     const def = Number.isFinite(parsedDefault) ? parsedDefault : 0;
-    el.textContent = formatRatePercent(resolveStoredPrice(key, def));
+    // D-232: opcja procentowa z trwałym ✕ — „—” zamiast literału z kodu (D-102).
+    el.textContent = isStoredPriceTombstoned(key)
+      ? "—"
+      : formatRatePercent(resolveStoredPrice(key, def));
   });
   root.querySelectorAll<HTMLElement>("[data-rate-fixed]").forEach((el) => {
     const key = el.dataset.rateFixed;
