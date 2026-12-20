@@ -3,7 +3,12 @@ import { calculatePrice } from "../core/pricing";
 import { formatPLN } from "../core/money";
 import { getPrice } from "../services/priceService";
 import { PriceTable } from "../core/types";
-import { resolveStoredPrice, getInterpolatedPrice, tombstonedQuantities } from "../core/compat";
+import {
+  resolveStoredPrice,
+  resolveStoredPriceOrNull,
+  getInterpolatedPrice,
+  tombstonedQuantities,
+} from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
 const fullData: any = getPrice("plakaty") as any;
@@ -245,10 +250,13 @@ export function calculatePlakatyFormat(input: PlakatyFormatInput): PlakatyFormat
 
   const baseUnitPrice: number = selectedMaterial.prices[input.formatKey];
   if (baseUnitPrice === undefined) throw new Error(`Unknown format: ${input.formatKey}`);
-  const unitPrice = resolveStoredPrice(
-    `plakaty-format-${input.materialId}-${input.formatKey}`,
-    baseUnitPrice
-  );
+  // D-231: rozmiar po ✕ (nagrobek) = pozycja główna → cena 0 (widok pokazuje „—"
+  // i blokuje koszyk, D-102); nigdy literał z kodu ani inny rozmiar.
+  const unitPrice =
+    resolveStoredPriceOrNull(
+      `plakaty-format-${input.materialId}-${input.formatKey}`,
+      baseUnitPrice
+    ) ?? 0;
 
   const dimsMatch = input.formatKey.match(/^(\d+)x(\d+)$/);
   const baseLengthMm = dimsMatch ? parseInt(dimsMatch[2], 10) : null;

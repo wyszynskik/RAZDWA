@@ -3,7 +3,7 @@ import { autoCalc } from "../autoCalc";
 import { calculateDrukA4A3Skan } from "../../categories/druk-a4-a3-skan";
 import { formatPLN } from "../../core/money";
 import categories from "../../../data/categories.json";
-import { getPRICE, resolveStoredPrice } from "../../core/compat";
+import { getPRICE, resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -110,6 +110,9 @@ export const DrukA4A3SkanView: View = {
       return `skan-${type === "auto" ? "auto" : "reczne"}-${suffix}`;
     };
 
+    // D-231: stawka z trwałym ✕ (null) w legendzie = „—", nie literał z kodu.
+    const ratePLN = (value: number | null): string => (value === null ? "—" : formatPLN(value));
+
     const renderDynamicLegend = () => {
       if (!pricingLegend) return;
 
@@ -135,11 +138,11 @@ export const DrukA4A3SkanView: View = {
       }));
       const autoScan = (scanPricing?.auto ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(scanTierKey("auto", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(scanTierKey("auto", tier.from, tier.to), tier.unit),
       }));
       const manualScan = (scanPricing?.manual ?? []).map((tier: any) => ({
         range: rangeLabel(tier.from, tier.to),
-        price: resolveStoredPrice(scanTierKey("manual", tier.from, tier.to), tier.unit),
+        price: resolveStoredPriceOrNull(scanTierKey("manual", tier.from, tier.to), tier.unit),
       }));
 
       const maxPrintRows = Math.max(bwA4.length, bwA3.length, colorA4.length, colorA3.length);
@@ -190,15 +193,15 @@ export const DrukA4A3SkanView: View = {
             .map((_, idx) => {
               const auto = autoScan[idx];
               const manual = manualScan[idx];
-              return `<tr><td>${auto?.range ? `${auto.range} str.` : "-"}</td><td>${auto ? formatPLN(auto.price) : "-"}</td><td>${manual?.range ? `${manual.range} str.` : "-"}</td><td>${manual ? formatPLN(manual.price) : "-"}</td></tr>`;
+              return `<tr><td>${auto?.range ? `${auto.range} str.` : "-"}</td><td>${auto ? ratePLN(auto.price) : "-"}</td><td>${manual?.range ? `${manual.range} str.` : "-"}</td><td>${manual ? ratePLN(manual.price) : "-"}</td></tr>`;
             })
             .join("")}
         </table>
 
         <div class="d-note">
           <strong>Zadruk &gt;25% powierzchni:</strong> +${Math.round(resolveStoredPrice("modifier-druk-zadruk25", 0.5) * 100)}% ceny strony<br>
-          <strong>E-mail:</strong> ${formatPLN(resolveStoredPrice("druk-email", PRICE?.email_price ?? 1))}<br>
-          <strong>Naklejka A6:</strong> ${formatPLN(resolveStoredPrice("druk-label-sticker", PRICE?.label_sticker_cost ?? 1.6))}
+          <strong>E-mail:</strong> ${ratePLN(resolveStoredPriceOrNull("druk-email", PRICE?.email_price ?? 1))}<br>
+          <strong>Naklejka A6:</strong> ${ratePLN(resolveStoredPriceOrNull("druk-label-sticker", PRICE?.label_sticker_cost ?? 1.6))}
         </div>
       `;
     };
@@ -318,7 +321,8 @@ export const DrukA4A3SkanView: View = {
           totalEl: totalPriceSpan,
           button: addToCartBtn,
           hintEl: printQtyHint,
-          unavailableHint: "Brak ceny druku dla tego trybu i formatu — uzupełnij w Ustawieniach",
+          unavailableHint:
+            "Brak ceny druku lub skanowania dla tych opcji — uzupełnij w Ustawieniach",
           placeholder: "—",
         });
         updateSurchargeSummary(resultDisplay, resultDisplay, []);

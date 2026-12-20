@@ -1,7 +1,7 @@
 import { CategoryModule } from "../ui/router";
 import { calculateCad } from "../core/compat-logic";
 import { getPrice } from "../services/priceService";
-import { resolveStoredPrice } from "../core/compat";
+import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
 import { formatPLN } from "../core/money";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
@@ -78,7 +78,8 @@ function _getFormatowyPricing(
   const f = _fmtMap[format];
   const basePrice = _cadPrice[c]?.formatowe?.[f];
   if (basePrice == null) return null;
-  const price = resolveStoredPrice(_cadStorageKey(c, "fmt", f), basePrice);
+  const price = resolveStoredPriceOrNull(_cadStorageKey(c, "fmt", f), basePrice);
+  if (price === null) return null;
   const b = _cadBase[f];
   return { price, dims: b ? `${b.w}\u00d7${b.l} mm` : "" };
 }
@@ -88,7 +89,8 @@ function _getMbPricing(color: string, format: string): { price: number } | null 
   const f = _fmtMap[format];
   const basePrice = _cadPrice[c]?.mb?.[f];
   if (basePrice == null) return null;
-  const price = resolveStoredPrice(_cadStorageKey(c, "mb", f), basePrice);
+  const price = resolveStoredPriceOrNull(_cadStorageKey(c, "mb", f), basePrice);
+  if (price === null) return null;
   return { price };
 }
 

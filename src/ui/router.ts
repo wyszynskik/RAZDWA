@@ -8,6 +8,7 @@ import { BASE_PRICE_CATEGORIES } from "../core/productCat";
 import { hasNativeSubgroupRenderer, viewSelfMountsSubgroups } from "../core/variantKeys";
 import { buildRouteToBaseIdMap } from "../core/categoryRegistry";
 import { hydrateRateLabels } from "../core/rateLabels";
+import { applyUnavailableOptions } from "./optionUnavailable";
 import { hydrateRateOptgroups } from "./rateOptgroups";
 
 /**
@@ -272,6 +273,7 @@ export class Router {
       // Etykiety % odświeżają się po zmianie stawki w panelu bez przeładowania.
       hydrateRateLabels(this.container);
       hydrateRateOptgroups(this.container);
+      applyUnavailableOptions(this.container);
     });
   }
 
@@ -400,6 +402,7 @@ export class Router {
         // objąć każdy widok bez wpinania per-kategoria.
         hydrateRateLabels(this.container);
         hydrateRateOptgroups(this.container);
+        applyUnavailableOptions(this.container);
       } catch (err) {
         console.error("❌ View mount error:", err);
         this.container.innerHTML = `<div class="error">Błąd ładowania widoku: ${this.escapeHtml(String(err))}</div>`;

@@ -6,9 +6,13 @@ import {
   CAD_PDF_WARN_PAGES,
   CAD_PDF_HARD_PAGES,
   applyCadUploadExpress,
+  isCadPrintRateUnavailable,
+  isCadFoldRateUnavailable,
+  isCadScanRateUnavailable,
 } from "../../categories/cad-upload";
 import { formatPLN } from "../../core/money";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPrice, resolveOptionalRate } from "../../core/compat";
+import { formatRateOrDash } from "../../core/rateLabels";
 import { calculateSimplePrint } from "../../core/compat-logic";
 import { getPrice } from "../../services/priceService";
 
@@ -311,11 +315,9 @@ export const CadUploadView: View = {
               const fmtKey = `druk-cad-${modeKey}-fmt-${normalized}`;
               const mbKey = `druk-cad-${modeKey}-mb-${normalized}`;
               const fmtPrice =
-                (fmtMap as any)[format] == null
-                  ? "-"
-                  : formatPLN(resolveStoredPrice(fmtKey, fmtBase));
+                (fmtMap as any)[format] == null ? "-" : formatRateOrDash(fmtKey, fmtBase);
               const mbPrice =
-                (mbMap as any)[format] == null ? "-" : formatPLN(resolveStoredPrice(mbKey, mbBase));
+                (mbMap as any)[format] == null ? "-" : formatRateOrDash(mbKey, mbBase);
 
               return `<tr><td>${modeLabel}</td><td>${displayCadFormat(String(format))}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
             })
@@ -337,9 +339,9 @@ export const CadUploadView: View = {
           <tr><td colspan="4" style="font-weight:800;border-top:3px solid #0f172a;background:#eff6ff;">KOLOROWE</td></tr>
           ${colorRows}
           <tr><td colspan="4" style="font-weight:800;border-top:2px solid #0f172a;background:#fff7ed;">USŁUGI DODATKOWE</td></tr>
-          <tr><td colspan="2">Składanie od klienta</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-klient-skladanie", 4.0))} / szt</td></tr>
-          <tr><td colspan="2">Składanie nieformatowych</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-nieformatowe-skladanie", 2.5))} / m²</td></tr>
-          <tr><td colspan="2">Doklejanie pasków wzmacniających</td><td colspan="2">${formatPLN(resolveStoredPrice("cad-paski-wzmacniajace", 0.8))} / szt</td></tr>
+          <tr><td colspan="2">Składanie od klienta</td><td colspan="2">${formatRateOrDash("cad-klient-skladanie", 4.0)} / szt</td></tr>
+          <tr><td colspan="2">Składanie nieformatowych</td><td colspan="2">${formatRateOrDash("cad-nieformatowe-skladanie", 2.5)} / m²</td></tr>
+          <tr><td colspan="2">Doklejanie pasków wzmacniających</td><td colspan="2">${formatRateOrDash("cad-paski-wzmacniajace", 0.8)} / szt</td></tr>
         </table>
       `;
       };
@@ -379,9 +381,9 @@ export const CadUploadView: View = {
         return m;
       }
 
-      const klientUnitPrice = resolveStoredPrice("cad-klient-skladanie", 4.0);
-      const nieformatoweUnitPrice = resolveStoredPrice("cad-nieformatowe-skladanie", 2.5);
-      const paskiUnitPrice = resolveStoredPrice("cad-paski-wzmacniajace", 0.8);
+      const klientUnitPrice = resolveOptionalRate("cad-klient-skladanie", 4.0);
+      const nieformatoweUnitPrice = resolveOptionalRate("cad-nieformatowe-skladanie", 2.5);
+      const paskiUnitPrice = resolveOptionalRate("cad-paski-wzmacniajace", 0.8);
 
       const parsePositiveQty = (input: HTMLInputElement | null, unit: "szt" | "m²"): number => {
         if (!input) return 0;
@@ -851,6 +853,21 @@ export const CadUploadView: View = {
       function renderFiles(): void {
         if (!tableBody) return;
 
+        // D-231 (reguła 2): składanie/skanowanie z ✕ są niedostępne — odznaczamy
+        // i przeliczamy wiersz, żeby do koszyka nie trafiła flaga bez ceny.
+        const scanUnavailableNow = isCadScanRateUnavailable();
+        files = files.map((file) => {
+          const dropFold = file.folding && isCadFoldRateUnavailable(file.format);
+          const dropScan = file.scanning && scanUnavailableNow;
+          return dropFold || dropScan
+            ? recalculateFile({
+                ...file,
+                folding: file.folding && !dropFold,
+                scanning: file.scanning && !dropScan,
+              })
+            : file;
+        });
+
         if (files.length === 0) {
           tableBody.innerHTML = "";
           if (summaryPanel) summaryPanel.style.display = "none";
@@ -866,12 +883,19 @@ export const CadUploadView: View = {
             const isA4 = file.format === "A4";
             // A4 nie korzysta z surcharge CAD (zapełnienie/powiększenie) — jego
             // cena idzie progami kategorii Druk A4/A3, niezależnie od tych opcji.
+            // D-231: rozmiar (stawka fmt/mb) z ✕ → „—" w tym trybie (reguła 1).
             const rowColor = isA4
               ? calculateA4RowPrice(file, "color")
-              : calculateRowTotal(file, "color", surcharge);
+              : isCadPrintRateUnavailable(file.format, file.isFormatowy, "color")
+                ? null
+                : calculateRowTotal(file, "color", surcharge);
             const rowBw = isA4
               ? calculateA4RowPrice(file, "bw")
-              : calculateRowTotal(file, "bw", surcharge);
+              : isCadPrintRateUnavailable(file.format, file.isFormatowy, "bw")
+                ? null
+                : calculateRowTotal(file, "bw", surcharge);
+            const foldUnavailable = isCadFoldRateUnavailable(file.format);
+            const scanUnavailable = isCadScanRateUnavailable();
             const [paperFormat, dims, pagesRaw] = formatSizeLabel(file).split("|");
             const pages = Number(pagesRaw || "1");
 
@@ -893,10 +917,10 @@ export const CadUploadView: View = {
             ${sourceFileNote}
           </td>
           <td class="col-fold">
-            <input type="checkbox" class="fold-check" data-action="fold" ${file.folding ? "checked" : ""} ${isA4 ? "disabled" : ""} />
+            <input type="checkbox" class="fold-check" data-action="fold" ${file.folding ? "checked" : ""} ${isA4 || foldUnavailable ? "disabled" : ""} ${foldUnavailable ? 'aria-disabled="true" title="Składanie niedostępne"' : ""} />
           </td>
           <td class="col-scan">
-            <input type="checkbox" class="scan-check" data-action="scan" ${file.scanning ? "checked" : ""} ${isA4 ? "disabled" : ""} />
+            <input type="checkbox" class="scan-check" data-action="scan" ${file.scanning ? "checked" : ""} ${isA4 || scanUnavailable ? "disabled" : ""} ${scanUnavailable ? 'aria-disabled="true" title="Skanowanie niedostępne"' : ""} />
           </td>
           <td class="col-qty">
             <input type="number" data-action="qty" value="${file.printQty || 1}" min="1" step="1" />
@@ -950,12 +974,18 @@ export const CadUploadView: View = {
         const a4BwSubtotal = calculateA4Total("bw");
         // Brak ceny A4 w jednym trybie blokuje tylko ten wariant (D-102): suma
         // nie dostaje wtedy 0 zł, tylko „—" i wyłączony przycisk wyboru.
-        colorUnavailable = a4ColorSubtotal === null;
-        bwUnavailable = a4BwSubtotal === null;
+        // D-231: stawka formatu (fmt/mb) z ✕ w danym trybie blokuje ten wariant
+        // tak samo jak brak ceny A4 — „—" i wyłączony przycisk wyboru.
+        colorUnavailable =
+          a4ColorSubtotal === null ||
+          files.some((f) => isCadPrintRateUnavailable(f.format, f.isFormatowy, "color"));
+        bwUnavailable =
+          a4BwSubtotal === null ||
+          files.some((f) => isCadPrintRateUnavailable(f.format, f.isFormatowy, "bw"));
         totalPrintColorVariant += a4ColorSubtotal ?? 0;
         totalPrintBwVariant += a4BwSubtotal ?? 0;
 
-        const emailFee = optEmail?.checked ? resolveStoredPrice("druk-email", 1) : 0;
+        const emailFee = optEmail?.checked ? resolveOptionalRate("druk-email", 1) : 0;
         const extraServicesTotal = getExtraServicesTotal();
         const totalScanColorVariant = files.reduce(
           (sum, f) => sum + (f.scanning ? f.scanPrice * (f.printQty || 1) : 0),
@@ -1020,13 +1050,13 @@ export const CadUploadView: View = {
         // Add extra services folding totals
         if (optKlientSkladanie?.checked) {
           const qty = parseInt(cadUploadKlientSkladanieQty?.value || "0", 10);
-          totalSkladanieDisplay += resolveStoredPrice("cad-klient-skladanie", 4.0) * qty;
+          totalSkladanieDisplay += resolveOptionalRate("cad-klient-skladanie", 4.0) * qty;
         }
         if (optNieformatoweSkladanie?.checked) {
           const qty = parseFloat(
             (cadUploadNieformatoweSkladanieQty?.value || "0").replace(",", ".")
           );
-          totalSkladanieDisplay += resolveStoredPrice("cad-nieformatowe-skladanie", 2.5) * qty;
+          totalSkladanieDisplay += resolveOptionalRate("cad-nieformatowe-skladanie", 2.5) * qty;
         }
         if (cadExtrasMonitor) {
           cadExtrasMonitor.style.display =
@@ -1083,7 +1113,7 @@ export const CadUploadView: View = {
             let lines = "";
             if (optKlientSkladanie?.checked) {
               const qty = parseInt(cadUploadKlientSkladanieQty?.value || "0", 10);
-              const price = resolveStoredPrice("cad-klient-skladanie", 4.0) * qty;
+              const price = resolveOptionalRate("cad-klient-skladanie", 4.0) * qty;
               if (qty > 0)
                 lines += `<div class="summary-item"><span>Składanie od klienta (${qty} szt):</span><span>${formatPLN(price)}</span></div>`;
             }
@@ -1091,13 +1121,13 @@ export const CadUploadView: View = {
               const qty = parseFloat(
                 (cadUploadNieformatoweSkladanieQty?.value || "0").replace(",", ".")
               );
-              const price = resolveStoredPrice("cad-nieformatowe-skladanie", 2.5) * qty;
+              const price = resolveOptionalRate("cad-nieformatowe-skladanie", 2.5) * qty;
               if (qty > 0)
                 lines += `<div class="summary-item"><span>Składanie nieformatowych (${qty} m²):</span><span>${formatPLN(price)}</span></div>`;
             }
             if (optPaskiWzmacniajace?.checked) {
               const qty = parseInt(cadUploadPaskiWzmacniajaceQty?.value || "0", 10);
-              const price = resolveStoredPrice("cad-paski-wzmacniajace", 0.8) * qty;
+              const price = resolveOptionalRate("cad-paski-wzmacniajace", 0.8) * qty;
               if (qty > 0)
                 lines += `<div class="summary-item"><span>Paski wzmacniające (${qty} szt):</span><span>${formatPLN(price)}</span></div>`;
             }

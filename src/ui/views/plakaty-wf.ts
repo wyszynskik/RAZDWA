@@ -10,7 +10,7 @@ import {
 import { formatPLN } from "../../core/money";
 import { parseNumericInput } from "../../core/numericInput";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice } from "../../core/compat";
+import { resolveStoredPriceOrNull } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -128,8 +128,9 @@ export const PlakatyWFView: View = {
       const priceRows = Object.entries(selectedMaterial.prices ?? {})
         .map(([format, basePrice]) => {
           const key = `plakaty-format-${selectedMaterial.id}-${format}`;
-          const resolved = resolveStoredPrice(key, Number(basePrice));
-          return `<tr><td>${FORMAT_LABELS[format] ?? format}</td><td>${formatPLN(resolved)}</td></tr>`;
+          const resolved = resolveStoredPriceOrNull(key, Number(basePrice));
+          // D-231: rozmiar po ✕ zostaje na liście, stawka „—" (D-102).
+          return `<tr><td>${FORMAT_LABELS[format] ?? format}</td><td>${resolved === null ? "—" : formatPLN(resolved)}</td></tr>`;
         })
         .join("");
 
@@ -203,6 +204,8 @@ export const PlakatyWFView: View = {
     const buildNieformatCalcHint = (res: PlakatyFormatResult | null): string[] => {
       const isNieformat = isNieformatMaterial(materialSelect.value);
       if (!isNieformat || !res || !res.baseLengthMm || !res.customLengthMm) return [];
+      // Brak ceny (✕, D-231): bez wiersza „0,00 zł/mb".
+      if (res.unitPrice <= 0) return [];
 
       const meterRate = parseFloat((res.unitPrice / (res.baseLengthMm / 1000)).toFixed(2));
       const lengthM = parseFloat((res.customLengthMm / 1000).toFixed(3));
@@ -308,8 +311,9 @@ export const PlakatyWFView: View = {
       const totalWithTrim = parseFloat((res.totalPrice + trimSurcharge).toFixed(2));
       currentOptions = { matId, fmt, qty, customLengthMm, trimSurcharge, checkedSurchargeIds };
 
-      unitPriceEl.innerText = formatPLN(res.pricePerPiece);
-      totalPriceEl.innerText = formatPLN(totalWithTrim);
+      const hasPrice = res.totalPrice > 0;
+      unitPriceEl.innerText = hasPrice ? formatPLN(res.pricePerPiece) : "—";
+      totalPriceEl.innerText = hasPrice ? formatPLN(totalWithTrim) : "—";
 
       if (discountRow && discountLabel && discountVal) {
         if (res.discountFactor < 1) {
@@ -344,7 +348,9 @@ export const PlakatyWFView: View = {
         breakdown.push(
           `<div><strong>Parametry:</strong> ${qty} szt, ${FORMAT_LABELS[fmt] ?? fmt}, ${materialName}</div>`
         );
-        breakdown.push(`<div><strong>Cena z tabeli:</strong> ${formatPLN(res.unitPrice)}</div>`);
+        breakdown.push(
+          `<div><strong>Cena z tabeli:</strong> ${hasPrice ? formatPLN(res.unitPrice) : "—"}</div>`
+        );
         if (res.discountFactor < 1) {
           const pct = Math.round((1 - res.discountFactor) * 100);
           const saved = parseFloat((res.effectiveUnitPrice * res.qty - res.basePrice).toFixed(2));
@@ -356,7 +362,7 @@ export const PlakatyWFView: View = {
           breakdown.push(`<div><strong>Trymer:</strong> ${formatPLN(trimSurcharge)}</div>`);
         }
         breakdown.push(
-          `<div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);"><strong>Razem:</strong> ${formatPLN(totalWithTrim)}</div>`
+          `<div style="padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);"><strong>Razem:</strong> ${hasPrice ? formatPLN(totalWithTrim) : "—"}</div>`
         );
         breakdownLines.innerHTML = breakdown.join("");
         breakdownBox.style.display = "block";

@@ -38,9 +38,8 @@ export const TOMBSTONE_PREFIX = "__deleted__";
 
 /**
  * Kategorie, w których ✕ przy kluczu fabrycznym zapisuje znacznik zamiast
- * zwykłego delete. Lista = kategorie z progami (D-211, rozszerzona w D-224);
- * pozostałe (bez progów: koperty, artykuły, usługi, CAD, plakaty-wf…) mają
- * zachowanie ✕ niezmienione.
+ * zwykłego delete. Lista = kategorie z progami (D-211, D-224) oraz pozycje
+ * płaskie (D-231). `modifier-*` i etykiety nadal zwykły delete (poza zakresem).
  */
 export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "zaproszenia",
@@ -60,6 +59,12 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "banner",
   "rollup",
   "folia",
+  // D-231 (Plan E, reszta): pozycje płaskie i kategorie bez progów ilościowych.
+  "plakaty-wf",
+  "druk-cad",
+  "artykuly",
+  "uslugi",
+  "koperty",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -97,19 +102,38 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   // ten sam mechanizm "—"/D-102 co Canvas. Nowe (dynamicznie dodane)
   // materiały nie mają klucza legacy i nie wchodzą w tę rodzinę.
   "wycinanie-folii": /^wycinanie-folii-(?:kolorowa|zloto-srebro)(?:-ponizej)?$/,
-  // D-224. Poniższe rodziny obejmują WYŁĄCZNIE klucze progów (ilość/zakres);
-  // dopłaty `modifier-*`, rozmiary i usługi (np. `rollup-wymiana-*`,
-  // `laminowanie-intro-*`, `banner-oczkowanie`) zostają zwykłym delete.
+  // D-224. Rodziny poniżej obejmują klucze progów (ilość/zakres); D-231 dodał
+  // do nich opcje doliczane (banner-oczkowanie, rollup-wymiana-*). Dopłaty
+  // `modifier-*` zostają zwykłym delete.
   // Vouchery: klucze bazowe kredy `vouchery-{qty}-{jed|dwu}` (D-207).
   vouchery: /^vouchery-\d+-(?:jed|dwu)$/,
   // Wlepki: tabele szt. `wlepki-szt-{tabela}-{qty}` + grupy m² `wlepki-{grupa}-{min}-{max}|{min}+`.
   wlepki:
     /^wlepki-szt-[a-z0-9-]+-\d+$|^wlepki-(?:obrys-folia|polipropylen|standard-folia)-(?:\d+-\d+|\d+\+)$/,
-  "druk-a4-a3": /^druk-(?:bw|kolor)-a[34]-(?:\d+-\d+|\d+\+)$/,
-  laminowanie: /^laminowanie-a[3-6]-(?:\d+-\d+|\d+\+)$/,
+  // D-231: + zakresy skanowania (sąsiedni zakres, jak druk) i dodatki płaskie
+  // (e-mail, naklejka A6, koszulka — reguła 2: opcja niedostępna).
+  "druk-a4-a3":
+    /^druk-(?:bw|kolor)-a[34]-(?:\d+-\d+|\d+\+)$|^skan-(?:auto|reczne)-(?:\d+-\d+|\d+\+)$|^druk-(?:email|label-sticker|koszulka)$/,
+  // D-231: + pozycje płaskie Introligatorni: usługi intro, oprawy, bindowanie
+  // (stawki kodowane w widoku/laminowanie.ts, nie progi ilościowe).
+  laminowanie:
+    /^laminowanie-a[3-6]-(?:\d+-\d+|\d+\+)$|^laminowanie-(?:intro|oprawa|bindowanie)-[a-z0-9-]+$/,
+  // D-231: rozmiary Plakatów WF (klucz płaski przez resolveStoredPriceOrNull).
+  "plakaty-wf":
+    /^plakaty-format-(?:120g|260g-satyna|180g-pp)-(?:formatowe|nieformatowe)-(?:\d+x\d+|rolka\d+)$/,
+  // D-231: stawki statycznych formatów CAD (fmt/mb), składanie wg formatu i usługi
+  // dodatkowe. Formaty dynamiczne (dodane kreatorem) nie wchodzą — zwykłe usunięcie.
+  "druk-cad":
+    /^druk-cad-(?:bw|kolor)-(?:fmt|mb)-(?:a3|a2|a1|a1plus|a0|a0plus|mb1067)$|^cad-fold-(?:a0plus|a0|a1plus|a1|a2|a3|a3l)$|^cad-(?:klient-skladanie|nieformatowe-skladanie|paski-wzmacniajace|skanowanie)$/,
+  artykuly:
+    /^artykuly-(?:(?:teczka|skoroszyt|segregator|koszulka|papier|pendrive|pudelko|plyty)-[a-z0-9-]+|dugopis|olowek)$/,
+  uslugi: /^uslugi-[a-z0-9+-]+$/,
+  koperty: /^artykuly-koperta-[a-z0-9-]+$/,
   solwent: /^solwent-(?:150g|200g|115g|blockout-200g)-(?:\d+-\d+|\d+\+)$/,
-  banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$/,
-  rollup: /^rollup-\d+x\d+-(?:\d+-\d+|\d+\+)$/,
+  // D-231: + oczkowanie (Banner) i stawki wymiany wkładu (Roll-up) — opcje
+  // doliczane (reguła 2).
+  banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$|^banner-oczkowanie$/,
+  rollup: /^rollup-\d+x\d+-(?:\d+-\d+|\d+\+)$|^rollup-wymiana-(?:labor|m2)$/,
   folia: /^folia-szroniona-(?:owv-)?(?:wydruk|oklejanie)-(?:\d+-\d+|\d+\+)$/,
 };
 
