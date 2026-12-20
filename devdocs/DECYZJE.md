@@ -17,6 +17,28 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-230 Kontrakt ✕ / dodaj próg: Canvas znika z wyboru, Druk bez wyjątku, nowy zakres czytany w 5 kategoriach
+
+- **Data:** 2026-12-20 (decyzja Karola: Canvas; część B potwierdzona tego dnia)
+- **Decyzja (Canvas):** „Nie ma ceny — nie liczy, ta pozycja znika z wyboru." Po ✕ rozmiaru stałego (`canvas-{framed|unframed}-{W}x{H}`) rozmiar znika z listy rozmiarów w kalkulatorze (także jako wyszarzona pozycja „brak ceny") i z legendy; nie jest liczony z własnego rozmiaru. Zapamiętany (wybrany) rozmiar, który zniknął, zamienia się na pierwszy dostępny i cena się przelicza. Po ✕ stawki `canvas-*-custom-m2` (dla „z oprawą" także `canvas-framed-custom-border`) znika opcja „Własny rozmiar" w tym trybie. Gdy w trybie nie zostaje żaden rozmiar: „Brak dostępnych rozmiarów" i zablokowany koszyk. Dotyczy WYŁĄCZNIE pozycji z nagrobkiem; nic innego nie znika. To wyraźne polecenie Karola, więc nie łamie reguły ciągłości.
+  - **Dodaj ponownie:** kreator Canvas zapisuje rozmiar jako materiał dynamiczny (klucz `canvas-{tryb}-{id}-1+`), nie jako płaski klucz fabryczny; stary nagrobek zostaje i nie blokuje takiego rozmiaru (kalkulator najpierw szuka materiału na liście, nagrobek dotyczy tylko stałego rozmiaru fabrycznego).
+  - **Wyjątek:** `canvas-m2-unframed` („Sam wydruk") zostaje „—" i blokadą koszyka (D-102) — nie jest rozmiarem do wyboru.
+  - **Zastępuje zdanie** w D-224 „Canvas: wariant ma jeden klucz — „—" jak dotąd" (D-224 nie przepisujemy).
+- **Decyzja (Druk A4/A3):** ✕ wszystkich zakresów trybu×formatu nie rzuca wyjątku: `calculateSimplePrint` zwraca pola `null` (brak ceny), `calculateDrukA4A3Skan` — `totalPrice: null`. Widok Druk A4/A3 i CAD Upload (A4 liczone cennikiem Druku) pokazują „—" i blokują koszyk tylko dla tego trybu; inny tryb/format i sam skan liczą dalej. Skanowanie nie ma rodziny nagrobków — bez zmian.
+- **Decyzja (nowy zakres, część B):** kalkulator czyta nowe zakresy dopisane do grup fabrycznych w kategoriach **Druk A4/A3, Solwent, Banner, Rollup, Folia szroniona** (Wlepki m² — już D-226) tą samą regułą „sąsiedni zakres" co po ✕ (zakres zawierający ilość; w luce następny wyższy; gdy brak — ostatni niższy). Wspólny `appendStoredAdjacentRanges` (`core/compat.ts`). Wzorce kluczy, które od teraz liczą cenę (cena > 0, bez nagrobka, liczby całkowite ≥ 1 w zapisie kanonicznym, `od < do`, bez nachodzenia na żywy zakres):
+  - `druk-{bw|kolor}-{a4|a3}-{od}-{do}` | `…-{od}+`
+  - `solwent-{150g|200g|115g|blockout-200g}-{od}-{do}` | `…-{od}+`
+  - `banner-{powlekany|blockout}-{od}-{do}` | `…-{od}+`
+  - `rollup-{W}x{H}-{od}-{do}` | `…-{od}+`
+  - `folia-szroniona-[owv-]{wydruk|oklejanie}-{od}-{do}` | `…-{od}+`
+  - Rollup: ✕ na kluczu `{od}+` zapisuje nagrobek (regex rozszerzony o `{od}+`).
+  - **Kreator:** walidacja nakładania (`core/rangeTiers.ts`, `evaluateRangeKeyAddition`) odrzuca zakres nachodzący na aktywny (komunikat: „Ten zakres nakłada się z istniejącym progiem — wybierz wolny zakres."), bez zapisu; zakres z nagrobkiem wolno dodać ponownie. Kreator nie dostał nowych pól.
+  - **Ograniczenie kreatora (bez zmiany kreatora poza walidacją):** zakres wpisuje się jako nazwa pozycji („11-20") w Druku, Bannerze, Folii i Rollupie; zakres otwarty „{od}+" nie da się wpisać (znak „+" znika w kluczu). Solwent w kreatorze jest w trybie ilości (pole „Ilość" = jedna liczba), więc zakresu stamtąd nie utworzy — kalkulator czyta jednak takie klucze, gdy trafią do cennika (np. z arkusza).
+- **Nie zmienia:** żadnej kwoty zwykłej ilości (siatka przed/po: 17 sond × 74 ilości, stan czysty — 0 różnic). Klucze fabryczne i `-1` nietknięte.
+- **Konsekwencja do wiedzy:** każdy niefabryczny klucz z powyższych wzorców, który nie nachodzi na żywy zakres i ma cenę > 0, zacznie liczyć cenę po wdrożeniu. Przed merge sprawdzić w arkuszu zakładki Druk A4/A3, Solwent, Banner, Rollup, Folia (i Wlepki).
+- **Poza zakresem:** etykiety, dopłaty `modifier-*`, kategorie bez progów (prompt 18/19).
+- **Status:** OBOWIĄZUJE.
+
 ### D-229 Dopłata globalna: edycja z listy (nazwa, procent, kategorie), id stałe, nazwy w opisie koszyka
 
 - **Data:** 2026-12-18 (zadanie Karola)

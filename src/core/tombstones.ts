@@ -109,7 +109,7 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   laminowanie: /^laminowanie-a[3-6]-(?:\d+-\d+|\d+\+)$/,
   solwent: /^solwent-(?:150g|200g|115g|blockout-200g)-(?:\d+-\d+|\d+\+)$/,
   banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$/,
-  rollup: /^rollup-\d+x\d+-\d+-\d+$/,
+  rollup: /^rollup-\d+x\d+-(?:\d+-\d+|\d+\+)$/,
   folia: /^folia-szroniona-(?:owv-)?(?:wydruk|oklejanie)-(?:\d+-\d+|\d+\+)$/,
 };
 
