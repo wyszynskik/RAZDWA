@@ -6,11 +6,7 @@ import {
   PRICES_STORAGE_KEY,
 } from "../services/priceService";
 import { priceStore } from "../services/priceStore";
-import {
-  PROTECTED_RATE_KEYS,
-  collectTombstonedKeys,
-  originalKeyFromTombstone,
-} from "./tombstones";
+import { PROTECTED_RATE_KEYS, collectTombstonedKeys, originalKeyFromTombstone } from "./tombstones";
 import { buildTierSuffix, parseTierSuffix } from "./variantKeys";
 
 export function money(n: any) {

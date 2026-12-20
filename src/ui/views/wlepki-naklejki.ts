@@ -14,7 +14,11 @@ import {
 import { formatPLN } from "../../core/money";
 import { parseNumericInput } from "../../core/numericInput";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice, resolveOptionalRate, isStoredPriceTombstoned } from "../../core/compat";
+import {
+  resolveStoredPrice,
+  resolveOptionalRate,
+  isStoredPriceTombstoned,
+} from "../../core/compat";
 import { formatRateOrDash } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
