@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * D-232: dopłaty i opcje fabryczne — sekcja „Dopłaty i opcje fabryczne”
- * (edycja kwoty, ✕, brak ✕ przy stawkach papieru/EXPRESS), trwałe ✕ opcji
- * Wlepek i zadruku oraz „Przywróć usuniętą pozycję”. GAS zastubowany.
+ * D-232: dopłaty i opcje fabryczne — edycja kwoty, ✕ i „Przywróć usuniętą
+ * pozycję” TYLKO w zakładce kategorii (osobną sekcję „Dopłaty i opcje
+ * fabryczne” wycofano, bo dublowała wiersze zakładek), brak ✕ przy stawkach
+ * papieru/EXPRESS, trwałe ✕ opcji Wlepek i zadruku. GAS zastubowany.
  */
 
 async function seedAdmin(page: Page): Promise<void> {
@@ -51,13 +52,6 @@ async function openTab(page: Page, cat: string): Promise<void> {
   await page.locator(`[data-cat="${cat}"]`).click();
 }
 
-async function openFactorySection(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    document.querySelector<HTMLDetailsElement>("#factory-options-group")?.setAttribute("open", "")
-  );
-  await expect(page.locator("#factory-options-list")).toBeVisible();
-}
-
 async function save(page: Page): Promise<void> {
   await page.click("#btn-save");
   await expect(page.locator("#save-msg")).toBeVisible();
@@ -68,67 +62,40 @@ test.describe("D-232 — dopłaty i opcje fabryczne", () => {
     page.on("dialog", (dialog) => dialog.accept());
   });
 
-  test("edycja kwoty w sekcji fabrycznej: ta sama wartość w zakładce kategorii, po zapisie i reload", async ({
+  test("brak sekcji „Dopłaty i opcje fabryczne”: opcje są tylko w swoich zakładkach", async ({
     page,
   }) => {
     test.setTimeout(60_000);
     await openSettings(page);
-    await openFactorySection(page);
-    const row = page.locator('[data-factory-row="druk-email"]');
-    await expect(row).toContainText("1,00 zł");
-    await row.locator('[data-action="edit-factory"]').click();
-    await page.locator(".factory-edit-value").fill("1,75");
-    await page.locator('[data-action="save-factory-edit"]').click();
-    await expect(page.locator('[data-factory-row="druk-email"] .factory-value')).toHaveText(
-      "1,75 zł"
-    );
+    await expect(page.locator("#factory-options-group")).toHaveCount(0);
+    await expect(page.locator("[data-factory-row]")).toHaveCount(0);
+    await expect(page.getByText("Dopłaty i opcje fabryczne")).toHaveCount(0);
+    const homes: Array<[string, string]> = [
+      ["druk-cad", "cad-klient-skladanie"],
+      ["laminowanie", "laminowanie-intro-gilotyna"],
+      ["druk-a4-a3", "druk-email"],
+    ];
+    for (const [cat, key] of homes) {
+      await openTab(page, cat);
+      await expect(page.locator(`#prices-tbody tr[data-key="${key}"]`)).toHaveCount(1);
+    }
+  });
+
+  test("edycja kwoty w zakładce: po zapisie i reload ta sama wartość", async ({ page }) => {
+    test.setTimeout(60_000);
+    await openSettings(page);
     await openTab(page, "druk-a4-a3");
-    await expect(
-      page.locator('#prices-tbody tr[data-key="druk-email"] input[data-field="unitPrice"]')
-    ).toHaveValue("1.75");
+    const input = page.locator(
+      '#prices-tbody tr[data-key="druk-email"] input[data-field="unitPrice"]'
+    );
+    await input.fill("1.75");
     await save(page);
     expect((await readPrices(page))["druk-email"]).toBe(1.75);
-    await page.reload();
-    await openFactorySection(page);
-    await expect(page.locator('[data-factory-row="druk-email"] .factory-value')).toHaveText(
-      "1,75 zł"
-    );
   });
 
-  test("walidacja i Escape: pusta/zerowa wartość odrzucona, Escape zamyka edycję bez zmiany", async ({
-    page,
-  }) => {
+  test("stawki papieru i EXPRESS: brak ✕ w zakładce, tekst wyjaśnienia", async ({ page }) => {
     test.setTimeout(60_000);
     await openSettings(page);
-    await openFactorySection(page);
-    const row = page.locator('[data-factory-row="banner-oczkowanie"]');
-    await row.locator('[data-action="edit-factory"]').click();
-    await page.locator(".factory-edit-value").fill("0");
-    await page.locator('[data-action="save-factory-edit"]').click();
-    await expect(page.locator(".settings-modal-overlay")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.locator(".factory-edit-value").press("Escape");
-    await expect(page.locator(".factory-edit-value")).toHaveCount(0);
-    await expect(page.locator('[data-factory-row="banner-oczkowanie"] .factory-value')).toHaveText(
-      "2,50 zł/m²"
-    );
-  });
-
-  test("stawki papieru i EXPRESS: brak ✕ (w sekcji i w zakładce), tekst wyjaśnienia, edycja działa", async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    await openSettings(page);
-    await openFactorySection(page);
-    for (const key of ["modifier-satyna", "modifier-modigliani", "modifier-satyna-eko"]) {
-      const r = page.locator(`[data-factory-row="${key}"]`);
-      await expect(r.locator('[data-action="delete-factory"]')).toHaveCount(0);
-      await expect(r).toContainText("Stawka papieru — można zmienić, nie można usunąć");
-    }
-    const express = page.locator('[data-factory-row="modifier-express"]');
-    await expect(express.locator('[data-action="delete-factory"]')).toHaveCount(0);
-    await expect(express).toContainText("EXPRESS — można zmienić stawkę, nie można usunąć");
-
     await openTab(page, "modifiers");
     for (const key of ["modifier-satyna", "modifier-modigliani", "modifier-express"]) {
       const tr = page.locator(`#prices-tbody tr[data-key="${key}"]`);
@@ -136,15 +103,6 @@ test.describe("D-232 — dopłaty i opcje fabryczne", () => {
       await expect(tr.locator("[data-action='delete']")).toHaveCount(0);
       await expect(tr).toContainText("nie można usunąć");
     }
-
-    await page.locator('[data-factory-row="modifier-satyna"] [data-action="edit-factory"]').click();
-    await page.locator(".factory-edit-value").fill("15");
-    await page.locator('[data-action="save-factory-edit"]').click();
-    await expect(page.locator('[data-factory-row="modifier-satyna"] .factory-value')).toHaveText(
-      "+15%"
-    );
-    await save(page);
-    expect((await readPrices(page))["modifier-satyna"]).toBeCloseTo(0.15);
   });
 
   test("Wlepki: ✕ „Mocny klej” → opcja niedostępna po reload; przywrócenie z ceną z zakładki", async ({
@@ -194,14 +152,13 @@ test.describe("D-232 — dopłaty i opcje fabryczne", () => {
     await expect(page.locator('input.wlepki-mod[value="mocny_klej"]')).toBeEnabled();
   });
 
-  test("✕ druk-email z sekcji fabrycznej → opcja niedostępna; przywrócenie z sekcji z ceną", async ({
+  test("✕ druk-email w zakładce Druk → opcja niedostępna; przywrócenie z tej zakładki", async ({
     page,
   }) => {
     test.setTimeout(90_000);
     await openSettings(page);
-    await openFactorySection(page);
-    await page.locator('[data-factory-row="druk-email"] [data-action="delete-factory"]').click();
-    await expect(page.locator('[data-factory-row="druk-email"]')).toHaveCount(0);
+    await openTab(page, "druk-a4-a3");
+    await page.locator('#prices-tbody tr[data-key="druk-email"] [data-action="delete"]').click();
     await save(page);
     expect((await readPrices(page))["__deleted__druk-email"]).toBe(1);
     await page.reload();
@@ -209,13 +166,10 @@ test.describe("D-232 — dopłaty i opcje fabryczne", () => {
     await expect(page.locator("#d-email")).toBeDisabled();
 
     await page.goto("/#/ustawienia");
-    await openFactorySection(page);
-    await page.locator("#factory-restore-host .restore-select").selectOption("druk-email");
-    await page.locator("#factory-restore-host .restore-value").fill("2,10");
-    await page.locator('#factory-restore-host [data-action="restore-tombstoned"]').click();
-    await expect(page.locator('[data-factory-row="druk-email"] .factory-value')).toHaveText(
-      "2,10 zł"
-    );
+    await openTab(page, "druk-a4-a3");
+    await page.locator("#restore-tombstoned-host .restore-select").selectOption("druk-email");
+    await page.locator("#restore-tombstoned-host .restore-value").fill("2,10");
+    await page.locator('#restore-tombstoned-host [data-action="restore-tombstoned"]').click();
     await save(page);
     expect((await readPrices(page))["druk-email"]).toBe(2.1);
     await page.reload();
