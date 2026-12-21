@@ -353,6 +353,49 @@ export function parseSurchargeAmountInput(raw: string): number | null {
 /** Format kwoty w zł: do 6 cyfr, przecinek lub kropka, max 2 miejsca — jedyna definicja formatu dla obu parserów kwoty. */
 const AMOUNT_TEXT_RE = /^\d{1,6}([.,]\d{1,2})?$/;
 
+export type SurchargeAmountDefinitionResult =
+  | { ok: true; amount: number; range: SurchargeRange }
+  | { ok: false; field: "amount" | "min" | "max"; message: string };
+
+/**
+ * D-235: walidacja definicji w Ustawieniach (dodawanie i edycja):
+ * 0 < min ≤ domyślna ≤ max ≤ 99 999, max 2 miejsca po przecinku. Komunikat
+ * wskazuje pole po nazwie; zwraca pole do ustawienia fokusu.
+ */
+export function validateSurchargeAmountDefinition(
+  rawAmount: string,
+  rawMin: string,
+  rawMax: string
+): SurchargeAmountDefinitionResult {
+  const fmt = "większą od 0, maksymalnie 2 miejsca po przecinku, nie więcej niż 99 999";
+  const parse = (raw: string): number | null => {
+    const v = parseSurchargeAmountInput(raw);
+    return v !== null && v <= SURCHARGE_AMOUNT_LIMIT ? v : null;
+  };
+  const min = parse(rawMin);
+  if (min === null)
+    return { ok: false, field: "min", message: `⚠️ Podaj poprawne Minimum (zł) ${fmt}.` };
+  const max = parse(rawMax);
+  if (max === null)
+    return { ok: false, field: "max", message: `⚠️ Podaj poprawne Maksimum (zł) ${fmt}.` };
+  const amount = parse(rawAmount);
+  if (amount === null)
+    return { ok: false, field: "amount", message: `⚠️ Podaj poprawną Kwotę domyślną (zł) ${fmt}.` };
+  if (min > max)
+    return {
+      ok: false,
+      field: "min",
+      message: "⚠️ Minimum (zł) nie może być większe niż Maksimum (zł).",
+    };
+  if (amount < min || amount > max)
+    return {
+      ok: false,
+      field: "amount",
+      message: `⚠️ Kwota domyślna (zł) musi mieścić się w zakresie Minimum–Maksimum (${formatSurchargeRange({ min, max })}).`,
+    };
+  return { ok: true, amount, range: { min, max } };
+}
+
 /** D-235: liczba zakresu do podpowiedzi — całkowite bez „,00”, ułamkowe z przecinkiem („20,50”). */
 function formatRangeNumber(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ",");

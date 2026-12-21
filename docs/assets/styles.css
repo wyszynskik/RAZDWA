@@ -4619,6 +4619,52 @@ details[open] > .settings-wizard-header--collapsible::after {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+/* D-235: dopłata „+zł kwota wpisywana” — karta + pole kwoty i stała podpowiedź zakresu (po zaznaczeniu).
+   Pole zostaje w DOM po odznaczeniu, żeby wpisana kwota wróciła po ponownym zaznaczeniu. */
+.surcharge-amount-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.surcharge-amount-field {
+  display: none;
+}
+.surcharge-amount-card:has(.dyn-surcharge-check:checked) .surcharge-amount-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.surcharge-amount-label {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.dyn-surcharge-amount {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid rgba(0, 100, 148, 0.35);
+  border-radius: 8px;
+  font: inherit;
+}
+.dyn-surcharge-amount:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.dyn-surcharge-amount.surcharge-amount--invalid {
+  border: 2px solid #b91c1c;
+}
+.surcharge-amount-hint {
+  font-size: 0.85em;
+  color: var(--text-secondary, var(--text-primary));
+}
+.surcharge-amount-hint.surcharge-amount-hint--invalid {
+  color: #b91c1c;
+  font-weight: 600;
+}
 #wlepki-surcharges:empty {
   display: none;
 }

@@ -738,9 +738,9 @@ export function mountDynamicSubgroupContainers(
       surchargesBox
         .querySelectorAll<HTMLInputElement>(".dyn-surcharge-check")
         .forEach((box) => box.addEventListener("change", recalc));
-      // D-234: ilość dopłaty „zł × ilość” — ta karta nie używa autoCalc.
+      // D-234/D-235: ilość („zł × ilość”) i kwota („kwota wpisywana”) — ta karta nie używa autoCalc.
       surchargesBox
-        .querySelectorAll<HTMLInputElement>(".dyn-surcharge-qty")
+        .querySelectorAll<HTMLInputElement>(".dyn-surcharge-qty, .dyn-surcharge-amount")
         .forEach((field) => field.addEventListener("input", recalc));
 
       addBtn.addEventListener("click", () => {
