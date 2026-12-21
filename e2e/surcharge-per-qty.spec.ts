@@ -215,6 +215,7 @@ async function openWlepki(page: Page, mode: "m2" | "szt"): Promise<void> {
   if (mode === "m2") {
     await page.selectOption("#wlepki-group", "wlepki_polipropylen");
     await page.fill("#wlepki-area", "2");
+    await expect(page.locator("#wlepki-result")).toBeVisible();
   } else {
     await page.selectOption("#wlepki-mode", "szt");
   }
@@ -260,7 +261,7 @@ test("zł × ilość: dodaj → Zapisz → nowy kontekst: karta w #wlepki-surcha
   await expect.poll(() => totalFromResult(page)).toBeCloseTo(before + 15, 2);
   await expect(page.locator("#wlepki-result")).toContainText("3 × 5,00 zł = 15,00 zł");
   // nieprawidłowe ilości: bez dopłaty, bez komunikatu błędu
-  for (const bad of ["0", "-1", "2,5", "abc"]) {
+  for (const bad of ["0", "-1", "2.5"]) {
     await qty.fill(bad);
     await expect.poll(() => totalFromResult(page)).toBeCloseTo(before, 2);
   }

@@ -84,7 +84,13 @@ import {
   buildSurchargeAssignmentKey,
   surchargeRateKey,
   resolveSurchargeCategoryIds,
+  decodeSurchargeLegend,
+  normalizeSurchargeQtyLabel,
+  parseSurchargeAmountInput,
+  SURCHARGE_QTY_LABEL_MAX,
+  type SurchargeKind,
 } from "../../core/dynamicSurcharges";
+import { formatRateFixed } from "../../core/rateLabels";
 import {
   getSurchargeDrafts,
   upsertSurchargeDraft,
@@ -2696,7 +2702,13 @@ export function getAutoPriceLabel(key: string): string {
     const id = key.slice("modifier-dyn-".length);
     const def = getSurchargeDefinitions().find((s) => s.id === id);
     const name = def?.label || id.replace(/[-_]/g, " ");
-    return `Dopłata globalna: ${name}`;
+    // D-234: wartość tego klucza to złotówki za 1 szt., nie ułamek — etykieta to mówi.
+    const kind =
+      def?.kind ??
+      decodeSurchargeLegend(getSurchargeDrafts().find((d) => d.id === id)?.variant.legend).kind;
+    return kind === "perQty"
+      ? `Dopłata globalna (zł × ilość): ${name}`
+      : `Dopłata globalna: ${name}`;
   }
 
   return key.replace(/-/g, " ");
@@ -6220,20 +6232,42 @@ export const UstawieniaView: View = {
               <details class="settings-add-group" id="add-surcharge-group" style="margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj dopłatę globalną</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
-                  Nowa dopłata procentowa (np. "Dwustronne +40%") — pojawi się jako checkbox w
-                  każdej zaznaczonej kategorii i doliczy się automatycznie po zaznaczeniu.
+                  Nowa dopłata — „+% do ceny” (np. "Dwustronne +40%") albo „+zł × ilość” (np.
+                  5 zł za każdy projekt, ilość wpisuje się przy zamówieniu) — pojawi się jako
+                  checkbox w każdej zaznaczonej kategorii i doliczy się automatycznie po zaznaczeniu.
                   Zadziała TYLKO w kategoriach, które mają już wpisany w kodzie odczyt dopłat
                   (sprawdź przy danej kategorii, czy checkbox się pojawia po zapisaniu).
+                  Typu dopłaty nie da się zmienić po dodaniu — wystarczy ją usunąć (✕) i dodać od nowa.
                 </div>
+
+                <fieldset class="settings-field surcharge-kind-fieldset">
+                  <legend class="settings-action-label">Typ dopłaty</legend>
+                  <label style="display:inline-flex; align-items:center; gap:6px; margin-right:16px;">
+                    <input type="radio" name="new-surcharge-kind" value="percent" checked> +% do ceny
+                  </label>
+                  <label style="display:inline-flex; align-items:center; gap:6px;">
+                    <input type="radio" name="new-surcharge-kind" value="perqty"> +zł × ilość
+                  </label>
+                </fieldset>
 
                 <label class="settings-field">
                   <span class="settings-action-label">Nazwa dopłaty</span>
                   <input id="new-surcharge-name" type="text" class="settings-input" placeholder="np. Dwustronne">
                 </label>
 
-                <label class="settings-field">
+                <label class="settings-field" id="new-surcharge-percent-field">
                   <span class="settings-action-label">Wysokość (%)</span>
                   <input id="new-surcharge-percent" type="number" min="0" step="0.1" class="settings-input" placeholder="np. 40">
+                </label>
+
+                <label class="settings-field" id="new-surcharge-amount-field" hidden>
+                  <span class="settings-action-label">Kwota za 1 szt. (zł)</span>
+                  <input id="new-surcharge-amount" type="text" inputmode="decimal" class="settings-input" placeholder="np. 5,00">
+                </label>
+
+                <label class="settings-field" id="new-surcharge-qtylabel-field" hidden>
+                  <span class="settings-action-label">Etykieta pola ilości</span>
+                  <input id="new-surcharge-qtylabel" type="text" maxlength="${SURCHARGE_QTY_LABEL_MAX}" class="settings-input" placeholder="np. Liczba projektów (domyślnie: Ilość (szt.))">
                 </label>
 
                 <div class="settings-field">
@@ -8614,6 +8648,31 @@ export const UstawieniaView: View = {
       "#new-surcharge-category-summary"
     );
 
+    // D-234: przełącznik typu dopłaty — pokazuje pola właściwe dla wybranego typu.
+    const surchargeAmountInput = container.querySelector<HTMLInputElement>("#new-surcharge-amount");
+    const surchargeQtyLabelInput =
+      container.querySelector<HTMLInputElement>("#new-surcharge-qtylabel");
+    function selectedSurchargeKind(): SurchargeKind {
+      const checked = container.querySelector<HTMLInputElement>(
+        'input[name="new-surcharge-kind"]:checked'
+      );
+      return checked?.value === "perqty" ? "perQty" : "percent";
+    }
+    function syncSurchargeKindFields(): void {
+      const perQty = selectedSurchargeKind() === "perQty";
+      const toggle = (selector: string, show: boolean): void => {
+        const el = container.querySelector<HTMLElement>(selector);
+        if (el) el.hidden = !show;
+      };
+      toggle("#new-surcharge-percent-field", !perQty);
+      toggle("#new-surcharge-amount-field", perQty);
+      toggle("#new-surcharge-qtylabel-field", perQty);
+    }
+    container
+      .querySelectorAll<HTMLInputElement>('input[name="new-surcharge-kind"]')
+      .forEach((radio) => radio.addEventListener("change", syncSurchargeKindFields));
+    syncSurchargeKindFields();
+
     function refreshSurchargeCategorySummary(): void {
       if (!surchargeCategorySummary) return;
       const checkedCount = container.querySelectorAll<HTMLInputElement>(
@@ -8636,7 +8695,12 @@ export const UstawieniaView: View = {
     interface SurchargeRow {
       id: string;
       label: string;
+      /** Ułamek (0.4 = +40%); dla typu zł × ilość zawsze 0 — kwota jest w `amount`. */
       percent: number;
+      /** D-234: typ dopłaty (z legend); zł za 1 szt. i etykieta pola ilości dla „zł × ilość”. */
+      kind: SurchargeKind;
+      amount: number;
+      qtyLabel: string;
       categoryIds: string[];
       /** true = jeszcze nie w arkuszu (żyje w surchargeDrafts). */
       unsynced: boolean;
@@ -8656,20 +8720,35 @@ export const UstawieniaView: View = {
         id: s.id,
         label: s.label,
         percent: s.percent,
+        kind: s.kind,
+        amount: s.amount,
+        qtyLabel: s.qtyLabel,
         categoryIds: s.categoryIds ?? [],
         unsynced: draftIds.has(s.id),
       }));
       for (const d of drafts) {
         if (syncedIds.has(d.id)) continue;
+        const meta = decodeSurchargeLegend(d.variant.legend);
         rows.push({
           id: d.id,
           label: d.variant.label || d.id,
-          percent: d.percent,
+          // Wartość draftu to ułamek (typ %) albo kwota w zł (zł × ilość) — nigdy nie mieszamy.
+          percent: meta.kind === "perQty" ? 0 : d.percent,
+          kind: meta.kind,
+          amount: meta.kind === "perQty" ? d.percent : 0,
+          qtyLabel: meta.qtyLabel,
           categoryIds: resolveSurchargeCategoryIds(d.variant),
           unsynced: true,
         });
       }
       return rows;
+    }
+
+    // D-234: jedno miejsce formatujące wartość dopłaty (lista, select, potwierdzenie ✕).
+    function surchargeValueText(r: SurchargeRow): string {
+      return r.kind === "perQty"
+        ? `${formatRateFixed(r.amount)} zł × ${r.qtyLabel}`
+        : `+${Math.round(r.percent * 100)}%`;
     }
 
     function refreshDeleteSurchargeSelect(): void {
@@ -8684,7 +8763,7 @@ export const UstawieniaView: View = {
       deleteSurchargeSelect.innerHTML = surcharges
         .map(
           (s) =>
-            `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)} (+${Math.round(s.percent * 100)}%)</option>`
+            `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)} (${escapeHtml(surchargeValueText(s))})</option>`
         )
         .join("");
       deleteSurchargeSelect.disabled = false;
@@ -8706,6 +8785,14 @@ export const UstawieniaView: View = {
 
     function renderSurchargeEditForm(r: SurchargeRow): string {
       const pct = Math.round(r.percent * 10000) / 100;
+      const valueFields =
+        r.kind === "perQty"
+          ? `<label class="settings-field"><span class="settings-action-label">Kwota za 1 szt. (zł)</span>` +
+            `<input type="text" inputmode="decimal" class="settings-input surcharge-edit-amount" value="${escapeHtml(formatRateFixed(r.amount))}"></label>` +
+            `<label class="settings-field"><span class="settings-action-label">Etykieta pola ilości</span>` +
+            `<input type="text" maxlength="${SURCHARGE_QTY_LABEL_MAX}" class="settings-input surcharge-edit-qtylabel" value="${escapeHtml(r.qtyLabel)}"></label>`
+          : `<label class="settings-field"><span class="settings-action-label">Wysokość (%)</span>` +
+            `<input type="number" min="0" step="0.1" class="settings-input surcharge-edit-percent" value="${pct}"></label>`;
       const addable = getSurchargeAddableCategories();
       const known = new Set(addable.map((c) => c.id));
       // Kategorie już przypisane, a spoza listy (np. martwe) zostają jako
@@ -8727,8 +8814,7 @@ export const UstawieniaView: View = {
         `<div class="surcharge-list-row surcharge-list-row--editing" data-surcharge-edit="${idAttr}" role="group" aria-label="${escapeHtml(`Edycja dopłaty ${r.label}`)}">` +
         `<label class="settings-field"><span class="settings-action-label">Nazwa dopłaty</span>` +
         `<input type="text" class="settings-input surcharge-edit-name" value="${escapeHtml(r.label)}"></label>` +
-        `<label class="settings-field"><span class="settings-action-label">Wysokość (%)</span>` +
-        `<input type="number" min="0" step="0.1" class="settings-input surcharge-edit-percent" value="${pct}"></label>` +
+        valueFields +
         `<div class="settings-field"><span class="settings-action-label">Dotyczy kategorii</span><div class="surcharge-edit-cats">${boxes}</div></div>` +
         `<div class="surcharge-edit-actions">` +
         `<button type="button" data-action="save-surcharge-edit" data-surcharge-id="${idAttr}" class="btn-success settings-action-btn">Zapisz zmiany</button> ` +
@@ -8746,7 +8832,6 @@ export const UstawieniaView: View = {
       }
       surchargeListEl.innerHTML = rows
         .map((r) => {
-          const pct = Math.round(r.percent * 100);
           const cats = r.categoryIds.map((id) => escapeHtml(categoryLabelById(id))).join(", ");
           const badge = r.unsynced
             ? ` <span class="surcharge-badge-unsynced" title="Dodano lokalnie — nie ma jej jeszcze w arkuszu">niezapisana w arkuszu</span>`
@@ -8758,7 +8843,7 @@ export const UstawieniaView: View = {
           if (editingSurchargeId === r.id) return renderSurchargeEditForm(r);
           return (
             `<div class="surcharge-list-row">` +
-            `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (+${pct}%)${badge}` +
+            `<div class="surcharge-list-head"><strong>${escapeHtml(r.label)}</strong> (${escapeHtml(surchargeValueText(r))})${badge}` +
             `<button type="button" data-action="edit-surcharge" data-surcharge-id="${escapeHtml(r.id)}" class="btn-secondary surcharge-list-edit" aria-label="${escapeHtml(`Edytuj dopłatę ${r.label}`)}" title="Edytuj dopłatę">Edytuj</button>` +
             `<button type="button" data-action="delete-surcharge" data-surcharge-id="${escapeHtml(r.id)}" class="settings-btn-del surcharge-list-del" aria-label="${escapeHtml(`Usuń dopłatę ${r.label}`)}" title="Usuń dopłatę">✕</button></div>` +
             `<div class="surcharge-list-cats">${catsLine}</div>` +
@@ -8917,14 +9002,30 @@ export const UstawieniaView: View = {
         return;
       }
 
-      const percentRaw = (surchargePercentInput?.value ?? "").replace(",", ".");
-      const percentValue = Number.parseFloat(percentRaw);
-      if (!Number.isFinite(percentValue) || percentValue <= 0) {
-        showAddErrorModal(
-          "⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.",
-          surchargePercentInput
-        );
-        return;
+      const kind = selectedSurchargeKind();
+      const qtyLabel = normalizeSurchargeQtyLabel(surchargeQtyLabelInput?.value);
+      let percentValue = 0;
+      let amountValue = 0;
+      if (kind === "perQty") {
+        const parsed = parseSurchargeAmountInput(surchargeAmountInput?.value ?? "");
+        if (parsed === null) {
+          showAddErrorModal(
+            "⚠️ Podaj poprawną kwotę za 1 szt. (zł) większą od 0, maksymalnie 2 miejsca po przecinku.",
+            surchargeAmountInput
+          );
+          return;
+        }
+        amountValue = parsed;
+      } else {
+        const percentRaw = (surchargePercentInput?.value ?? "").replace(",", ".");
+        percentValue = Number.parseFloat(percentRaw);
+        if (!Number.isFinite(percentValue) || percentValue <= 0) {
+          showAddErrorModal(
+            "⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.",
+            surchargePercentInput
+          );
+          return;
+        }
       }
 
       const checkedCategories = Array.from(
@@ -8957,7 +9058,13 @@ export const UstawieniaView: View = {
         return;
       }
 
-      const variantDef = buildSurchargeVariant(surchargeId, name, checkedCategories);
+      const variantDef = buildSurchargeVariant(
+        surchargeId,
+        name,
+        checkedCategories,
+        kind,
+        qtyLabel
+      );
       const surchargeValidation = variantSchema.safeParse(variantDef);
       if (!surchargeValidation.success) {
         showAddErrorModal(
@@ -8966,7 +9073,8 @@ export const UstawieniaView: View = {
         return;
       }
 
-      const percent = percentValue / 100;
+      // Wartość klucza: ułamek (typ %) albo kwota w zł za 1 szt. (typ zł × ilość).
+      const percent = kind === "perQty" ? amountValue : percentValue / 100;
       _draftVariantDefs = _draftVariantDefs
         .filter((d) => d.key !== variantDef.key)
         .concat(variantDef);
@@ -8977,7 +9085,7 @@ export const UstawieniaView: View = {
       upsertSurchargeDraft({ id: surchargeId, percent, variant: variantDef });
 
       showStatus(
-        `✓ Dodano lokalnie: „${name}” (+${Math.round(percent * 100)}%) w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}. ` +
+        `✓ Dodano lokalnie: „${name}” (${kind === "perQty" ? `${formatRateFixed(amountValue)} zł × ${qtyLabel}` : `+${Math.round(percent * 100)}%`}) w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}. ` +
           "Kliknij „Zapisz cennik”, aby zapisać w arkuszu — na razie nie ma jej w arkuszu."
       );
       updateDraftIndicator();
@@ -8986,6 +9094,8 @@ export const UstawieniaView: View = {
 
       if (surchargeNameInput) surchargeNameInput.value = "";
       if (surchargePercentInput) surchargePercentInput.value = "";
+      if (surchargeAmountInput) surchargeAmountInput.value = "";
+      if (surchargeQtyLabelInput) surchargeQtyLabelInput.value = "";
       container
         .querySelectorAll<HTMLInputElement>(".new-surcharge-category")
         .forEach((cb) => (cb.checked = false));
@@ -9002,9 +9112,7 @@ export const UstawieniaView: View = {
       if (!surchargeId) return;
 
       const row = collectSurchargeRows().find((r) => r.id === surchargeId);
-      const surchargeLabel = row
-        ? `${row.label} (+${Math.round(row.percent * 100)}%)`
-        : surchargeId;
+      const surchargeLabel = row ? `${row.label} (${surchargeValueText(row)})` : surchargeId;
       if (!confirmDelete(surchargeLabel)) {
         return;
       }
@@ -9039,7 +9147,14 @@ export const UstawieniaView: View = {
     // Zwraca komunikat błędu, "" (anulowane w potwierdzeniu) albo null (sukces).
     async function updateGlobalSurcharge(
       surchargeId: string,
-      next: { label: string; percent: number; categoryIds: string[] }
+      next: {
+        label: string;
+        percent: number;
+        /** D-234: tylko dla typu zł × ilość (tekst z pola; typ bierzemy z istniejącej dopłaty). */
+        amountRaw?: string;
+        qtyLabel?: string;
+        categoryIds: string[];
+      }
     ): Promise<string | null> {
       const rows = collectSurchargeRows();
       const row = rows.find((r) => r.id === surchargeId);
@@ -9049,7 +9164,14 @@ export const UstawieniaView: View = {
       if (!label) return "⚠️ Wpisz nazwę dopłaty.";
       const slug = slugifyKeySegment(label);
       if (!slug) return "⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.";
-      if (!Number.isFinite(next.percent) || next.percent <= 0) {
+      let amount = 0;
+      if (row.kind === "perQty") {
+        const parsed = parseSurchargeAmountInput(next.amountRaw ?? "");
+        if (parsed === null) {
+          return "⚠️ Podaj poprawną kwotę za 1 szt. (zł) większą od 0, maksymalnie 2 miejsca po przecinku.";
+        }
+        amount = parsed;
+      } else if (!Number.isFinite(next.percent) || next.percent <= 0) {
         return "⚠️ Podaj poprawną wysokość dopłaty (%) większą od 0.";
       }
       if (next.categoryIds.length === 0) return "⚠️ Zaznacz przynajmniej jedną kategorię.";
@@ -9074,13 +9196,19 @@ export const UstawieniaView: View = {
         draft?.variant;
       if (!existing) return "⚠️ Nie znaleziono definicji dopłaty.";
 
-      const updated = buildUpdatedSurchargeVariant(existing, label, next.categoryIds);
+      const updated = buildUpdatedSurchargeVariant(
+        existing,
+        label,
+        next.categoryIds,
+        row.kind === "perQty" ? next.qtyLabel : undefined
+      );
       const validation = variantSchema.safeParse(updated);
       if (!validation.success) {
         return `⚠️ Nieprawidłowe dane dopłaty: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`;
       }
 
-      const percent = next.percent / 100;
+      // Wartość klucza: ułamek (typ %) albo kwota w zł (typ zł × ilość) — typ niezmienny.
+      const percent = row.kind === "perQty" ? amount : next.percent / 100;
       const rateKey = surchargeRateKey(surchargeId);
       prices[rateKey] = percent;
 
@@ -9151,12 +9279,16 @@ export const UstawieniaView: View = {
     async function runSurchargeEditSubmit(surchargeId: string, form: HTMLElement): Promise<void> {
       const nameEl = form.querySelector<HTMLInputElement>(".surcharge-edit-name");
       const percentEl = form.querySelector<HTMLInputElement>(".surcharge-edit-percent");
+      const amountEl = form.querySelector<HTMLInputElement>(".surcharge-edit-amount");
+      const qtyLabelEl = form.querySelector<HTMLInputElement>(".surcharge-edit-qtylabel");
       const categoryIds = Array.from(
         form.querySelectorAll<HTMLInputElement>(".surcharge-edit-category:checked")
       ).map((cb) => cb.value);
       const error = await updateGlobalSurcharge(surchargeId, {
         label: nameEl?.value ?? "",
         percent: Number.parseFloat((percentEl?.value ?? "").replace(",", ".")),
+        amountRaw: amountEl?.value,
+        qtyLabel: qtyLabelEl?.value,
         categoryIds,
       });
       if (error === "") return;

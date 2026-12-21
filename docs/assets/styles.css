@@ -1414,6 +1414,17 @@ body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
   display: grid;
   gap: 4px;
 }
+/* D-234: pola typu dopłaty chowane atrybutem hidden nie mogą być nadpisane przez display:grid. */
+.settings-field[hidden] {
+  display: none;
+}
+/* Radio „Typ dopłaty” w fieldset/legend — bez ramki przeglądarki, układ jak pozostałe pola. */
+.surcharge-kind-fieldset {
+  border: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  min-width: 0;
+}
 
 .settings-action-label {
   font-size: 12px;

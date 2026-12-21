@@ -280,6 +280,17 @@ function renderPerQtyCardHtml(
     </div>`;
 }
 
+/**
+ * Kwota dopłaty zł × ilość z pola tekstowego: liczba > 0, przecinek lub kropka,
+ * maksymalnie 2 miejsca po przecinku; inaczej null (bez zgadywania).
+ */
+export function parseSurchargeAmountInput(raw: string): number | null {
+  const text = raw.trim().replace(/\s/g, "");
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text)) return null;
+  const value = Math.round(Number.parseFloat(text.replace(",", ".")) * 100) / 100;
+  return value > 0 ? value : null;
+}
+
 /** Wynik parsowania tokenu „{id}” / „{id}*{ilość}”; qty = null, gdy brak albo nieprawidłowa (całkowita 1..9999). */
 export interface SurchargeToken {
   id: string;
