@@ -17,6 +17,20 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-234 Dopłata globalna „+zł × ilość” (obok „+% do ceny”)
+
+- **Data:** 2026-12-21 (decyzja Karola: klientka wybiera typ dopłaty globalnej; kwota stała × ilość wpisywana przy zamówieniu)
+- **Decyzja:** w Ustawieniach → „Dodaj dopłatę globalną” wybór typu („+% do ceny” domyślnie, „+zł × ilość”). Typ „zł × ilość” ma: nazwę, kwotę za 1 szt. (zł, > 0, przecinek akceptowany, max 2 miejsca), etykietę pola ilości (domyślnie „Ilość (szt.)”, max 40 znaków) i kategorie. W kalkulatorze to karta z checkboxem w tym samym kontenerze `.surcharge-grid` co dopłaty % (D-228, przed „Dodaj do koszyka”); po zaznaczeniu pod kartą pojawia się pole „{etykieta}:”.
+- **Model danych (bez zmiany schematu, bez nowej kolumny GAS, `gas/Code.gs` nietknięty):** ta sama para `__surcharge__{id}` + `modifier-dyn-{id}`. Wartość klucza: dla % ułamek (0.2), dla zł × ilość kwota w zł (5). Typ i etykieta ilości jadą w polu `legend` wiersza (jedyne pole, które przeżywa 16-kolumnowy GAS): % = `surcharge-cats:a,b` BAJT W BAJT jak dotąd; zł × ilość = `surcharge-cats:a,b|perqty:<encodeURIComponent(etykieta)>`. Brak znacznika = typ %. Uszkodzony legend → pusta lista kategorii, typ %, bez wyjątku. Drafty (`surchargeDrafts`) bez migracji: pole `percent` niesie wartość klucza, typ czytany z `variant.legend`.
+- **Typ niezmienny w edycji** (ta sama wartość klucza znaczyłaby raz ułamek, raz złotówki): zmiana typu = ✕ i dodanie od nowa. Edycja zł × ilość: nazwa, kwota, etykieta ilości, kategorie.
+- **Liczenie:** cena = baza × (1 + Σ%) + Σ(stawka × ilość). Kwota stała NIE podlega procentom innych dopłat ani ilości zamówienia. Dodawana w tym samym miejscu co dziś `applySurcharges` (kolejność D-113 bez zmian; EXPRESS działa na wynik tak, jak dziś na dopłaty % w danej ścieżce — w Zaproszeniach i Canvasie EXPRESS jest liczony przed dopłatami, więc kwoty stałej nie mnoży). Wszystkie wołania `applySurcharges` dostają cenę łączną (nie za sztukę).
+- **Ilość:** liczba całkowita 1–9999. Puste, 0, ujemne, ułamek, tekst = dopłata się nie dolicza i nie pojawia w podsumowaniu ani koszyku; bez komunikatu błędu i bez blokady „Dodaj do koszyka”. Brak stawki (≤ 0) = „— zł/szt.” i brak dopłaty (D-102).
+- **Token:** `collectCheckedSurchargeIds` zwraca dla zł × ilość `{id}*{ilość}` (`*` spoza alfabetu slugów); dla % tablica identyczna jak dziś. Jedna funkcja `parseSurchargeToken` w `core/dynamicSurcharges.ts` używana przez `applySurcharges`, nazwy i podsumowanie; poza modułem żaden kod nie porównuje elementów tablicy z id (widoki tylko ją przekazują).
+- **Prezentacja:** karta „{Nazwa} (5,00 zł/szt.)”; podsumowanie „+ {Nazwa} (3 × 5,00 zł = 15,00 zł)”; koszyk: nazwa + „ ×3” (np. „…, Rozłożenie wielu projektów ×3”). Ukryta karta nie dolicza (filtr D-228 obejmuje też ilość). Pole ilości zostaje w DOM po odznaczeniu z zachowaną wartością (widoczność: CSS `:has`). Wiersz `modifier-dyn-{id}` w tabeli cen: „Dopłata globalna (zł × ilość): …” (wartość edytowalna jak dotąd, w zł).
+- **Czego NIE zmienia:** dopłaty % (dodawanie, lista, edycja D-229, ✕ D-228, legend D-227 — dowód: siatka `tests/siatkaDoplatyQty.test.ts`, 697 punktów, origin/main vs gałąź = 0 różnic, snapshot HTML dopłat % identyczny), kategorie bez dopłaty zł × ilość, `removeGlobalSurcharge`, dopłaty fabryczne (D-232), EXPRESS, `gas/`, `prices.json`. Ceny nigdy w kodzie ani seedach.
+- **Poza zakresem:** zmiana typu istniejącej dopłaty, dopłata zł za m² lub za sztukę zamówienia, kategorie spoza `SURCHARGE_APPLYING_CATEGORY_IDS` (artykuly, uslugi, koperty), automatyczna migracja wiersza klientki „Rozłożenie wielu projektów” (jej klucz z etykietą w grupie `wlepki-standard-folia` ma sufiks nienumeryczny i nie wpływa na cenę Wlepek — `tests/wlepkiKluczWierszaEtykieta.test.ts`; instrukcja ręcznej wymiany w raporcie PR).
+- **Status:** OBOWIĄZUJE
+
 ### D-233 Skanowanie CAD: jedna wspólna stawka (`cad-skanowanie`) + „+50%” zadruku z klucza
 
 - **Data:** 2026-12-21 (decyzja Karola: „jedna stawka” skanu w Druku CAD i CAD Upload; stawka fabryczna 0,08 zł/cm potwierdzona przez Karola)

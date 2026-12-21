@@ -98,13 +98,13 @@ async function snapshot(): Promise<Grid> {
   const dyp = await import("../src/categories/dyplomy");
   for (const checked of [[], ["dwustronne"], ["dwustronne", "klej-<x>"]])
     put(`dyp|${checked.join("+")}`, () =>
-      (dyp as Record<string, (o: unknown) => unknown>).calculateDyplomy?.({
+      dyp.calculateDyplomy({
         format: "A4",
         qty: 10,
         isSatin: false,
         express: false,
         checkedSurchargeIds: checked,
-      })
+      } as never)
     );
   return out;
 }
