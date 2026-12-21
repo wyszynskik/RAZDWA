@@ -32,7 +32,7 @@
  */
 import { getVariantDefinitions, type VariantDefinition } from "../services/priceService";
 import { resolveStoredPrice } from "./compat";
-import { formatRatePercent } from "./rateLabels";
+import { formatRateFixed, formatRatePercent } from "./rateLabels";
 import { escapeHtml } from "./validation";
 
 export const SURCHARGE_ASSIGNMENT_PREFIX = "__surcharge__";
@@ -71,10 +71,84 @@ export function encodeSurchargeCategoriesLegend(categoryIds: readonly string[]):
   return clean.length > 0 ? `${SURCHARGE_CATS_LEGEND_PREFIX}${clean.join(",")}` : "";
 }
 
+/**
+ * D-234: typ dopłaty. "percent" = „+% do ceny” (wartość klucza modifier-dyn-{id}
+ * to ułamek, 0.2), "perQty" = „+zł × ilość” (ta sama wartość to kwota w zł za 1
+ * szt.). Typ i etykieta pola ilości jadą w tym samym polu `legend` (jedynym,
+ * które przeżywa 16-kolumnowy GAS): `surcharge-cats:a,b|perqty:<etykieta>`.
+ * Brak znacznika = typ % — stary zapis % zostaje bajt w bajt taki sam.
+ */
+export type SurchargeKind = "percent" | "perQty";
+
+const PERQTY_LEGEND_MARKER = "|perqty:";
+export const SURCHARGE_QTY_LABEL_DEFAULT = "Ilość (szt.)";
+export const SURCHARGE_QTY_LABEL_MAX = 40;
+export const SURCHARGE_QTY_MAX = 9999;
+/** Separator tokenu „{id}*{ilość}”: spoza alfabetu slugów (a-z0-9-), więc nie koliduje z id. */
+export const SURCHARGE_QTY_TOKEN_SEPARATOR = "*";
+
+/** Etykieta pola ilości: zwinięte spacje, trim, max 40 znaków, pusta → domyślna. */
+export function normalizeSurchargeQtyLabel(label: unknown): string {
+  const clean =
+    typeof label === "string"
+      ? Array.from(label.replace(/\s+/g, " ").trim())
+          .slice(0, SURCHARGE_QTY_LABEL_MAX)
+          .join("")
+          .trim()
+      : "";
+  return clean || SURCHARGE_QTY_LABEL_DEFAULT;
+}
+
+export interface SurchargeLegendInfo {
+  categoryIds: string[];
+  kind: SurchargeKind;
+  qtyLabel: string;
+}
+
+/**
+ * Koduje kategorie, typ i etykietę ilości. Dla "percent" wynik jest IDENTYCZNY
+ * z encodeSurchargeCategoriesLegend (zgodność wsteczna). Etykieta idzie przez
+ * encodeURIComponent, żeby przecinek, średnik, dwukropek, `|` i polskie znaki
+ * nie psuły parsowania.
+ */
+export function encodeSurchargeLegend(
+  categoryIds: readonly string[],
+  kind: SurchargeKind = "percent",
+  qtyLabel?: string
+): string {
+  const cats = encodeSurchargeCategoriesLegend(categoryIds);
+  if (kind !== "perQty") return cats;
+  const head = cats || SURCHARGE_CATS_LEGEND_PREFIX;
+  return `${head}${PERQTY_LEGEND_MARKER}${encodeURIComponent(normalizeSurchargeQtyLabel(qtyLabel))}`;
+}
+
+/** Dekoduje legend: kategorie + typ + etykieta ilości; śmieci → typ %, pusta lista, bez wyjątku. */
+export function decodeSurchargeLegend(legend: unknown): SurchargeLegendInfo {
+  const categoryIds = decodeSurchargeCategoriesLegend(legend);
+  const percent: SurchargeLegendInfo = {
+    categoryIds,
+    kind: "percent",
+    qtyLabel: SURCHARGE_QTY_LABEL_DEFAULT,
+  };
+  if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX))
+    return percent;
+  const at = legend.indexOf(PERQTY_LEGEND_MARKER);
+  if (at < 0) return percent;
+  let decoded = "";
+  try {
+    decoded = decodeURIComponent(legend.slice(at + PERQTY_LEGEND_MARKER.length));
+  } catch {
+    decoded = "";
+  }
+  return { categoryIds, kind: "perQty", qtyLabel: normalizeSurchargeQtyLabel(decoded) };
+}
+
 /** Dekoduje pole zapasowe; uszkodzone dane i śmieci → pusta lista, nigdy wyjątek. */
 export function decodeSurchargeCategoriesLegend(legend: unknown): string[] {
   if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX)) return [];
-  const ids = legend
+  const markerAt = legend.indexOf(PERQTY_LEGEND_MARKER);
+  const idsPart = markerAt < 0 ? legend : legend.slice(0, markerAt);
+  const ids = idsPart
     .slice(SURCHARGE_CATS_LEGEND_PREFIX.length)
     .split(",")
     .map((id) => id.trim())
@@ -98,6 +172,12 @@ export interface SurchargeDefinition {
   /** Live value (0.20 = +20%) — resolved via resolveStoredPrice, so an admin override on the plain price-table row always wins. */
   percent: number;
   categoryIds: string[];
+  /** D-234: typ dopłaty (z legend; brak znacznika = "percent"). Dla "perQty" `percent` jest ZAWSZE 0 — wartość klucza to złotówki i nie wolno jej czytać jako ułamka. */
+  kind: SurchargeKind;
+  /** D-234: kwota w zł za 1 szt. (wartość klucza) dla typu zł × ilość; 0 dla typu %. */
+  amount: number;
+  /** D-234: etykieta pola ilości (istotna tylko dla typu zł × ilość). */
+  qtyLabel: string;
 }
 
 /** All admin-defined surcharges, regardless of which categories they target. */
@@ -107,11 +187,16 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
     if (v.subcategoryPrefix !== SURCHARGE_ASSIGNMENT_PREFIX) continue;
     const id = parseSurchargeAssignmentKey(v.key);
     if (!id) continue;
+    const meta = decodeSurchargeLegend(v.legend);
+    const stored = resolveStoredPrice(surchargeRateKey(id), 0);
     result.push({
       id,
       label: v.label || id,
-      percent: resolveStoredPrice(surchargeRateKey(id), 0),
+      percent: meta.kind === "perQty" ? 0 : stored,
       categoryIds: resolveSurchargeCategoryIds(v),
+      kind: meta.kind,
+      amount: meta.kind === "perQty" ? stored : 0,
+      qtyLabel: meta.qtyLabel,
     });
   }
   return result;
@@ -154,6 +239,9 @@ export function renderSurchargeCheckboxesHtml(categoryId: string, idPrefix = "")
     .map((s) => {
       const checkboxId = escapeHtml(`${idPrefix}dyn-surcharge-${s.id}`);
       const surchargeIdAttr = escapeHtml(s.id);
+      if (s.kind === "perQty") {
+        return renderPerQtyCardHtml(s, checkboxId, surchargeIdAttr, idPrefix);
+      }
       const pct = Math.round(s.percent * 100);
       return `<label for="${checkboxId}" class="dyn-surcharge-row surcharge-option">
         <input type="checkbox" id="${checkboxId}" class="dyn-surcharge-check surcharge-option-input" data-surcharge-id="${surchargeIdAttr}">
@@ -163,6 +251,53 @@ export function renderSurchargeCheckboxesHtml(categoryId: string, idPrefix = "")
     .join("");
   // Jeden kontener-siatka na wszystkie karty (style: .surcharge-grid w styles.css).
   return `<div class="surcharge-grid">${cards}</div>`;
+}
+
+/**
+ * D-234: karta „zł × ilość” — ta sama karta co przy %, plus pole ilości pod nią.
+ * Pole jest w DOM zawsze (wartość przeżywa odznaczenie); widoczność robi CSS
+ * `.surcharge-qty-card:has(.dyn-surcharge-check:checked)`, jeden mechanizm dla
+ * wszystkich widoków. Brak stawki (≤ 0) = „—” zamiast 0,00 zł (D-102).
+ * Z-01: nazwa, id i etykieta ilości przez escapeHtml.
+ */
+function renderPerQtyCardHtml(
+  s: SurchargeDefinition,
+  checkboxId: string,
+  surchargeIdAttr: string,
+  idPrefix: string
+): string {
+  const qtyId = escapeHtml(`${idPrefix}dyn-surcharge-qty-${s.id}`);
+  const price = s.amount > 0 ? `${formatRateFixed(s.amount)} zł/szt.` : "— zł/szt.";
+  return `<div class="surcharge-qty-card">
+      <label for="${checkboxId}" class="dyn-surcharge-row surcharge-option">
+        <input type="checkbox" id="${checkboxId}" class="dyn-surcharge-check surcharge-option-input" data-surcharge-id="${surchargeIdAttr}" data-surcharge-kind="perqty">
+        <span class="surcharge-option-text">${escapeHtml(s.label)} <strong class="surcharge-option-price">(${price})</strong></span>
+      </label>
+      <div class="surcharge-qty-field">
+        <label for="${qtyId}" class="surcharge-qty-label">${escapeHtml(s.qtyLabel)}:</label>
+        <input type="number" id="${qtyId}" class="dyn-surcharge-qty" min="1" max="${SURCHARGE_QTY_MAX}" step="1" inputmode="numeric" placeholder="np. 1">
+      </div>
+    </div>`;
+}
+
+/** Wynik parsowania tokenu „{id}” / „{id}*{ilość}”; qty = null, gdy brak albo nieprawidłowa (całkowita 1..9999). */
+export interface SurchargeToken {
+  id: string;
+  hasQty: boolean;
+  qty: number | null;
+}
+
+/**
+ * JEDYNE miejsce, które rozumie token zaznaczonej dopłaty. Dopłata % = samo id
+ * (jak dziś), zł × ilość = `id*ilość`. Ilość: tylko cyfry, 1..9999 — „0”, puste,
+ * „2,5”, „-1”, tekst → qty null (dopłata się nie dolicza).
+ */
+export function parseSurchargeToken(token: string): SurchargeToken {
+  const at = token.indexOf(SURCHARGE_QTY_TOKEN_SEPARATOR);
+  if (at < 0) return { id: token, hasQty: false, qty: null };
+  const raw = token.slice(at + 1).trim();
+  const qty = /^[1-9]\d{0,3}$/.test(raw) ? Number(raw) : null;
+  return { id: token.slice(0, at), hasQty: true, qty };
 }
 
 /**
@@ -195,7 +330,19 @@ export function collectCheckedSurchargeIds(scope: ParentNode): string[] {
   boxes.forEach((box) => {
     if (isHiddenWithinForm(box)) return;
     const id = box.dataset.surchargeId;
-    if (id) ids.push(id);
+    if (!id) return;
+    if (box.dataset.surchargeKind === "perqty") {
+      // D-234: typ zł × ilość niesie ilość w tokenie; nieprawidłowa ilość = brak dopłaty.
+      const qtyInput = box
+        .closest(".surcharge-qty-card")
+        ?.querySelector<HTMLInputElement>(".dyn-surcharge-qty");
+      const { qty } = parseSurchargeToken(
+        `${id}${SURCHARGE_QTY_TOKEN_SEPARATOR}${qtyInput?.value ?? ""}`
+      );
+      if (qty !== null) ids.push(`${id}${SURCHARGE_QTY_TOKEN_SEPARATOR}${qty}`);
+      return;
+    }
+    ids.push(id);
   });
   return ids;
 }
@@ -218,11 +365,24 @@ export function applySurcharges(
   if (checkedIds.length === 0) return basePrice;
   const applicable = getSurchargesForCategory(categoryId);
   let totalPercent = 0;
-  for (const id of checkedIds) {
+  // D-234: kwota stała (stawka × ilość) dochodzi PO procentach — nie podlega % innych dopłat.
+  let fixedTotal = 0;
+  const seenPerQty = new Set<string>();
+  for (const token of checkedIds) {
+    const { id, hasQty, qty } = parseSurchargeToken(token);
     const surcharge = applicable.find((s) => s.id === id);
-    if (surcharge) totalPercent += surcharge.percent;
+    if (!surcharge) continue;
+    if (surcharge.kind === "perQty") {
+      if (hasQty && qty !== null && surcharge.amount > 0 && !seenPerQty.has(id)) {
+        seenPerQty.add(id);
+        fixedTotal += Math.round(surcharge.amount * qty * 100) / 100;
+      }
+    } else if (!hasQty) {
+      totalPercent += surcharge.percent;
+    }
   }
-  return totalPercent === 0 ? basePrice : basePrice * (1 + totalPercent);
+  const afterPercent = totalPercent === 0 ? basePrice : basePrice * (1 + totalPercent);
+  return fixedTotal === 0 ? afterPercent : afterPercent + fixedTotal;
 }
 
 /**
@@ -243,18 +403,47 @@ export function collectCheckedSurcharges(
   categoryId: string,
   checkedIds: string[]
 ): SurchargeDefinition[] {
+  return collectCheckedSurchargeEntries(categoryId, checkedIds).map((e) => e.surcharge);
+}
+
+/**
+ * Zaznaczona dopłata + ilość (null dla typu %). Dopłata zł × ilość z
+ * nieprawidłową ilością albo bez stawki jest pomijana — dokładnie jak w
+ * applySurcharges, żeby nazwa/podsumowanie nigdy nie pokazały dopłaty, której
+ * cena nie zawiera (i odwrotnie).
+ */
+export interface CheckedSurchargeEntry {
+  surcharge: SurchargeDefinition;
+  qty: number | null;
+}
+
+export function collectCheckedSurchargeEntries(
+  categoryId: string,
+  checkedIds: string[]
+): CheckedSurchargeEntry[] {
   if (checkedIds.length === 0) return [];
-  const checked = new Set(checkedIds);
-  return getSurchargesForCategory(categoryId).filter((s) => checked.has(s.id));
+  const tokens = checkedIds.map(parseSurchargeToken);
+  const entries: CheckedSurchargeEntry[] = [];
+  for (const s of getSurchargesForCategory(categoryId)) {
+    if (s.kind === "perQty") {
+      const t = tokens.find((x) => x.id === s.id && x.hasQty && x.qty !== null);
+      if (t && s.amount > 0) entries.push({ surcharge: s, qty: t.qty });
+    } else if (tokens.some((x) => x.id === s.id && !x.hasQty)) {
+      entries.push({ surcharge: s, qty: null });
+    }
+  }
+  return entries;
 }
 
 export function collectCheckedSurchargeLabels(categoryId: string, checkedIds: string[]): string[] {
   return collectCheckedSurcharges(categoryId, checkedIds).map((s) => s.label);
 }
 
-/** Jak collectCheckedSurchargeLabels, ale złączone przecinkiem do opisu pozycji ("" gdy brak). */
+/** Jak collectCheckedSurchargeLabels, ale złączone przecinkiem do opisu pozycji ("" gdy brak); typ zł × ilość z dopiskiem „ ×{ilość}”. */
 export function formatCheckedSurchargeNames(categoryId: string, checkedIds: string[]): string {
-  return collectCheckedSurchargeLabels(categoryId, checkedIds).join(", ");
+  return collectCheckedSurchargeEntries(categoryId, checkedIds)
+    .map((e) => (e.qty === null ? e.surcharge.label : `${e.surcharge.label} ×${e.qty}`))
+    .join(", ");
 }
 
 /**
@@ -264,15 +453,21 @@ export function formatCheckedSurchargeNames(categoryId: string, checkedIds: stri
  * (collectCheckedSurcharges), więc podsumowanie i koszyk nie mogą się rozjechać.
  */
 export function formatCheckedSurchargeSummary(categoryId: string, checkedIds: string[]): string[] {
-  return collectCheckedSurcharges(categoryId, checkedIds).map(
-    (s) => `+ ${s.label} (${formatRatePercent(s.percent)}%)`
-  );
+  return collectCheckedSurchargeEntries(categoryId, checkedIds).map((e) => {
+    if (e.qty === null)
+      return `+ ${e.surcharge.label} (${formatRatePercent(e.surcharge.percent)}%)`;
+    // D-234: „+ Nazwa (3 × 5,00 zł = 15,00 zł)”.
+    const sum = Math.round(e.surcharge.amount * e.qty * 100) / 100;
+    return `+ ${e.surcharge.label} (${e.qty} × ${formatRateFixed(e.surcharge.amount)} zł = ${formatRateFixed(sum)} zł)`;
+  });
 }
 
 export function buildSurchargeVariant(
   surchargeId: string,
   label: string,
-  categoryIds: string[]
+  categoryIds: string[],
+  kind: SurchargeKind = "percent",
+  qtyLabel?: string
 ): VariantDefinition {
   const now = new Date().toISOString();
   return {
@@ -281,7 +476,7 @@ export function buildSurchargeVariant(
     subcategoryPrefix: SURCHARGE_ASSIGNMENT_PREFIX,
     subgroupLabel: "",
     label,
-    legend: encodeSurchargeCategoriesLegend(categoryIds),
+    legend: encodeSurchargeLegend(categoryIds, kind, qtyLabel),
     visibleInSettings: true,
     visibleInCalculator: true,
     sortOrder: 0,
@@ -300,13 +495,17 @@ export function buildSurchargeVariant(
 export function buildUpdatedSurchargeVariant(
   existing: VariantDefinition,
   label: string,
-  categoryIds: string[]
+  categoryIds: string[],
+  qtyLabel?: string
 ): VariantDefinition {
   const cats = Array.from(new Set(categoryIds));
+  // D-234: typ jest niezmienny — czytamy go z istniejącego legend; zmienia się
+  // tylko etykieta ilości (gdy podana) i kategorie.
+  const meta = decodeSurchargeLegend(existing.legend);
   return {
     ...existing,
     label,
-    legend: encodeSurchargeCategoriesLegend(cats),
+    legend: encodeSurchargeLegend(cats, meta.kind, qtyLabel ?? meta.qtyLabel),
     appliesToCategoryIds: cats,
     updatedAt: new Date().toISOString(),
   };

@@ -25,7 +25,12 @@ export const SURCHARGE_DRAFTS_KEY = "razdwa_surcharge_drafts";
 export interface SurchargeDraft {
   /** Surowy id dopłaty (bez prefiksu), np. "dwustronne". */
   id: string;
-  /** Żywa stawka (0.40 = +40%). */
+  /**
+   * Żywa wartość klucza modifier-dyn-{id}: dla typu % ułamek (0.40 = +40%), dla
+   * typu zł × ilość (D-234) kwota w zł za 1 szt. Typ czytamy z `variant.legend`
+   * (decodeSurchargeLegend) — nazwa pola zostaje bez zmian, więc stare drafty
+   * w localStorage nie wymagają migracji.
+   */
   percent: number;
   /** Pełna definicja wariantu (klucz __surcharge__{id}, appliesToCategoryIds, …). */
   variant: VariantDefinition;
