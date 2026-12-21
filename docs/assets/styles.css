@@ -4573,6 +4573,41 @@ details[open] > .settings-wizard-header--collapsible::after {
     grid-template-columns: 1fr;
   }
 }
+/* D-234: dopłata „+zł × ilość” — karta + pole ilości pod nią (widoczne po zaznaczeniu).
+   Pole zostaje w DOM po odznaczeniu, żeby wpisana ilość wróciła po ponownym zaznaczeniu. */
+.surcharge-qty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.surcharge-qty-field {
+  display: none;
+}
+.surcharge-qty-card:has(.dyn-surcharge-check:checked) .surcharge-qty-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.surcharge-qty-label {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.dyn-surcharge-qty {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid rgba(0, 100, 148, 0.35);
+  border-radius: 8px;
+  font: inherit;
+}
+.dyn-surcharge-qty:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 #wlepki-surcharges:empty {
   display: none;
 }
