@@ -11,7 +11,7 @@ import {
   isStoredPriceTombstoned,
 } from "../../core/compat";
 import { isCadFoldUnavailable } from "../../core/compat-logic";
-import { formatRateOrDash } from "../../core/rateLabels";
+import { formatRateOrDash, formatZadruk25Percent } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -358,7 +358,7 @@ export const DrukCADView: View = {
       const printBreakdown = currentResult
         ? getPrintOptionsBreakdown(currentResult.totalPrice)
         : { zadruk25: 0, scale: 0, email: 0, total: 0 };
-      pushIfValue("Zadruk >25% (+50%):", printBreakdown.zadruk25);
+      pushIfValue(`Zadruk >25% (+${formatZadruk25Percent()}%):`, printBreakdown.zadruk25);
       pushIfValue("Skalowanie (+50%):", printBreakdown.scale);
       pushIfValue("Wysyłka e-mail:", printBreakdown.email);
 
@@ -748,7 +748,9 @@ export const DrukCADView: View = {
           `${displayCadFormat(currentOptions.format)} (${currentOptions.mode === "bw" ? "CZ-B" : "KOLOR"})`,
           `${qtyLabel}${currentOptions.lengthMm} mm`,
           `Cena druku: ${printBreakdownHint}`,
-          optZadruk25?.checked ? "Zadruk >25% (+50%)" : "",
+          optZadruk25?.checked && !isStoredPriceTombstoned("modifier-druk-zadruk25")
+            ? `Zadruk >25% (+${formatZadruk25Percent()}%)`
+            : "",
           optScale?.checked ? "Skalowanie (+50%)" : "",
           optEmail?.checked ? `Wysyłka e-mail (+${formatPLN(getEmailFeeUnit())})` : "",
           ctx.expressMode ? "EXPRESS" : "",

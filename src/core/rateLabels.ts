@@ -59,6 +59,16 @@ export function hydrateRateLabels(root: ParentNode): void {
 }
 
 /**
+ * Procent dopłaty za zadruk >25% do etykiet i rozbić (D-233): z klucza
+ * modifier-druk-zadruk25 (tego samego, który czyta liczenie); po ✕ „—” (D-102).
+ */
+export function formatZadruk25Percent(): string {
+  return isStoredPriceTombstoned("modifier-druk-zadruk25")
+    ? "—"
+    : formatRatePercent(resolveStoredPrice("modifier-druk-zadruk25", 0.5));
+}
+
+/**
  * Stawka do legendy: kwota albo „—" dla klucza z trwałym ✕ (D-231, D-102) —
  * nigdy literał z kodu. Wspólne dla legend Druku CAD i CAD Upload.
  */
