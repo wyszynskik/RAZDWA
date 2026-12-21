@@ -78,7 +78,20 @@ export function encodeSurchargeCategoriesLegend(categoryIds: readonly string[]):
  * które przeżywa 16-kolumnowy GAS): `surcharge-cats:a,b|perqty:<etykieta>`.
  * Brak znacznika = typ % — stary zapis % zostaje bajt w bajt taki sam.
  */
-export type SurchargeKind = "percent" | "perQty";
+export type SurchargeKind = "percent" | "perQty" | "amount";
+
+/**
+ * D-235: typ „amount” = „+zł kwota wpisywana (min–max)”. Zakres jedzie w tym
+ * samym polu legend jako `|amount:20-50` (liczby z kropką, max 2 miejsca);
+ * wartość klucza modifier-dyn-{id} to kwota DOMYŚLNA w zł. Zapis % i zł × ilość
+ * zostaje bajt w bajt taki sam.
+ */
+export interface SurchargeRange {
+  min: number;
+  max: number;
+}
+const AMOUNT_LEGEND_MARKER = "|amount:";
+export const SURCHARGE_AMOUNT_LIMIT = 99999;
 
 const PERQTY_LEGEND_MARKER = "|perqty:";
 export const SURCHARGE_QTY_LABEL_DEFAULT = "Ilość (szt.)";
@@ -103,6 +116,8 @@ export interface SurchargeLegendInfo {
   categoryIds: string[];
   kind: SurchargeKind;
   qtyLabel: string;
+  /** D-235: tylko typ „amount”; brak = definicja niepoprawna (znacznik bez poprawnego zakresu). */
+  range?: SurchargeRange;
 }
 
 /**
@@ -114,9 +129,15 @@ export interface SurchargeLegendInfo {
 export function encodeSurchargeLegend(
   categoryIds: readonly string[],
   kind: SurchargeKind = "percent",
-  qtyLabel?: string
+  qtyLabel?: string,
+  range?: SurchargeRange
 ): string {
   const cats = encodeSurchargeCategoriesLegend(categoryIds);
+  if (kind === "amount") {
+    const head = cats || SURCHARGE_CATS_LEGEND_PREFIX;
+    // Bez poprawnego zakresu zostaje sam znacznik — dekoduje się jako definicja niepoprawna, nigdy jako %.
+    return `${head}${AMOUNT_LEGEND_MARKER}${range && isValidSurchargeRange(range) ? `${range.min}-${range.max}` : ""}`;
+  }
   if (kind !== "perQty") return cats;
   const head = cats || SURCHARGE_CATS_LEGEND_PREFIX;
   return `${head}${PERQTY_LEGEND_MARKER}${encodeURIComponent(normalizeSurchargeQtyLabel(qtyLabel))}`;
@@ -132,6 +153,13 @@ export function decodeSurchargeLegend(legend: unknown): SurchargeLegendInfo {
   };
   if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX))
     return percent;
+  const amountAt = legend.indexOf(AMOUNT_LEGEND_MARKER);
+  if (amountAt >= 0) {
+    const range = parseAmountRangeText(legend.slice(amountAt + AMOUNT_LEGEND_MARKER.length));
+    return range
+      ? { categoryIds, kind: "amount", qtyLabel: SURCHARGE_QTY_LABEL_DEFAULT, range }
+      : { categoryIds, kind: "amount", qtyLabel: SURCHARGE_QTY_LABEL_DEFAULT };
+  }
   const at = legend.indexOf(PERQTY_LEGEND_MARKER);
   if (at < 0) return percent;
   let decoded = "";
@@ -143,10 +171,32 @@ export function decodeSurchargeLegend(legend: unknown): SurchargeLegendInfo {
   return { categoryIds, kind: "perQty", qtyLabel: normalizeSurchargeQtyLabel(decoded) };
 }
 
+/** 0 < min ≤ max ≤ 99 999, każda liczba max 2 miejsca po przecinku. */
+export function isValidSurchargeRange(range: SurchargeRange): boolean {
+  const two = (n: number): boolean => Number.isFinite(n) && Math.round(n * 100) / 100 === n;
+  return (
+    two(range.min) &&
+    two(range.max) &&
+    range.min > 0 &&
+    range.min <= range.max &&
+    range.max <= SURCHARGE_AMOUNT_LIMIT
+  );
+}
+
+function parseAmountRangeText(text: string): SurchargeRange | null {
+  const m = /^(\d{1,5}(?:\.\d{1,2})?)-(\d{1,5}(?:\.\d{1,2})?)$/.exec(text);
+  if (!m) return null;
+  const range = { min: Number(m[1]), max: Number(m[2]) };
+  return isValidSurchargeRange(range) ? range : null;
+}
+
 /** Dekoduje pole zapasowe; uszkodzone dane i śmieci → pusta lista, nigdy wyjątek. */
 export function decodeSurchargeCategoriesLegend(legend: unknown): string[] {
   if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX)) return [];
-  const markerAt = legend.indexOf(PERQTY_LEGEND_MARKER);
+  const markers = [PERQTY_LEGEND_MARKER, AMOUNT_LEGEND_MARKER]
+    .map((m) => legend.indexOf(m))
+    .filter((i) => i >= 0);
+  const markerAt = markers.length === 0 ? -1 : Math.min(...markers);
   const idsPart = markerAt < 0 ? legend : legend.slice(0, markerAt);
   const ids = idsPart
     .slice(SURCHARGE_CATS_LEGEND_PREFIX.length)
@@ -178,6 +228,8 @@ export interface SurchargeDefinition {
   amount: number;
   /** D-234: etykieta pola ilości (istotna tylko dla typu zł × ilość). */
   qtyLabel: string;
+  /** D-235: zakres min–max typu „kwota wpisywana”; dla niego `amount` = kwota DOMYŚLNA. Brak przy typie „amount” = definicja niepoprawna. */
+  range?: SurchargeRange;
 }
 
 /** All admin-defined surcharges, regardless of which categories they target. */
@@ -192,11 +244,12 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
     result.push({
       id,
       label: v.label || id,
-      percent: meta.kind === "perQty" ? 0 : stored,
+      percent: meta.kind === "percent" ? stored : 0,
       categoryIds: resolveSurchargeCategoryIds(v),
       kind: meta.kind,
-      amount: meta.kind === "perQty" ? stored : 0,
+      amount: meta.kind === "percent" ? 0 : stored,
       qtyLabel: meta.qtyLabel,
+      ...(meta.range ? { range: meta.range } : {}),
     });
   }
   return result;
@@ -204,7 +257,10 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
 
 /** Surcharges an admin has assigned to ONE specific category — what that category's view should render a checkbox for. */
 export function getSurchargesForCategory(categoryId: string): SurchargeDefinition[] {
-  return getSurchargeDefinitions().filter((s) => s.categoryIds.includes(categoryId));
+  // D-235: dopłata „kwota wpisywana” bez poprawnego zakresu nie jest renderowana ani liczona.
+  return getSurchargeDefinitions().filter(
+    (s) => s.categoryIds.includes(categoryId) && (s.kind !== "amount" || s.range !== undefined)
+  );
 }
 
 /**
@@ -241,6 +297,9 @@ export function renderSurchargeCheckboxesHtml(categoryId: string, idPrefix = "")
       const surchargeIdAttr = escapeHtml(s.id);
       if (s.kind === "perQty") {
         return renderPerQtyCardHtml(s, checkboxId, surchargeIdAttr, idPrefix);
+      }
+      if (s.kind === "amount") {
+        return renderAmountCardHtml(s, checkboxId, surchargeIdAttr, idPrefix);
       }
       const pct = Math.round(s.percent * 100);
       return `<label for="${checkboxId}" class="dyn-surcharge-row surcharge-option">
@@ -286,9 +345,107 @@ function renderPerQtyCardHtml(
  */
 export function parseSurchargeAmountInput(raw: string): number | null {
   const text = raw.trim().replace(/\s/g, "");
-  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text)) return null;
+  if (!AMOUNT_TEXT_RE.test(text)) return null;
   const value = Math.round(Number.parseFloat(text.replace(",", ".")) * 100) / 100;
   return value > 0 ? value : null;
+}
+
+/** Format kwoty w zł: do 6 cyfr, przecinek lub kropka, max 2 miejsca — jedyna definicja formatu dla obu parserów kwoty. */
+const AMOUNT_TEXT_RE = /^\d{1,6}([.,]\d{1,2})?$/;
+
+/** D-235: liczba zakresu do podpowiedzi — całkowite bez „,00”, ułamkowe z przecinkiem („20,50”). */
+function formatRangeNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ",");
+}
+
+/** D-235: „20–50 zł”. */
+export function formatSurchargeRange(range: SurchargeRange): string {
+  return `${formatRangeNumber(range.min)}–${formatRangeNumber(range.max)} zł`;
+}
+
+export type SurchargeAmountState = "empty" | "valid" | "out-of-range" | "invalid";
+
+/**
+ * D-235: JEDYNA walidacja wpisanej kwoty dopłaty „kwota wpisywana”. Na niej
+ * opierają się cena (applySurcharges), nazwa, podsumowanie i stan błędu pola —
+ * dolicza się tylko „valid”. „empty” = puste albo 0; „invalid” = tekst, ujemna,
+ * >2 miejsc po przecinku (albo brak zakresu w definicji); „out-of-range” = poza
+ * min–max. Nigdy nie przycina kwoty do zakresu.
+ */
+export function evaluateSurchargeAmountEntry(
+  def: Pick<SurchargeDefinition, "range">,
+  raw: string
+): { state: SurchargeAmountState; amount?: number } {
+  const text = raw.trim().replace(/\s/g, "");
+  if (text === "") return { state: "empty" };
+  if (!AMOUNT_TEXT_RE.test(text)) return { state: "invalid" };
+  const value = Math.round(Number.parseFloat(text.replace(",", ".")) * 100) / 100;
+  if (value === 0) return { state: "empty" };
+  if (!def.range) return { state: "invalid" };
+  const cents = Math.round(value * 100);
+  if (cents < Math.round(def.range.min * 100) || cents > Math.round(def.range.max * 100))
+    return { state: "out-of-range" };
+  return { state: "valid", amount: value };
+}
+
+/** Surowa wartość tokenu po separatorze (null, gdy token jest samym id). */
+function tokenRawValue(token: string): string | null {
+  const at = token.indexOf(SURCHARGE_QTY_TOKEN_SEPARATOR);
+  return at < 0 ? null : token.slice(at + 1);
+}
+
+/**
+ * D-235: karta „kwota wpisywana” — ta sama karta co przy %, plus pole kwoty pod
+ * nią (widoczne po zaznaczeniu, wartość startowa = kwota domyślna) i stała
+ * podpowiedź zakresu. Pole zostaje w DOM po odznaczeniu. Z-01: nazwa i id przez escapeHtml.
+ */
+function renderAmountCardHtml(
+  s: SurchargeDefinition,
+  checkboxId: string,
+  surchargeIdAttr: string,
+  idPrefix: string
+): string {
+  const range = s.range as SurchargeRange;
+  const amountId = escapeHtml(`${idPrefix}dyn-surcharge-amount-${s.id}`);
+  const hintId = escapeHtml(`${idPrefix}dyn-surcharge-amount-hint-${s.id}`);
+  const rangeText = formatSurchargeRange(range);
+  const start = s.amount > 0 ? String(s.amount).replace(".", ",") : "";
+  return `<div class="surcharge-amount-card">
+      <label for="${checkboxId}" class="dyn-surcharge-row surcharge-option">
+        <input type="checkbox" id="${checkboxId}" class="dyn-surcharge-check surcharge-option-input" data-surcharge-id="${surchargeIdAttr}" data-surcharge-kind="amount">
+        <span class="surcharge-option-text">${escapeHtml(s.label)} <strong class="surcharge-option-price">(${escapeHtml(rangeText)})</strong></span>
+      </label>
+      <div class="surcharge-amount-field">
+        <label for="${amountId}" class="surcharge-amount-label">Kwota (zł):</label>
+        <input type="text" id="${amountId}" class="dyn-surcharge-amount" inputmode="decimal" autocomplete="off" value="${escapeHtml(start)}" aria-describedby="${hintId}" data-range-text="${escapeHtml(rangeText)}">
+        <span id="${hintId}" class="surcharge-amount-hint">Zakres: ${escapeHtml(rangeText)}</span>
+      </div>
+    </div>`;
+}
+
+/**
+ * Stan błędu pola kwoty (aria-invalid, klasa, tekst podpowiedzi — błąd nie tylko
+ * kolorem). Wołane z collectCheckedSurchargeIds, które każdy widok woła przy
+ * przeliczeniu — jeden mechanizm zamiast nasłuchu per widok.
+ */
+function syncAmountFieldState(input: HTMLInputElement, def: SurchargeDefinition | undefined): void {
+  const range = def?.range;
+  const state = range ? evaluateSurchargeAmountEntry({ range }, input.value).state : "empty";
+  const bad = state === "out-of-range" || state === "invalid";
+  const rangeText = input.dataset.rangeText ?? "";
+  if (bad) input.setAttribute("aria-invalid", "true");
+  else input.removeAttribute("aria-invalid");
+  input.classList.toggle("surcharge-amount--invalid", bad);
+  const hint = input.closest(".surcharge-amount-field")?.querySelector(".surcharge-amount-hint");
+  if (hint) {
+    hint.classList.toggle("surcharge-amount-hint--invalid", bad);
+    hint.textContent =
+      state === "out-of-range"
+        ? `Poza zakresem: ${rangeText}`
+        : state === "invalid"
+          ? `Niepoprawna kwota. Zakres: ${rangeText}`
+          : `Zakres: ${rangeText}`;
+  }
 }
 
 /** Wynik parsowania tokenu „{id}” / „{id}*{ilość}”; qty = null, gdy brak albo nieprawidłowa (całkowita 1..9999). */
@@ -338,10 +495,28 @@ function isHiddenWithinForm(box: HTMLElement): boolean {
 export function collectCheckedSurchargeIds(scope: ParentNode): string[] {
   const boxes = scope.querySelectorAll<HTMLInputElement>(".dyn-surcharge-check:checked");
   const ids: string[] = [];
+  // D-235: stan błędu pól kwoty odświeżamy przy każdym przeliczeniu (też gdy karta odznaczona).
+  scope.querySelectorAll<HTMLInputElement>(".dyn-surcharge-amount").forEach((input) => {
+    const card = input.closest(".surcharge-amount-card");
+    const sid = card?.querySelector<HTMLInputElement>(".dyn-surcharge-check")?.dataset.surchargeId;
+    syncAmountFieldState(
+      input,
+      getSurchargeDefinitions().find((d) => d.id === sid)
+    );
+  });
   boxes.forEach((box) => {
     if (isHiddenWithinForm(box)) return;
     const id = box.dataset.surchargeId;
     if (!id) return;
+    if (box.dataset.surchargeKind === "amount") {
+      // D-235: token niesie surową, znormalizowaną kropką wartość pola; czy się liczy — decyduje evaluateSurchargeAmountEntry.
+      const field = box
+        .closest(".surcharge-amount-card")
+        ?.querySelector<HTMLInputElement>(".dyn-surcharge-amount");
+      const normalized = (field?.value ?? "").trim().replace(/\s/g, "").replace(",", ".");
+      ids.push(`${id}${SURCHARGE_QTY_TOKEN_SEPARATOR}${normalized}`);
+      return;
+    }
     if (box.dataset.surchargeKind === "perqty") {
       // D-234: typ zł × ilość niesie ilość w tokenie; nieprawidłowa ilość = brak dopłaty.
       const qtyInput = box
@@ -383,7 +558,14 @@ export function applySurcharges(
     const { id, hasQty, qty } = parseSurchargeToken(token);
     const surcharge = applicable.find((s) => s.id === id);
     if (!surcharge) continue;
-    if (surcharge.kind === "perQty") {
+    if (surcharge.kind === "amount") {
+      // D-235: kwota stała, raz do ceny pozycji; dolicza się wyłącznie stan „valid”.
+      const entry = evaluateSurchargeAmountEntry(surcharge, tokenRawValue(token) ?? "");
+      if (entry.state === "valid" && entry.amount !== undefined && !seenPerQty.has(id)) {
+        seenPerQty.add(id);
+        fixedTotal += entry.amount;
+      }
+    } else if (surcharge.kind === "perQty") {
       if (hasQty && qty !== null && surcharge.amount > 0 && !seenPerQty.has(id)) {
         seenPerQty.add(id);
         fixedTotal += Math.round(surcharge.amount * qty * 100) / 100;
@@ -426,6 +608,8 @@ export function collectCheckedSurcharges(
 export interface CheckedSurchargeEntry {
   surcharge: SurchargeDefinition;
   qty: number | null;
+  /** D-235: wpisana, poprawna kwota typu „kwota wpisywana” (brak dla pozostałych typów). */
+  enteredAmount?: number;
 }
 
 export function collectCheckedSurchargeEntries(
@@ -436,7 +620,15 @@ export function collectCheckedSurchargeEntries(
   const tokens = checkedIds.map(parseSurchargeToken);
   const entries: CheckedSurchargeEntry[] = [];
   for (const s of getSurchargesForCategory(categoryId)) {
-    if (s.kind === "perQty") {
+    if (s.kind === "amount") {
+      const t = checkedIds.find(
+        (x) => parseSurchargeToken(x).id === s.id && tokenRawValue(x) !== null
+      );
+      const entry =
+        t === undefined ? null : evaluateSurchargeAmountEntry(s, tokenRawValue(t) ?? "");
+      if (entry?.state === "valid" && entry.amount !== undefined)
+        entries.push({ surcharge: s, qty: null, enteredAmount: entry.amount });
+    } else if (s.kind === "perQty") {
       const t = tokens.find((x) => x.id === s.id && x.hasQty && x.qty !== null);
       if (t && s.amount > 0) entries.push({ surcharge: s, qty: t.qty });
     } else if (tokens.some((x) => x.id === s.id && !x.hasQty)) {
@@ -453,7 +645,13 @@ export function collectCheckedSurchargeLabels(categoryId: string, checkedIds: st
 /** Jak collectCheckedSurchargeLabels, ale złączone przecinkiem do opisu pozycji ("" gdy brak); typ zł × ilość z dopiskiem „ ×{ilość}”. */
 export function formatCheckedSurchargeNames(categoryId: string, checkedIds: string[]): string {
   return collectCheckedSurchargeEntries(categoryId, checkedIds)
-    .map((e) => (e.qty === null ? e.surcharge.label : `${e.surcharge.label} ×${e.qty}`))
+    .map((e) =>
+      e.enteredAmount !== undefined
+        ? `${e.surcharge.label} ${formatRateFixed(e.enteredAmount)} zł`
+        : e.qty === null
+          ? e.surcharge.label
+          : `${e.surcharge.label} ×${e.qty}`
+    )
     .join(", ");
 }
 
@@ -465,6 +663,8 @@ export function formatCheckedSurchargeNames(categoryId: string, checkedIds: stri
  */
 export function formatCheckedSurchargeSummary(categoryId: string, checkedIds: string[]): string[] {
   return collectCheckedSurchargeEntries(categoryId, checkedIds).map((e) => {
+    if (e.enteredAmount !== undefined)
+      return `+ ${e.surcharge.label} (${formatRateFixed(e.enteredAmount)} zł)`;
     if (e.qty === null)
       return `+ ${e.surcharge.label} (${formatRatePercent(e.surcharge.percent)}%)`;
     // D-234: „+ Nazwa (3 × 5,00 zł = 15,00 zł)”.
@@ -478,7 +678,8 @@ export function buildSurchargeVariant(
   label: string,
   categoryIds: string[],
   kind: SurchargeKind = "percent",
-  qtyLabel?: string
+  qtyLabel?: string,
+  range?: SurchargeRange
 ): VariantDefinition {
   const now = new Date().toISOString();
   return {
@@ -487,7 +688,7 @@ export function buildSurchargeVariant(
     subcategoryPrefix: SURCHARGE_ASSIGNMENT_PREFIX,
     subgroupLabel: "",
     label,
-    legend: encodeSurchargeLegend(categoryIds, kind, qtyLabel),
+    legend: encodeSurchargeLegend(categoryIds, kind, qtyLabel, range),
     visibleInSettings: true,
     visibleInCalculator: true,
     sortOrder: 0,
@@ -507,7 +708,8 @@ export function buildUpdatedSurchargeVariant(
   existing: VariantDefinition,
   label: string,
   categoryIds: string[],
-  qtyLabel?: string
+  qtyLabel?: string,
+  range?: SurchargeRange
 ): VariantDefinition {
   const cats = Array.from(new Set(categoryIds));
   // D-234: typ jest niezmienny — czytamy go z istniejącego legend; zmienia się
@@ -516,7 +718,7 @@ export function buildUpdatedSurchargeVariant(
   return {
     ...existing,
     label,
-    legend: encodeSurchargeLegend(cats, meta.kind, qtyLabel ?? meta.qtyLabel),
+    legend: encodeSurchargeLegend(cats, meta.kind, qtyLabel ?? meta.qtyLabel, range ?? meta.range),
     appliesToCategoryIds: cats,
     updatedAt: new Date().toISOString(),
   };
