@@ -199,7 +199,7 @@ async function openWf(page: Page): Promise<void> {
   await page.locator('.wf-foil-type[value="kolorowa"]').check();
   await page.locator("#wf-width").fill("1000");
   await page.locator("#wf-height").fill("200");
-  await expect(page.locator("#wf-total")).not.toHaveText("—");
+  await expect.poll(() => totalZl(page)).toBeGreaterThan(0);
 }
 
 async function newAdminPage(
@@ -268,6 +268,7 @@ test("kwota wpisywana: dodaj → Zapisz (16 kolumn) → nowy kontekst: 20 / 35 /
 
   await field.fill("35");
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
+  await expect.poll(() => totalZl(page)).toBeCloseTo(before + 35, 2);
   await page.click("#wf-add-to-cart");
   await expect(
     page.locator("#basketList .basketItem").first().locator(".basketMeta")

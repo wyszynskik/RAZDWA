@@ -91,7 +91,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const [categoryId, route] of Object.entries(ROUTES)) {
-  test(`pozycja karty zł × ilość: ${categoryId}`, async ({ page }) => {
+  test(`pozycja karty kwota wpisywana: ${categoryId}`, async ({ page }) => {
     // Offset to pusta kategoria (D-220): generyczny renderer nie ma żadnej karty
     // produktu, więc żadna dopłata (ani %, ani zł × ilość) nie ma gdzie się zamontować.
     test.skip(categoryId === "offset", "Offset: pusta kategoria, brak kart z dopłatami");
