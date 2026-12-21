@@ -166,8 +166,6 @@ import {
 import {
   FACTORY_OPTIONS,
   factoryInputUnitLabel,
-  factoryValueToInput,
-  formatFactoryValue,
   isProtectedRateKey,
   listRestorableKeys,
   parseFactoryInput,
@@ -6282,17 +6280,6 @@ export const UstawieniaView: View = {
                 <div id="surcharge-mismatch-warning" class="settings-warning" style="display:none; margin-top:10px; padding:8px 10px; border-radius:6px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; font-size:13px;"></div>
               </details>
 
-              <details class="settings-add-group" id="factory-options-group" style="margin-top:12px;">
-                <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dopłaty i opcje fabryczne</span></summary>
-                <div class="hint" style="margin-bottom:8px;">
-                  Fabryczne dopłaty i opcje doliczane w jednym miejscu: zmień kwotę, usuń ✕ (opcja
-                  stanie się niedostępna dla klientów) albo przywróć usuniętą pozycję. Stawek papieru
-                  i EXPRESS nie można usunąć — tylko zmienić.
-                </div>
-                <div id="factory-options-list" class="surcharge-list"></div>
-                <div id="factory-restore-host"></div>
-              </details>
-
               <details class="settings-add-group" id="add-bulk-paper-group" style="display:none; margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj papier do kilku kategorii naraz</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
@@ -6384,12 +6371,12 @@ export const UstawieniaView: View = {
       window.location.hash = "#/";
     });
 
-    // D-232: deklaracje PRZED pierwszym renderTable() (TDZ) — renderTable odświeża
-    // też sekcję „Dopłaty i opcje fabryczne" oraz „Przywróć usuniętą pozycję".
-    const factoryListEl = container.querySelector<HTMLElement>("#factory-options-list");
-    const factoryRestoreHost = container.querySelector<HTMLElement>("#factory-restore-host");
+    // D-232: deklaracja PRZED pierwszym renderTable() (TDZ) — renderTable odświeża
+    // też „Przywróć usuniętą pozycję" w zakładce kategorii.
+    // Sekcję „Dopłaty i opcje fabryczne" wycofano: dublowała wiersze zakładek
+    // (CAD, Introligatornia, Druk…); każda pozycja jest edytowalna i usuwalna ✕
+    // tylko w swojej zakładce.
     const categoryRestoreHost = container.querySelector<HTMLElement>("#restore-tombstoned-host");
-    let editingFactoryKey: string | null = null;
 
     renderTabs();
     renderTable();
@@ -8781,66 +8768,10 @@ export const UstawieniaView: View = {
         .join("");
     }
 
-    // ── D-232: „Dopłaty i opcje fabryczne" + „Przywróć usuniętą pozycję" ──
-    // Edycja i ✕ działają na TEJ SAMEJ mapie `prices` i TYCH SAMYCH kluczach co
-    // wiersze zakładek kategorii (nie na surchargeDrafts), więc „Zapisz cennik"
-    // utrwala je tak samo, a oba miejsca pokazują jedną wartość.
-
-    /** Zakładka, w której ✕ tego klucza zapisze nagrobek (pierwsza z rodziną). */
-    function tombstoneCategoryIdFor(key: string): string | null {
-      const cat = BASE_PRICE_CATEGORIES.find(
-        (c) =>
-          keyMatchesCategory(key, c) &&
-          isTombstoneAllowedForCategory(c.id) &&
-          isTombstoneSuppressedKey(c.id, key)
-      );
-      return cat?.id ?? null;
-    }
+    // ── D-232: „Przywróć usuniętą pozycję" (w zakładce kategorii) ──
 
     function factoryUnitFor(key: string): FactoryUnit {
       return FACTORY_OPTIONS.find((o) => o.key === key)?.unit ?? "pln";
-    }
-
-    function renderFactoryOptions(): void {
-      if (!factoryListEl) return;
-      const rows = FACTORY_OPTIONS.filter((o) => {
-        if (o.removable && buildTombstoneKey(o.key) in prices) return false;
-        return o.key in prices;
-      }).map((o) => {
-        const label = getPriceLabel(o.key);
-        const raw = prices[o.key];
-        const hasValue = typeof raw === "number" && Number.isFinite(raw);
-        const valueText = hasValue ? formatFactoryValue(o.unit, raw as number) : "—";
-        const cats = BASE_PRICE_CATEGORIES.filter((c) => keyMatchesCategory(o.key, c))
-          .map((c) => c.label)
-          .join(", ");
-        const keyAttr = escapeHtml(o.key);
-        if (editingFactoryKey === o.key) {
-          return (
-            `<div class="surcharge-list-row surcharge-list-row--editing" data-factory-edit="${keyAttr}" role="group" aria-label="${escapeHtml(`Edycja: ${label}`)}">` +
-            `<label class="settings-field"><span class="settings-action-label">${escapeHtml(label)} — wartość (${escapeHtml(factoryInputUnitLabel(o.unit))})</span>` +
-            `<input type="text" inputmode="decimal" class="settings-input factory-edit-value" value="${escapeHtml(hasValue ? factoryValueToInput(o.unit, raw as number) : "")}"></label>` +
-            `<div class="surcharge-edit-actions">` +
-            `<button type="button" data-action="save-factory-edit" data-factory-key="${keyAttr}" class="btn-success settings-action-btn">Zapisz zmiany</button> ` +
-            `<button type="button" data-action="cancel-factory-edit" data-factory-key="${keyAttr}" class="btn-secondary settings-action-btn">Anuluj</button>` +
-            `</div></div>`
-          );
-        }
-        const removeControl =
-          o.removable && tombstoneCategoryIdFor(o.key)
-            ? `<button type="button" data-action="delete-factory" data-factory-key="${keyAttr}" class="settings-btn-del surcharge-list-del" aria-label="${escapeHtml(`Usuń: ${label}`)}" title="Usuń pozycję">✕</button>`
-            : `<span class="settings-protected-note" title="${escapeHtml(protectedRateNote(o.key))}" style="font-size:0.8em; color:#7a8a9a;">${escapeHtml(protectedRateNote(o.key))}</span>`;
-        return (
-          `<div class="surcharge-list-row" data-factory-row="${keyAttr}">` +
-          `<div class="surcharge-list-head"><strong>${escapeHtml(label)}</strong> (<span class="factory-value">${escapeHtml(valueText)}</span>) ` +
-          `<button type="button" data-action="edit-factory" data-factory-key="${keyAttr}" class="btn-secondary surcharge-list-edit" aria-label="${escapeHtml(`Edytuj: ${label}`)}">Edytuj</button> ` +
-          `${removeControl}</div>` +
-          `<div class="surcharge-list-cats">Kategorie: ${escapeHtml(cats || "—")}</div>` +
-          `</div>`
-        );
-      });
-      factoryListEl.innerHTML =
-        rows.length > 0 ? rows.join("") : `<div class="hint" style="margin:0;">Brak pozycji.</div>`;
     }
 
     /**
@@ -8871,9 +8802,6 @@ export const UstawieniaView: View = {
     }
 
     function refreshFactoryAndRestore(): void {
-      renderFactoryOptions();
-      const factoryKeys = new Set(FACTORY_OPTIONS.filter((o) => o.removable).map((o) => o.key));
-      renderRestoreBox(factoryRestoreHost, (k) => factoryKeys.has(k));
       const active = getActiveCategory();
       renderRestoreBox(categoryRestoreHost, (k) => keyMatchesCategory(k, active));
     }
@@ -8902,77 +8830,7 @@ export const UstawieniaView: View = {
       syncAddCategorySelection();
     }
 
-    function removeFactoryOption(key: string): void {
-      if (!tombstoneCategoryIdFor(key)) return;
-      const label = getPriceLabel(key);
-      const message = D232_OPTION_KEYS.includes(key)
-        ? optionTombstoneConfirmMessage(label, [])
-        : tombstoneConfirmMessage(label);
-      if (!window.confirm(message)) return;
-      flushInputs();
-      delete prices[key];
-      delete customPriceLabels[key];
-      prices[buildTombstoneKey(key)] = 1;
-      editingFactoryKey = null;
-      renderTabs();
-      renderTable();
-      syncAddCategorySelection();
-    }
-
-    function saveFactoryEdit(key: string): void {
-      const input = factoryListEl?.querySelector<HTMLInputElement>(".factory-edit-value") ?? null;
-      const value = parseFactoryInput(factoryUnitFor(key), input?.value ?? "");
-      if (value === null) {
-        showAddErrorModal("⚠️ Podaj liczbę większą od 0.", input);
-        return;
-      }
-      flushInputs();
-      prices[key] = value;
-      editingFactoryKey = null;
-      showStatus("✓ Zmieniono lokalnie. Kliknij „Zapisz cennik”, aby zapisać w arkuszu.");
-      renderTable();
-    }
-
-    function focusFactoryEditButton(key: string): void {
-      factoryListEl
-        ?.querySelector<HTMLButtonElement>(
-          `[data-action="edit-factory"][data-factory-key="${CSS.escape(key)}"]`
-        )
-        ?.focus();
-    }
-
-    factoryListEl?.addEventListener("click", (event) => {
-      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
-      if (!btn) return;
-      const key = btn.dataset.factoryKey ?? "";
-      switch (btn.dataset.action) {
-        case "edit-factory":
-          editingFactoryKey = key;
-          renderFactoryOptions();
-          factoryListEl?.querySelector<HTMLInputElement>(".factory-edit-value")?.focus();
-          break;
-        case "cancel-factory-edit":
-          editingFactoryKey = null;
-          renderFactoryOptions();
-          focusFactoryEditButton(key);
-          break;
-        case "save-factory-edit":
-          saveFactoryEdit(key);
-          break;
-        case "delete-factory":
-          removeFactoryOption(key);
-          break;
-      }
-    });
-    factoryListEl?.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || editingFactoryKey === null) return;
-      event.preventDefault();
-      const key = editingFactoryKey;
-      editingFactoryKey = null;
-      renderFactoryOptions();
-      focusFactoryEditButton(key);
-    });
-    [factoryRestoreHost, categoryRestoreHost].forEach((host) => {
+    [categoryRestoreHost].forEach((host) => {
       if (!host) return;
       host.addEventListener("click", (event) => {
         const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
