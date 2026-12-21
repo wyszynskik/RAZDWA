@@ -2,6 +2,7 @@ import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
 import { calculateDrukA4A3Skan } from "../../categories/druk-a4-a3-skan";
 import { formatPLN } from "../../core/money";
+import { formatZadruk25Percent } from "../../core/rateLabels";
 import categories from "../../../data/categories.json";
 import {
   getPRICE,
@@ -369,7 +370,7 @@ export const DrukA4A3SkanView: View = {
             });
             lines.push({
               label: "Zadruk >25% (dopłata)",
-              value: `${surchargeQtySafe} str. × ${formatPLN(unitPrintValue)} × 50% = ${formatPLN(result.surchargePrice)}`,
+              value: `${surchargeQtySafe} str. × ${formatPLN(unitPrintValue)} × ${formatZadruk25Percent()}% = ${formatPLN(result.surchargePrice)}`,
             });
           } else {
             // All pages at normal price

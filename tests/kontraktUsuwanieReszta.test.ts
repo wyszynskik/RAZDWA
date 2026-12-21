@@ -118,9 +118,9 @@ const cadFold = (format: string) => async (): Promise<number> => {
   return m.calculateCadFold({ format, qty: 1 }).total;
 };
 /**
- * Skanowanie CAD z cad-upload (czyta klucz cad-skanowanie). Formularz skanu w
- * Druku CAD (calculateWfScan) nadpisania tego klucza dziś nie czyta — to
- * istniejące odstępstwo, nietykane bez ✕; ✕ sprawdza osobny test poniżej.
+ * Skanowanie CAD z cad-upload (czyta klucz cad-skanowanie). Od D-233 tę samą
+ * stawkę czyta też formularz skanu w Druku CAD (calculateWfScan) — rozbieżności
+ * już nie ma; ✕ sprawdza osobny test poniżej.
  */
 const cadScan = async (): Promise<number> => {
   const m = await import("../src/categories/cad-upload");
