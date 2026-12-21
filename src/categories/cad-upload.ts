@@ -2,7 +2,7 @@ import {
   getCadBase,
   getCadPrice,
   getFoldPrice,
-  getWfScanPricePerCm,
+  resolveCadScanRate,
   isStoredPriceTombstoned,
   resolveStoredPrice,
   resolveStoredPriceOrNull,
@@ -342,8 +342,7 @@ export function calculateCadScanningPrice(
   // Do rozliczenia skanowania liczy się dłuższy wymiar (długość przejazdu przez skaner)
   const lengthCm = Math.round(longerSideMm / 10);
 
-  const scanPerCm = resolveStoredPriceOrNull("cad-skanowanie", getWfScanPricePerCm() || 0.08) ?? 0;
-  return qty * lengthCm * scanPerCm;
+  return qty * lengthCm * resolveCadScanRate();
 }
 
 /**

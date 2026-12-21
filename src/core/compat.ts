@@ -452,6 +452,14 @@ export function resolveOptionalRate(key: string, defaultValue: number): number {
 }
 
 /**
+ * Stawka skanowania wielkoformatowego (zł/cm) — JEDNO źródło dla Druku CAD
+ * (calculateWfScan) i CAD Upload (calculateCadScanningPrice). Po ✕ (D-231) = 0.
+ */
+export function resolveCadScanRate(): number {
+  return resolveOptionalRate("cad-skanowanie", getWfScanPricePerCm() || 0.08);
+}
+
+/**
  * Dopłata za zadruk >25% (ułamek ceny strony) — JEDNO źródło dla Druku A4/A3,
  * Druku CAD i CAD Upload. Po ✕ (D-232) opcja jest niedostępna i nic nie dolicza (0).
  */

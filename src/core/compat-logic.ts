@@ -2,7 +2,7 @@ import {
   getPRICE,
   getFormatToleranceMm,
   getFoldPrice,
-  getWfScanPricePerCm,
+  resolveCadScanRate,
   getBIZ,
   pickTier,
   appendStoredAdjacentRanges,
@@ -278,10 +278,9 @@ export function calculateCadFold(options: { format: string; qty: number }) {
 /** WF Scan logic */
 export function calculateWfScan(options: { lengthMm: number; qty: number }) {
   const cmRounded = Math.round(options.lengthMm / 10);
-  // D-231: skanowanie CAD z ✕ (klucz cad-skanowanie) = opcja niedostępna.
-  const unitPrice = isStoredPriceTombstoned("cad-skanowanie")
-    ? 0
-    : cmRounded * getWfScanPricePerCm();
+  // D-231: skanowanie CAD z ✕ (klucz cad-skanowanie) = opcja niedostępna (stawka 0).
+  // D-233: ta sama stawka co w CAD Upload (resolveCadScanRate).
+  const unitPrice = cmRounded * resolveCadScanRate();
   return {
     cmRounded,
     unitPrice,
