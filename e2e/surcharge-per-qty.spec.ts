@@ -347,3 +347,41 @@ test("zł × ilość: karta także w Wlepkach szt., w kontenerze dopłat, przed 
   expect(before).toBe(true);
   await fresh.close();
 });
+
+test("Ustawienia: przełącznik typu pokazuje właściwe pola; podpowiedź tylko dla Wlepek", async ({
+  browser,
+}) => {
+  const state = makeState();
+  const admin = await newAdminPage(browser, state);
+  await admin.page.goto("/#/ustawienia");
+  await admin.page.evaluate(() => {
+    document.querySelector<HTMLDetailsElement>("#add-surcharge-group")?.setAttribute("open", "");
+  });
+  // Domyślnie „% do ceny”: pole procentu widoczne, pola zł × ilość ukryte.
+  await expect(
+    admin.page.locator('input[name="new-surcharge-kind"][value="percent"]')
+  ).toBeChecked();
+  await expect(admin.page.locator("#new-surcharge-percent")).toBeVisible();
+  await expect(admin.page.locator("#new-surcharge-amount")).toBeHidden();
+  await admin.page.check('input[name="new-surcharge-kind"][value="perqty"]');
+  await expect(admin.page.locator("#new-surcharge-percent")).toBeHidden();
+  await expect(admin.page.locator("#new-surcharge-amount")).toBeVisible();
+  await expect(admin.page.locator("#new-surcharge-qtylabel")).toBeVisible();
+
+  // Kwota z 3 miejscami po przecinku jest odrzucona (bez zgadywania).
+  await admin.page.fill("#new-surcharge-name", "Test");
+  await admin.page.fill("#new-surcharge-amount", "5,555");
+  await admin.page.locator("#new-surcharge-category-picker").evaluate((element) => {
+    (element as HTMLDetailsElement).open = true;
+  });
+  await admin.page.check('.new-surcharge-category[value="wlepki"]');
+  await admin.page.click("#btn-add-surcharge");
+  await expect(admin.page.locator("#surcharge-list .surcharge-list-row")).toHaveCount(0);
+
+  const hint = admin.page.locator("#new-price-wlepki-surcharge-hint");
+  await admin.page.selectOption("#new-price-category", "wlepki");
+  await expect(hint).toBeVisible();
+  await admin.page.selectOption("#new-price-category", "banner");
+  await expect(hint).toBeHidden();
+  await admin.context.close();
+});

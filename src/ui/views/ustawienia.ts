@@ -4435,6 +4435,9 @@ export const UstawieniaView: View = {
         ? activeCategory
         : (renderedCategories[0]?.id ?? addCategorySelect.value);
       addCategorySelect.value = nextValue;
+      // D-234: podpowiedź tylko dla Wlepek — wiersz w grupie cen nie jest dopłatą.
+      const wlepkiHint = container.querySelector<HTMLElement>("#new-price-wlepki-surcharge-hint");
+      if (wlepkiHint) wlepkiHint.hidden = addCategorySelect.value !== "wlepki";
 
       if (!addPrefixSelect) return;
 
@@ -5977,6 +5980,9 @@ export const UstawieniaView: View = {
                       .join("")}
                   </select>
                 </label>
+                <div id="new-price-wlepki-surcharge-hint" class="hint" hidden>
+                  Dopłatę liczoną od ilości (np. za projekt) dodaj w Dopłatach globalnych → „+zł × ilość”. Wiersz w grupie cen nie dolicza się do niczego.
+                </div>
 
                 <label class="settings-field">
                   <span class="settings-action-label">2. Podgrupa</span>
