@@ -17,6 +17,24 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-235 Dopłata globalna „+zł kwota wpisywana (min–max)” (trzeci typ obok „+%” i „+zł × ilość”)
+
+- **Data:** 2026-12-21 (decyzja Karola: dopłata ze zmienną kwotą wpisywaną przez sprzedawcę w zakresie, np. „Przygotowanie napisu do wycinania”, 20 zł, 20–50 zł, Wycinanie z folii)
+- **Decyzja:** w Ustawieniach → „Dodaj dopłatę globalną” trzecie radio „+zł kwota wpisywana (zakres)”: nazwa, kwota domyślna, minimum, maksimum (zł), kategorie. W kalkulatorze karta „{Nazwa} (20–50 zł)” w tym samym `.surcharge-grid` co karty % i zł × ilość; po zaznaczeniu pole „Kwota (zł):” wypełnione kwotą domyślną, edytowalne, ze stałą podpowiedzią „Zakres: 20–50 zł”.
+- **Model danych (bez zmiany schematu, GAS i kolumn):** ta sama para `__surcharge__{id}` + `modifier-dyn-{id}`; wartość klucza = kwota DOMYŚLNA w zł. Zakres jedzie w `legend`: `surcharge-cats:a,b|amount:20-50` (liczby z kropką, max 2 miejsca). Zapis % (`surcharge-cats:a,b`) i zł × ilość (`…|perqty:<etykieta>`) BAJT W BAJT jak w D-234. Znacznik `|amount:` bez poprawnego zakresu = definicja niepoprawna: karta się nie renderuje, nic nie liczy, Ustawienia pokazują „brak zakresu — edytuj” (bez wyjątku, bez zgadywania zakresu).
+- **Walidacja definicji (dodawanie i edycja, `validateSurchargeAmountDefinition`):** 0 < min ≤ domyślna ≤ max ≤ 99 999, max 2 miejsca po przecinku, przecinek akceptowany, min = max dozwolone. Komunikat z nazwą pola przez `showAddErrorModal`.
+- **Walidacja wpisu w kalkulatorze:** JEDNA funkcja `evaluateSurchargeAmountEntry(def, raw)` → `empty` (puste lub 0) | `valid` | `out-of-range` | `invalid` (tekst, ujemna, >2 miejsc). (Nazwa inna niż w zadaniu, bo `parseSurchargeAmountInput(raw)` istnieje od D-234 jako parser stawki; format kwoty współdzielą przez jedną stałą.) Używają jej `applySurcharges`, nazwy, podsumowanie i stan błędu pola. Dolicza się wyłącznie `valid`; kwota nigdy nie jest przycinana do min/max.
+- **Liczenie:** cena = baza × (1 + Σ%) + Σ(zł × ilość) + Σ(kwoty wpisane). Kwota wpisana dolicza się raz do ceny CAŁEJ pozycji, nie podlega procentom innych dopłat ani ilości zamówienia. Miejsce w kolejności D-113 bez zmian (tam, gdzie działa `applySurcharges`).
+- **Token:** ten sam format i separator co D-234: `{id}*{kwota znormalizowana kropką}` (np. `przygotowanie-napisu*25.5`); `collectCheckedSurchargeIds` zawsze wysyła surową znormalizowaną wartość (też pustą), decyzję „dolicz / nie” podejmuje wyłącznie `evaluateSurchargeAmountEntry`. Dla % i zł × ilość tablica identyczna jak dotąd.
+- **Stan błędu:** poza zakresem lub niepoprawna kwota → dopłata się nie dolicza (cena, podsumowanie, koszyk), pole dostaje `aria-invalid="true"` i klasę `.surcharge-amount--invalid` (czerwona ramka), podpowiedź zmienia tekst na „Poza zakresem: 20–50 zł” (kolor #b91c1c). Puste/0 = stan neutralny. Bez alertów, modali i blokady „Dodaj do koszyka”. Stan odświeża `collectCheckedSurchargeIds` — jedno miejsce, które woła każdy widok przy przeliczeniu (zero kodu per kategoria).
+- **Prezentacja:** podsumowanie „+ {Nazwa} (25,00 zł)”; koszyk: nazwa po przecinku + „ 25,00 zł” (np. „…, Przygotowanie napisu do wycinania 35,00 zł”). Lista w Ustawieniach: „20,00 zł (zakres 20–50 zł, kwota wpisywana)”; select i potwierdzenie ✕ tym samym formatterem (`surchargeValueText`), nigdy „+2000%”. Etykieta wiersza w tabeli cen: „Dopłata globalna (kwota domyślna, zł): {nazwa}”. Ukryta karta nie dolicza (filtr D-228).
+- **Typ niezmienny** (jak D-234). Edycja: nazwa, kwota domyślna, min, max, kategorie.
+- **Znane luki:** (1) kwota domyślna edytowana z tabeli cen (wiersz `modifier-dyn-{id}`) nie przechodzi walidacji zakresu w ścieżce zapisu tabeli (D-106 nieprzebudowywana) — kalkulator pokaże wtedy pole z czerwoną ramką, gdy domyślna leży poza zakresem; (2) po „prices-updated” widok Wycinania z folii renderuje karty od nowa, więc wpisana kwota wraca do domyślnej (to samo zachowanie co pole ilości z D-234; nie zmieniane); (3) EXPRESS w ścieżkach `finalizeSatynaPrice`, Dyplomy, Vouchery, Broszury mnoży też kwotę stałą (jak w D-234).
+- **Czego NIE zmienia:** dopłaty % i zł × ilość (dowód: siatka `tests/siatkaDoplatyKwota.test.ts`, 1214 punktów w 19 kategoriach, origin/main vs gałąź = 0 różnic, HTML kart % i zł × ilość identyczny), `removeGlobalSurcharge`, dopłaty fabryczne (D-232), pliki kategorii, EXPRESS, `gas/`, `prices.json`. Ceny nigdy w kodzie ani seedach.
+- **Poza zakresem:** zmiana typu istniejącej dopłaty, min/max dla typów % i zł × ilość, blokada koszyka przy złej kwocie, minimalna cena usługi, migracja wiersza klientki „PRZYGOTOWANIE napisu do wycinania od 20 do 50 zł” (usuwa ręcznie ✕).
+- **Rozszerza:** D-103 (dopłaty globalne: %, D-234 zł × ilość, D-235 kwota wpisywana) i D-234.
+- **Status:** OBOWIĄZUJE
+
 ### D-234 Dopłata globalna „+zł × ilość” (obok „+% do ceny”)
 
 - **Data:** 2026-12-21 (decyzja Karola: klientka wybiera typ dopłaty globalnej; kwota stała × ilość wpisywana przy zamówieniu)
@@ -302,6 +320,7 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Decyzja:** mechanizm dopłat globalnych obsługuje tylko procent. Dopłaty kwotowe (zł/szt, zł/m²) zostają w cennikach kategorii.
 - **Powód:** tak działa `dynamicSurcharges.ts`; rozszerzenie o kwoty to osobny projekt.
 - **Konsekwencja:** „Oczkowanie (+2,50 zł)" i dopłaty zł/m² we Wlepkach NIE przechodzą do dopłat globalnych.
+- **Rozszerzone o D-234 i D-235:** dopłaty globalne mają trzy typy — „+%”, „+zł × ilość” (D-234), „+zł kwota wpisywana (min–max)” (D-235); dopłaty zł/m² i zł/szt. zamówienia nadal zostają w cennikach kategorii.
 - **Status:** OBOWIĄZUJE.
 
 ### D-104 Etykiety z ceną generują się z cennika

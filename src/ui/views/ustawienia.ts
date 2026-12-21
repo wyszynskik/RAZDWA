@@ -87,6 +87,9 @@ import {
   decodeSurchargeLegend,
   normalizeSurchargeQtyLabel,
   parseSurchargeAmountInput,
+  validateSurchargeAmountDefinition,
+  formatSurchargeRange,
+  type SurchargeRange,
   SURCHARGE_QTY_LABEL_MAX,
   type SurchargeKind,
 } from "../../core/dynamicSurcharges";
@@ -2706,6 +2709,7 @@ export function getAutoPriceLabel(key: string): string {
     const kind =
       def?.kind ??
       decodeSurchargeLegend(getSurchargeDrafts().find((d) => d.id === id)?.variant.legend).kind;
+    if (kind === "amount") return `Dopłata globalna (kwota domyślna, zł): ${name}`;
     return kind === "perQty"
       ? `Dopłata globalna (zł × ilość): ${name}`
       : `Dopłata globalna: ${name}`;
@@ -6239,7 +6243,8 @@ export const UstawieniaView: View = {
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj dopłatę globalną</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Nowa dopłata — „+% do ceny” (np. "Dwustronne +40%") albo „+zł × ilość” (np.
-                  5 zł za każdy projekt, ilość wpisuje się przy zamówieniu) — pojawi się jako
+                  5 zł za każdy projekt, ilość wpisuje się przy zamówieniu) albo „+zł kwota wpisywana” (kwota
+                  domyślna z zakresem min–max, np. 20 zł w zakresie 20–50 zł, wpisywana przy zamówieniu) — pojawi się jako
                   checkbox w każdej zaznaczonej kategorii i doliczy się automatycznie po zaznaczeniu.
                   Zadziała TYLKO w kategoriach, które mają już wpisany w kodzie odczyt dopłat
                   (sprawdź przy danej kategorii, czy checkbox się pojawia po zapisaniu).
@@ -6251,8 +6256,11 @@ export const UstawieniaView: View = {
                   <label style="display:inline-flex; align-items:center; gap:6px; margin-right:16px;">
                     <input type="radio" name="new-surcharge-kind" value="percent" checked> +% do ceny
                   </label>
-                  <label style="display:inline-flex; align-items:center; gap:6px;">
+                  <label style="display:inline-flex; align-items:center; gap:6px; margin-right:16px;">
                     <input type="radio" name="new-surcharge-kind" value="perqty"> +zł × ilość
+                  </label>
+                  <label style="display:inline-flex; align-items:center; gap:6px;">
+                    <input type="radio" name="new-surcharge-kind" value="amount"> +zł kwota wpisywana (zakres)
                   </label>
                 </fieldset>
 
@@ -6270,6 +6278,21 @@ export const UstawieniaView: View = {
                   <span class="settings-action-label">Kwota za 1 szt. (zł)</span>
                   <input id="new-surcharge-amount" type="text" inputmode="decimal" class="settings-input" placeholder="np. 5,00">
                 </label>
+
+                <div id="new-surcharge-range-fields" hidden>
+                  <label class="settings-field">
+                    <span class="settings-action-label">Kwota domyślna (zł)</span>
+                    <input id="new-surcharge-default" type="text" inputmode="decimal" class="settings-input" placeholder="np. 20">
+                  </label>
+                  <label class="settings-field">
+                    <span class="settings-action-label">Minimum (zł)</span>
+                    <input id="new-surcharge-min" type="text" inputmode="decimal" class="settings-input" placeholder="np. 20">
+                  </label>
+                  <label class="settings-field">
+                    <span class="settings-action-label">Maksimum (zł)</span>
+                    <input id="new-surcharge-max" type="text" inputmode="decimal" class="settings-input" placeholder="np. 50">
+                  </label>
+                </div>
 
                 <label class="settings-field" id="new-surcharge-qtylabel-field" hidden>
                   <span class="settings-action-label">Etykieta pola ilości</span>
@@ -8662,15 +8685,21 @@ export const UstawieniaView: View = {
       const checked = container.querySelector<HTMLInputElement>(
         'input[name="new-surcharge-kind"]:checked'
       );
-      return checked?.value === "perqty" ? "perQty" : "percent";
+      return checked?.value === "perqty"
+        ? "perQty"
+        : checked?.value === "amount"
+          ? "amount"
+          : "percent";
     }
     function syncSurchargeKindFields(): void {
-      const perQty = selectedSurchargeKind() === "perQty";
+      const kindNow = selectedSurchargeKind();
+      const perQty = kindNow === "perQty";
       const toggle = (selector: string, show: boolean): void => {
         const el = container.querySelector<HTMLElement>(selector);
         if (el) el.hidden = !show;
       };
-      toggle("#new-surcharge-percent-field", !perQty);
+      toggle("#new-surcharge-percent-field", kindNow === "percent");
+      toggle("#new-surcharge-range-fields", kindNow === "amount");
       toggle("#new-surcharge-amount-field", perQty);
       toggle("#new-surcharge-qtylabel-field", perQty);
     }
@@ -8705,8 +8734,11 @@ export const UstawieniaView: View = {
       percent: number;
       /** D-234: typ dopłaty (z legend); zł za 1 szt. i etykieta pola ilości dla „zł × ilość”. */
       kind: SurchargeKind;
+      /** Dla „zł × ilość” stawka za szt., dla „kwota wpisywana” kwota domyślna (D-235). */
       amount: number;
       qtyLabel: string;
+      /** D-235: zakres typu „kwota wpisywana”; brak = definicja niepoprawna. */
+      range?: SurchargeRange;
       categoryIds: string[];
       /** true = jeszcze nie w arkuszu (żyje w surchargeDrafts). */
       unsynced: boolean;
@@ -8729,6 +8761,7 @@ export const UstawieniaView: View = {
         kind: s.kind,
         amount: s.amount,
         qtyLabel: s.qtyLabel,
+        ...(s.range ? { range: s.range } : {}),
         categoryIds: s.categoryIds ?? [],
         unsynced: draftIds.has(s.id),
       }));
@@ -8739,10 +8772,11 @@ export const UstawieniaView: View = {
           id: d.id,
           label: d.variant.label || d.id,
           // Wartość draftu to ułamek (typ %) albo kwota w zł (zł × ilość) — nigdy nie mieszamy.
-          percent: meta.kind === "perQty" ? 0 : d.percent,
+          percent: meta.kind === "percent" ? d.percent : 0,
           kind: meta.kind,
-          amount: meta.kind === "perQty" ? d.percent : 0,
+          amount: meta.kind === "percent" ? 0 : d.percent,
           qtyLabel: meta.qtyLabel,
+          ...(meta.range ? { range: meta.range } : {}),
           categoryIds: resolveSurchargeCategoryIds(d.variant),
           unsynced: true,
         });
@@ -8752,6 +8786,12 @@ export const UstawieniaView: View = {
 
     // D-234: jedno miejsce formatujące wartość dopłaty (lista, select, potwierdzenie ✕).
     function surchargeValueText(r: SurchargeRow): string {
+      if (r.kind === "amount") {
+        // D-235: brak zakresu = definicja niepoprawna — karta się nie renderuje, więc ostrzegamy zamiast zgadywać.
+        return r.range
+          ? `${formatRateFixed(r.amount)} zł (zakres ${formatSurchargeRange(r.range)}, kwota wpisywana)`
+          : `${formatRateFixed(r.amount)} zł (brak zakresu — edytuj)`;
+      }
       return r.kind === "perQty"
         ? `${formatRateFixed(r.amount)} zł × ${r.qtyLabel}`
         : `+${Math.round(r.percent * 100)}%`;
@@ -8791,14 +8831,21 @@ export const UstawieniaView: View = {
 
     function renderSurchargeEditForm(r: SurchargeRow): string {
       const pct = Math.round(r.percent * 10000) / 100;
+      const rangeInput = (cls: string, label: string, v: number | undefined): string =>
+        `<label class="settings-field"><span class="settings-action-label">${label}</span>` +
+        `<input type="text" inputmode="decimal" class="settings-input ${cls}" value="${v === undefined ? "" : escapeHtml(formatRateFixed(v))}"></label>`;
       const valueFields =
-        r.kind === "perQty"
-          ? `<label class="settings-field"><span class="settings-action-label">Kwota za 1 szt. (zł)</span>` +
-            `<input type="text" inputmode="decimal" class="settings-input surcharge-edit-amount" value="${escapeHtml(formatRateFixed(r.amount))}"></label>` +
-            `<label class="settings-field"><span class="settings-action-label">Etykieta pola ilości</span>` +
-            `<input type="text" maxlength="${SURCHARGE_QTY_LABEL_MAX}" class="settings-input surcharge-edit-qtylabel" value="${escapeHtml(r.qtyLabel)}"></label>`
-          : `<label class="settings-field"><span class="settings-action-label">Wysokość (%)</span>` +
-            `<input type="number" min="0" step="0.1" class="settings-input surcharge-edit-percent" value="${pct}"></label>`;
+        r.kind === "amount"
+          ? rangeInput("surcharge-edit-default", "Kwota domyślna (zł)", r.amount) +
+            rangeInput("surcharge-edit-min", "Minimum (zł)", r.range?.min) +
+            rangeInput("surcharge-edit-max", "Maksimum (zł)", r.range?.max)
+          : r.kind === "perQty"
+            ? `<label class="settings-field"><span class="settings-action-label">Kwota za 1 szt. (zł)</span>` +
+              `<input type="text" inputmode="decimal" class="settings-input surcharge-edit-amount" value="${escapeHtml(formatRateFixed(r.amount))}"></label>` +
+              `<label class="settings-field"><span class="settings-action-label">Etykieta pola ilości</span>` +
+              `<input type="text" maxlength="${SURCHARGE_QTY_LABEL_MAX}" class="settings-input surcharge-edit-qtylabel" value="${escapeHtml(r.qtyLabel)}"></label>`
+            : `<label class="settings-field"><span class="settings-action-label">Wysokość (%)</span>` +
+              `<input type="number" min="0" step="0.1" class="settings-input surcharge-edit-percent" value="${pct}"></label>`;
       const addable = getSurchargeAddableCategories();
       const known = new Set(addable.map((c) => c.id));
       // Kategorie już przypisane, a spoza listy (np. martwe) zostają jako
@@ -9012,7 +9059,24 @@ export const UstawieniaView: View = {
       const qtyLabel = normalizeSurchargeQtyLabel(surchargeQtyLabelInput?.value);
       let percentValue = 0;
       let amountValue = 0;
-      if (kind === "perQty") {
+      let rangeValue: SurchargeRange | undefined;
+      if (kind === "amount") {
+        const checked = validateSurchargeAmountDefinition(
+          container.querySelector<HTMLInputElement>("#new-surcharge-default")?.value ?? "",
+          container.querySelector<HTMLInputElement>("#new-surcharge-min")?.value ?? "",
+          container.querySelector<HTMLInputElement>("#new-surcharge-max")?.value ?? ""
+        );
+        if (!checked.ok) {
+          const focusId = { amount: "default", min: "min", max: "max" }[checked.field];
+          showAddErrorModal(
+            checked.message,
+            container.querySelector<HTMLInputElement>(`#new-surcharge-${focusId}`)
+          );
+          return;
+        }
+        amountValue = checked.amount;
+        rangeValue = checked.range;
+      } else if (kind === "perQty") {
         const parsed = parseSurchargeAmountInput(surchargeAmountInput?.value ?? "");
         if (parsed === null) {
           showAddErrorModal(
@@ -9069,7 +9133,8 @@ export const UstawieniaView: View = {
         name,
         checkedCategories,
         kind,
-        qtyLabel
+        qtyLabel,
+        rangeValue
       );
       const surchargeValidation = variantSchema.safeParse(variantDef);
       if (!surchargeValidation.success) {
@@ -9080,7 +9145,7 @@ export const UstawieniaView: View = {
       }
 
       // Wartość klucza: ułamek (typ %) albo kwota w zł za 1 szt. (typ zł × ilość).
-      const percent = kind === "perQty" ? amountValue : percentValue / 100;
+      const percent = kind !== "percent" ? amountValue : percentValue / 100;
       _draftVariantDefs = _draftVariantDefs
         .filter((d) => d.key !== variantDef.key)
         .concat(variantDef);
@@ -9091,7 +9156,7 @@ export const UstawieniaView: View = {
       upsertSurchargeDraft({ id: surchargeId, percent, variant: variantDef });
 
       showStatus(
-        `✓ Dodano lokalnie: „${name}” (${kind === "perQty" ? `${formatRateFixed(amountValue)} zł × ${qtyLabel}` : `+${Math.round(percent * 100)}%`}) w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}. ` +
+        `✓ Dodano lokalnie: „${name}” (${kind === "amount" && rangeValue ? `${formatRateFixed(amountValue)} zł, zakres ${formatSurchargeRange(rangeValue)}` : kind === "perQty" ? `${formatRateFixed(amountValue)} zł × ${qtyLabel}` : `+${Math.round(percent * 100)}%`}) w ${checkedCategories.length} ${checkedCategories.length === 1 ? "kategorii" : "kategoriach"}. ` +
           "Kliknij „Zapisz cennik”, aby zapisać w arkuszu — na razie nie ma jej w arkuszu."
       );
       updateDraftIndicator();
@@ -9102,6 +9167,10 @@ export const UstawieniaView: View = {
       if (surchargePercentInput) surchargePercentInput.value = "";
       if (surchargeAmountInput) surchargeAmountInput.value = "";
       if (surchargeQtyLabelInput) surchargeQtyLabelInput.value = "";
+      for (const id of ["default", "min", "max"]) {
+        const el = container.querySelector<HTMLInputElement>(`#new-surcharge-${id}`);
+        if (el) el.value = "";
+      }
       container
         .querySelectorAll<HTMLInputElement>(".new-surcharge-category")
         .forEach((cb) => (cb.checked = false));
@@ -9159,6 +9228,9 @@ export const UstawieniaView: View = {
         /** D-234: tylko dla typu zł × ilość (tekst z pola; typ bierzemy z istniejącej dopłaty). */
         amountRaw?: string;
         qtyLabel?: string;
+        /** D-235: min/max typu „kwota wpisywana” (tekst z pól; amountRaw = kwota domyślna). */
+        minRaw?: string;
+        maxRaw?: string;
         categoryIds: string[];
       }
     ): Promise<string | null> {
@@ -9171,7 +9243,17 @@ export const UstawieniaView: View = {
       const slug = slugifyKeySegment(label);
       if (!slug) return "⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.";
       let amount = 0;
-      if (row.kind === "perQty") {
+      let newRange: SurchargeRange | undefined;
+      if (row.kind === "amount") {
+        const checked = validateSurchargeAmountDefinition(
+          next.amountRaw ?? "",
+          next.minRaw ?? "",
+          next.maxRaw ?? ""
+        );
+        if (!checked.ok) return checked.message;
+        amount = checked.amount;
+        newRange = checked.range;
+      } else if (row.kind === "perQty") {
         const parsed = parseSurchargeAmountInput(next.amountRaw ?? "");
         if (parsed === null) {
           return "⚠️ Podaj poprawną kwotę za 1 szt. (zł) większą od 0, maksymalnie 2 miejsca po przecinku.";
@@ -9206,7 +9288,8 @@ export const UstawieniaView: View = {
         existing,
         label,
         next.categoryIds,
-        row.kind === "perQty" ? next.qtyLabel : undefined
+        row.kind === "perQty" ? next.qtyLabel : undefined,
+        newRange
       );
       const validation = variantSchema.safeParse(updated);
       if (!validation.success) {
@@ -9214,7 +9297,7 @@ export const UstawieniaView: View = {
       }
 
       // Wartość klucza: ułamek (typ %) albo kwota w zł (typ zł × ilość) — typ niezmienny.
-      const percent = row.kind === "perQty" ? amount : next.percent / 100;
+      const percent = row.kind !== "percent" ? amount : next.percent / 100;
       const rateKey = surchargeRateKey(surchargeId);
       prices[rateKey] = percent;
 
@@ -9293,7 +9376,10 @@ export const UstawieniaView: View = {
       const error = await updateGlobalSurcharge(surchargeId, {
         label: nameEl?.value ?? "",
         percent: Number.parseFloat((percentEl?.value ?? "").replace(",", ".")),
-        amountRaw: amountEl?.value,
+        amountRaw:
+          amountEl?.value ?? form.querySelector<HTMLInputElement>(".surcharge-edit-default")?.value,
+        minRaw: form.querySelector<HTMLInputElement>(".surcharge-edit-min")?.value,
+        maxRaw: form.querySelector<HTMLInputElement>(".surcharge-edit-max")?.value,
         qtyLabel: qtyLabelEl?.value,
         categoryIds,
       });
