@@ -945,8 +945,12 @@ export function propagateMaterialSizeOptionsToSiblings(
  */
 export function resolveDisplayLabel(
   variantLabel: string | undefined,
-  fallbackKeyLabel: string
+  fallbackKeyLabel: string,
+  key?: string
 ): string {
+  // D-240: variant.label identyczny z dawnym auto (surowy klucz, stare oczkowanie)
+  // nie jest nazwą klientki — pokazujemy świeże auto. Tylko wyświetlanie.
+  if (key && variantLabel && isLegacyAutoLabel(key, variantLabel)) return fallbackKeyLabel;
   return variantLabel && variantLabel.trim() ? variantLabel : fallbackKeyLabel;
 }
 
@@ -2323,7 +2327,7 @@ const PRICE_LABELS: Record<string, string> = {
   "banner-blockout-1-25": "Banner blockout (nieprzeźroczysty) – 1–25 m²",
   "banner-blockout-26-50": "Banner blockout (nieprzeźroczysty) – 26–50 m²",
   "banner-blockout-51+": "Banner blockout (nieprzeźroczysty) – 51+ m²",
-  "banner-oczkowanie": "Dopłata za oczkowanie (cena za oczko)",
+  "banner-oczkowanie": "Dopłata za oczkowanie (zł/m²)",
   // Roll-up
   "rollup-85x200-1-5": "Roll-up 85×200 cm – 1–5 szt.",
   "rollup-85x200-6-10": "Roll-up 85×200 cm – 6–10 szt.",
@@ -2544,12 +2548,43 @@ export function isLegacyCanvasSizeLabel(key: string, label: string): boolean {
   return /^canvas-(?:framed|unframed)-\d+x\d+-/.test(key) && label === key.replace(/-/g, " ");
 }
 
+/** Rodziny kluczy, które przy nowym progu bez nazwy dostawały surowy fallback
+ * key.replace(/-/g," ") (D-240). Tylko tekst IDENTYCZNY z tym fallbackiem jest
+ * uznawany za dawną etykietę automatyczną. */
+const LEGACY_RAW_LABEL_FAMILIES: RegExp[] = [
+  /^banner-(?:powlekany|blockout)-/,
+  /^druk-(?:bw|kolor)-(?:a4|a3)-/,
+  /^folia-szroniona-(?:wydruk|oklejanie|owv-wydruk|owv-oklejanie)-/,
+  /^laminowanie-(?:a3|a4|a5|a6)-/,
+  /^laminowanie-bindowanie-plastik-/,
+  /^plakaty-duzy-canon-/,
+  /^rollup-(?:85|100|120|150)x200-/,
+  /^skan-(?:auto|reczne)-/,
+  /^solwent-(?:115g|150g|200g|blockout-200g)-/,
+  /^vouchery-\d+-(?:jed|dwu)$/,
+];
+
+const LEGACY_OCZKOWANIE_LABEL = "Dopłata za oczkowanie (cena za oczko)";
+
+/**
+ * Czy zapisana etykieta jest dawnym tekstem AUTOMATYCZNYM (a nie wpisanym
+ * ręcznie): dopłata modifier-dyn, rozmiar Canvas, surowy klucz w rodzinach z
+ * LEGACY_RAW_LABEL_FAMILIES albo stary opis oczkowania (D-240). Dokładne
+ * dopasowanie — etykieta ręczna, nawet podobna, zostaje nietknięta.
+ * Czysta funkcja; używana przy wyświetlaniu, nic nie zapisuje.
+ *
+ * Exported for unit tests only.
+ */
+export function isLegacyAutoLabel(key: string, label: string): boolean {
+  if (isLegacyModifierDynLabel(key, label) || isLegacyCanvasSizeLabel(key, label)) return true;
+  if (key === "banner-oczkowanie") return label === LEGACY_OCZKOWANIE_LABEL;
+  return (
+    label === key.replace(/-/g, " ") && LEGACY_RAW_LABEL_FAMILIES.some((re) => re.test(key))
+  );
+}
+
 export function resolvePriceLabelFor(key: string, customLabel: string | undefined): string {
-  if (
-    customLabel &&
-    !isLegacyModifierDynLabel(key, customLabel) &&
-    !isLegacyCanvasSizeLabel(key, customLabel)
-  ) {
+  if (customLabel && !isLegacyAutoLabel(key, customLabel)) {
     return customLabel;
   }
   return getAutoPriceLabel(key);
@@ -5376,7 +5411,8 @@ export const UstawieniaView: View = {
         const draftVariantLabel = _draftVariantDefs.find((d) => d.key === key)?.label;
         const resolvedLabel = resolveDisplayLabel(
           draftVariantLabel ?? variantsByKey.get(key)?.label,
-          getPriceLabel(key)
+          getPriceLabel(key),
+          key
         );
         // Tylko wiersze z etykietą wariantu: tam zapis porównuje pole z
         // data-orig, więc zwinięty tekst nie nadpisze zapisanej etykiety.
