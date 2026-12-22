@@ -186,3 +186,78 @@ test.describe("Ustawienia — walidacja i dokładność ceny w tabeli (D-237)", 
     await expect.poll(async () => (await readPrices(page))[CAD]).toBe(0.085);
   });
 });
+
+test.describe("Kreatory — błędna cena progu nie jest cicho pomijana (D-237)", () => {
+  test.beforeEach(async ({ page }) => {
+    await seed(page, {});
+    await page.addInitScript(() => {
+      window.location.reload = () => {};
+    });
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.goto("/#/ustawienia");
+    await expect(page.locator("#new-price-category")).toBeVisible();
+    await page.evaluate(() => {
+      document
+        .querySelectorAll<HTMLDetailsElement>("#add-material-group, #add-bulk-paper-group")
+        .forEach((d) => {
+          d.open = true;
+        });
+    });
+  });
+
+  test("Dodaj materiał: „12-5” w progu → komunikat z numerem progu, nic nie dodane", async ({
+    page,
+  }) => {
+    await page.fill("#new-material-name", "ZZZ-E2E Walidacja Progu");
+    await page.click("#new-material-category-summary");
+    await page.check('.new-material-category[value="banner"]');
+    const tierRow = page.locator("#new-material-tiers .material-tier-row").first();
+    await tierRow.locator(".tier-min").fill("1");
+    await tierRow.locator(".tier-max").fill("9");
+    await tierRow.locator(".tier-price").fill("12-5");
+    await page.click("#btn-add-material");
+
+    await expect(page.locator(".settings-modal-msg")).toContainText("Próg 1");
+    await page.locator(".settings-modal-ok").click();
+    await expect(tierRow.locator(".tier-price")).toBeFocused();
+    await expect(tierRow.locator(".tier-price")).toHaveValue("12-5");
+    expect(
+      await page.evaluate(() => localStorage.getItem("razdwa_variants") ?? "[]")
+    ).not.toContain("ZZZ-E2E Walidacja Progu");
+  });
+
+  test("Dodaj materiał: „12,5” w progu jest przyjęte", async ({ page }) => {
+    await page.fill("#new-material-name", "ZZZ-E2E Przecinek Progu");
+    await page.click("#new-material-category-summary");
+    await page.check('.new-material-category[value="banner"]');
+    const tierRow = page.locator("#new-material-tiers .material-tier-row").first();
+    await tierRow.locator(".tier-min").fill("1");
+    await tierRow.locator(".tier-max").fill("9");
+    await tierRow.locator(".tier-price").fill("12,5");
+    await page.click("#btn-add-material");
+    await expect(page.locator("#save-msg")).toContainText("Dodano materiał");
+  });
+
+  test("Dodaj papier: „-3” w progu → komunikat z numerem progu", async ({ page }) => {
+    await page.click('#multi-category-mode-tabs button[data-mode="qty"]');
+    await page.fill("#bulk-paper-name", "ZZZ-E2E-Walidacja-Papier");
+    await page.click("#bulk-paper-category-summary");
+    await page.check('.bulk-paper-category[value="dyplomy"]');
+    const block = page.locator('.bulk-paper-block[data-category="dyplomy"]');
+    await block.locator(".tier-qty").first().fill("50");
+    await block.locator(".tier-price").first().fill("-3");
+    await page.click("#btn-add-bulk-paper");
+
+    await expect(page.locator(".settings-modal-msg")).toContainText("próg 1");
+    await page.locator(".settings-modal-ok").click();
+    await expect(block.locator(".tier-price").first()).toBeFocused();
+  });
+
+  test("pole ceny kreatora „Dodaj cenę” jest tekstowe z klawiaturą dziesiętną", async ({
+    page,
+  }) => {
+    const input = page.locator("#new-price-value");
+    await expect(input).toHaveAttribute("type", "text");
+    await expect(input).toHaveAttribute("inputmode", "decimal");
+  });
+});

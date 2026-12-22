@@ -5799,7 +5799,7 @@ export const UstawieniaView: View = {
             </div>
             <div class="idb-add-row">
               <label class="idb-add-label">Cena (zł) *</label>
-              <input id="idb-new-price" type="number" min="0" step="0.01" class="settings-input idb-add-input" placeholder="0.00">
+              <input id="idb-new-price" type="text" inputmode="decimal" autocomplete="off" class="settings-input idb-add-input" placeholder="0.00">
             </div>
             <button id="idb-btn-add" type="button" class="btn-success settings-action-btn">Dodaj rekord</button>
           </div>
@@ -5943,11 +5943,12 @@ export const UstawieniaView: View = {
           return;
         }
 
-        const price = Number.parseFloat(priceRaw);
-        if (!Number.isFinite(price) || price < 0) {
-          showIdbStatus("Błąd: cena musi być liczbą ≥ 0", "error");
+        const idbPrice = parsePriceInput(priceRaw);
+        if (idbPrice.state === "blad" || idbPrice.value === null) {
+          showIdbStatus("Błąd: cena musi być liczbą ≥ 0 (np. 12,50)", "error");
           return;
         }
+        const price = idbPrice.value;
 
         const qtyFrom = Number.parseInt(qtyFromRaw, 10);
         if (!Number.isFinite(qtyFrom) || qtyFrom < 1) {
@@ -6245,7 +6246,7 @@ export const UstawieniaView: View = {
 
                 <label class="settings-field">
                   <span id="new-price-value-label" class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
-                  <input id="new-price-value" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 45.00">
+                  <input id="new-price-value" type="text" inputmode="decimal" autocomplete="off" class="settings-input" placeholder="np. 45.00">
                   <div id="new-price-error" class="hint" style="display:none; color:#dc2626; margin-top:4px;"></div>
                 </label>
 
@@ -6379,19 +6380,19 @@ export const UstawieniaView: View = {
                   <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:6px;">
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Cz-B, formatowa (zł/szt)</span>
-                      <input id="new-cad-format-bw-fmt" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-bw-fmt" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Cz-B, za mb (zł/mb)</span>
-                      <input id="new-cad-format-bw-mb" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-bw-mb" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Kolor, formatowa (zł/szt)</span>
-                      <input id="new-cad-format-color-fmt" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-color-fmt" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Kolor, za mb (zł/mb)</span>
-                      <input id="new-cad-format-color-mb" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-color-mb" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                   </div>
                 </div>
@@ -8089,7 +8090,7 @@ export const UstawieniaView: View = {
       row.innerHTML = `
         <input type="number" min="0" step="1" class="settings-input tier-min" placeholder="od" style="flex:1 1 70px; min-width:70px;">
         <input type="number" min="0" step="1" class="settings-input tier-max" placeholder="do (puste = +)" style="flex:1 1 90px; min-width:90px;">
-        <input type="number" min="0" step="0.01" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
+        <input type="text" inputmode="decimal" autocomplete="off" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
         <button type="button" class="btn-secondary settings-icon-btn btn-remove-material-tier" title="Usuń próg">✕</button>
       `;
       row.querySelector(".btn-remove-material-tier")?.addEventListener("click", () => {
@@ -8360,18 +8361,31 @@ export const UstawieniaView: View = {
       } else {
         const tierRows =
           materialTiersContainer?.querySelectorAll<HTMLElement>(".material-tier-row") ?? [];
+        let tierNumber = 0;
         for (const row of tierRows) {
+          tierNumber += 1;
           const minRaw = row.querySelector<HTMLInputElement>(".tier-min")?.value ?? "";
           const maxRaw = row.querySelector<HTMLInputElement>(".tier-max")?.value ?? "";
-          const priceRaw = row.querySelector<HTMLInputElement>(".tier-price")?.value ?? "";
+          const priceEl = row.querySelector<HTMLInputElement>(".tier-price");
+          const priceRaw = (priceEl?.value ?? "").trim();
+          // Błędna cena (tekst, ujemna) nie jest już cicho pomijana (D-237);
+          // całkiem puste wiersze progów dalej są pomijane.
+          const priceParsed = parsePriceInput(priceRaw);
+          if (priceParsed.state === "blad") {
+            showAddErrorModal(
+              `⚠️ Próg ${tierNumber}: popraw cenę. Wpisz liczbę, np. 12,50.`,
+              priceEl
+            );
+            return;
+          }
           if (minRaw === "" || priceRaw === "") continue;
 
           const min = Number.parseInt(minRaw, 10);
           const max = maxRaw === "" ? null : Number.parseInt(maxRaw, 10);
-          const price = Number.parseFloat(priceRaw);
+          const price = priceParsed.value;
           if (!Number.isFinite(min) || min < 0) continue;
           if (max !== null && (!Number.isFinite(max) || max <= min)) continue;
-          if (!Number.isFinite(price) || price < 0) continue;
+          if (price === null) continue;
 
           tiers.push({ min, max, price });
         }
@@ -8659,11 +8673,26 @@ export const UstawieniaView: View = {
       }
 
       const parseRate = (input: HTMLInputElement | null): number | null => {
-        const raw = (input?.value ?? "").trim().replace(",", ".");
-        if (raw === "") return null;
-        const value = Number.parseFloat(raw);
-        return Number.isFinite(value) && value >= 0 ? value : null;
+        return parsePriceInput(input?.value ?? "").value;
       };
+
+      // Błędna stawka (tekst, ujemna) nie jest już cicho traktowana jak puste
+      // pole (D-237). Puste = tryb niedostępny, jak dotąd.
+      const rateFields: Array<[HTMLInputElement | null, string]> = [
+        [bwFmtInput, "Cz-B, formatowa"],
+        [bwMbInput, "Cz-B, za mb"],
+        [colorFmtInput, "Kolor, formatowa"],
+        [colorMbInput, "Kolor, za mb"],
+      ];
+      for (const [rateInput, rateName] of rateFields) {
+        if (parsePriceInput(rateInput?.value ?? "").state === "blad") {
+          showAddErrorModal(
+            `⚠️ Stawka „${rateName}”: popraw cenę. Wpisz liczbę, np. 12,50.`,
+            rateInput
+          );
+          return;
+        }
+      }
 
       const bwFmt = parseRate(bwFmtInput);
       const bwMb = parseRate(bwMbInput);
@@ -9952,7 +9981,7 @@ export const UstawieniaView: View = {
         "display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; align-items:center;";
       row.innerHTML = `
         <input type="number" min="1" step="1" class="settings-input tier-qty" placeholder="ilość szt." style="flex:1 1 90px; min-width:90px;">
-        <input type="number" min="0" step="0.01" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
+        <input type="text" inputmode="decimal" autocomplete="off" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
         <button type="button" class="btn-secondary settings-icon-btn btn-remove-bulk-paper-tier" title="Usuń próg">✕</button>
       `;
       row.querySelector(".btn-remove-bulk-paper-tier")?.addEventListener("click", () => {
@@ -10093,14 +10122,28 @@ export const UstawieniaView: View = {
         const block = bulkPaperBlocksByCategory.get(categoryId);
         const rows = block?.querySelectorAll<HTMLElement>(".bulk-paper-tier-row") ?? [];
         const tiers: Array<{ qty: string; price: number }> = [];
+        let tierNumber = 0;
         for (const row of rows) {
+          tierNumber += 1;
           const qtyRaw = row.querySelector<HTMLInputElement>(".tier-qty")?.value ?? "";
-          const priceRaw = row.querySelector<HTMLInputElement>(".tier-price")?.value ?? "";
+          const priceEl = row.querySelector<HTMLInputElement>(".tier-price");
+          const priceRaw = (priceEl?.value ?? "").trim();
+          // Błędna cena nie jest już cicho pomijana (D-237); puste wiersze tak.
+          const priceParsed = parsePriceInput(priceRaw);
+          if (priceParsed.state === "blad") {
+            const categoryLabel =
+              BULK_PAPER_CATEGORY_OPTIONS.find((o) => o.value === categoryId)?.label ?? categoryId;
+            showAddErrorModal(
+              `⚠️ ${categoryLabel}, próg ${tierNumber}: popraw cenę. Wpisz liczbę, np. 12,50.`,
+              priceEl
+            );
+            return;
+          }
           if (qtyRaw === "" || priceRaw === "") continue;
           const qtyNum = Number.parseInt(qtyRaw, 10);
-          const price = Number.parseFloat(priceRaw);
+          const price = priceParsed.value;
           if (!Number.isFinite(qtyNum) || qtyNum <= 0) continue;
-          if (!Number.isFinite(price) || price < 0) continue;
+          if (price === null) continue;
           tiers.push({ qty: String(qtyNum), price });
         }
         if (tiers.length === 0) {
