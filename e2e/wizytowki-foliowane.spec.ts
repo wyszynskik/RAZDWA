@@ -220,14 +220,15 @@ test.describe("Wizytówki: stawki EXPRESS/satyny po prices-updated (D-238)", () 
     page,
   }) => {
     await page.goto(CALC_ROUTE);
-    await page.selectOption("#w-family", "standard");
-    await page.selectOption("#w-paper", "satyna_350");
+    // Przełączenie EXPRESS resetuje widok, więc włączamy je przed wyborem rodzaju.
     await page.evaluate(() => {
       const box = document.querySelector<HTMLInputElement>("#globalExpress");
       if (!box) throw new Error("brak #globalExpress");
       box.checked = true;
       box.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    await page.selectOption("#w-family", "standard");
+    await page.selectOption("#w-paper", "satyna_350");
     await page.fill("#w-qty", "50");
     await page.locator("#w-qty").dispatchEvent("input");
 
