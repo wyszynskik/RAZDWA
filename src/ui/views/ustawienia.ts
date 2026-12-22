@@ -92,7 +92,18 @@ import {
   type SurchargeRange,
   SURCHARGE_QTY_LABEL_MAX,
   type SurchargeKind,
+  buildPriceMinimumVariant,
+  isChargeableSurcharge,
+  normalizePriceMinimumMessage,
+  priceMinimumRuleId,
+  PRICE_MINIMUM_MESSAGE_MAX,
 } from "../../core/dynamicSurcharges";
+import {
+  PRICE_MINIMUM_DEFAULT_MESSAGE,
+  PRICE_MINIMUM_ENFORCING_CATEGORY_IDS,
+  formatPriceMinimumMessage,
+  parsePriceMinimumAmount,
+} from "../../core/priceMinimum";
 import { formatRateFixed } from "../../core/rateLabels";
 import {
   getSurchargeDrafts,
@@ -2709,6 +2720,14 @@ export function getAutoPriceLabel(key: string): string {
     const kind =
       def?.kind ??
       decodeSurchargeLegend(getSurchargeDrafts().find((d) => d.id === id)?.variant.legend).kind;
+    if (kind === "minimum") {
+      // D-236: reguła minimum to nie dopłata — etykieta wskazuje kategorię.
+      const cid =
+        def?.categoryIds[0] ??
+        decodeSurchargeLegend(getSurchargeDrafts().find((d) => d.id === id)?.variant.legend)
+          .categoryIds[0];
+      return `Minimalna cena usługi: ${BASE_PRICE_CATEGORIES.find((c) => c.id === cid)?.label ?? cid ?? id}`;
+    }
     if (kind === "amount") return `Dopłata globalna (kwota domyślna, zł): ${name}`;
     return kind === "perQty"
       ? `Dopłata globalna (zł × ilość): ${name}`
@@ -6343,6 +6362,52 @@ export const UstawieniaView: View = {
                 <div id="surcharge-mismatch-warning" class="settings-warning" style="display:none; margin-top:10px; padding:8px 10px; border-radius:6px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; font-size:13px;"></div>
               </details>
 
+              <details class="settings-add-group" id="add-price-minimum-group" style="margin-top:12px;">
+                <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Minimalna cena usługi (blokada koszyka)</span></summary>
+                <div class="hint" style="margin-bottom:8px;">
+                  Gdy cena samej usługi (przed dopłatami i EXPRESS) jest niższa niż minimum, kalkulator
+                  pokazuje komunikat, NIE podnosi ceny i blokuje „Dodaj do koszyka”. Jedna reguła na kategorię;
+                  kategorii nie zmienia się w edycji (usuń ✕ i dodaj od nowa). Widoczne tylko kategorie, które
+                  tę regułę czytają.
+                </div>
+
+                <label class="settings-field">
+                  <span class="settings-action-label">Kategoria</span>
+                  <select id="new-pm-category" class="settings-input">
+                    ${getAddableCategories()
+                      .filter((category) => PRICE_MINIMUM_ENFORCING_CATEGORY_IDS.has(category.id))
+                      .map(
+                        (category) =>
+                          `<option value="${escapeHtml(category.id)}">${escapeHtml(category.label)}</option>`
+                      )
+                      .join("")}
+                  </select>
+                </label>
+
+                <label class="settings-field">
+                  <span class="settings-action-label">Minimalna cena (zł)</span>
+                  <input id="new-pm-amount" type="text" inputmode="decimal" class="settings-input" placeholder="np. 30">
+                </label>
+
+                <label class="settings-field">
+                  <span class="settings-action-label">Komunikat dla klienta</span>
+                  <textarea id="new-pm-message" class="settings-input" rows="3" maxlength="${PRICE_MINIMUM_MESSAGE_MAX}" aria-describedby="new-pm-message-hint">${escapeHtml(PRICE_MINIMUM_DEFAULT_MESSAGE)}</textarea>
+                  <span id="new-pm-message-hint" class="hint">„{kwota}” wstawi kwotę minimum; pusta treść = „Minimalna cena tej usługi to {kwota}.” (max ${PRICE_MINIMUM_MESSAGE_MAX} znaków)</span>
+                </label>
+
+                <button id="btn-add-price-minimum" type="button" class="btn-success settings-action-btn">+ Dodaj minimalną cenę</button>
+
+                <div id="price-minimum-legacy-hint" class="hint" style="margin-top:10px;" hidden></div>
+
+                <hr class="settings-divider" style="margin:10px 0;">
+                <div class="settings-field">
+                  <span class="settings-action-label">Ustawione minimalne ceny</span>
+                  <div id="price-minimum-list" class="surcharge-list"></div>
+                </div>
+
+                <div id="price-minimum-warning" class="settings-warning" style="display:none; margin-top:10px; padding:8px 10px; border-radius:6px; border:1px solid #f59e0b; background:#fffbeb; color:#92400e; font-size:13px;"></div>
+              </details>
+
               <details class="settings-add-group" id="add-bulk-paper-group" style="display:none; margin-top:12px;">
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Dodaj papier do kilku kategorii naraz</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
@@ -8739,6 +8804,8 @@ export const UstawieniaView: View = {
       qtyLabel: string;
       /** D-235: zakres typu „kwota wpisywana”; brak = definicja niepoprawna. */
       range?: SurchargeRange;
+      /** D-236: treść komunikatu typu „minimum” (surowa, z {kwota}). */
+      message?: string;
       categoryIds: string[];
       /** true = jeszcze nie w arkuszu (żyje w surchargeDrafts). */
       unsynced: boolean;
@@ -8762,6 +8829,7 @@ export const UstawieniaView: View = {
         amount: s.amount,
         qtyLabel: s.qtyLabel,
         ...(s.range ? { range: s.range } : {}),
+        ...(s.kind === "minimum" ? { message: s.message ?? "" } : {}),
         categoryIds: s.categoryIds ?? [],
         unsynced: draftIds.has(s.id),
       }));
@@ -8777,6 +8845,7 @@ export const UstawieniaView: View = {
           amount: meta.kind === "percent" ? 0 : d.percent,
           qtyLabel: meta.qtyLabel,
           ...(meta.range ? { range: meta.range } : {}),
+          ...(meta.kind === "minimum" ? { message: meta.message ?? "" } : {}),
           categoryIds: resolveSurchargeCategoryIds(d.variant),
           unsynced: true,
         });
@@ -8786,6 +8855,7 @@ export const UstawieniaView: View = {
 
     // D-234: jedno miejsce formatujące wartość dopłaty (lista, select, potwierdzenie ✕).
     function surchargeValueText(r: SurchargeRow): string {
+      if (r.kind === "minimum") return `${formatRateFixed(r.amount)} zł (minimalna cena usługi)`;
       if (r.kind === "amount") {
         // D-235: brak zakresu = definicja niepoprawna — karta się nie renderuje, więc ostrzegamy zamiast zgadywać.
         return r.range
@@ -8799,7 +8869,8 @@ export const UstawieniaView: View = {
 
     function refreshDeleteSurchargeSelect(): void {
       if (!deleteSurchargeSelect || !btnDeleteSurcharge) return;
-      const surcharges = collectSurchargeRows();
+      // D-236: reguła minimum nie jest dopłatą — ma własną listę.
+      const surcharges = collectSurchargeRows().filter(isChargeableSurcharge);
       if (surcharges.length === 0) {
         deleteSurchargeSelect.innerHTML = `<option value="">— brak dodanych dopłat —</option>`;
         deleteSurchargeSelect.disabled = true;
@@ -8824,6 +8895,7 @@ export const UstawieniaView: View = {
     // (nazwa, procent, kategorie; id i klucze bez zmian). Z-01: escapeHtml na
     // etykiecie I nazwach kategorii (round-trip przez GAS).
     let editingSurchargeId: string | null = null;
+    let editingPriceMinimumId: string | null = null;
 
     function surchargePickerLabel(cat: { id: string; label: string }): string {
       return cat.id === "solwent" ? "Solwent - Plakaty i Plakaty A3-A0" : cat.label;
@@ -8877,8 +8949,10 @@ export const UstawieniaView: View = {
     }
 
     function refreshSurchargeList(): void {
+      // D-236: lista minimalnych cen odświeża się razem z listą dopłat (ten sam rejestr).
+      refreshPriceMinimumList();
       if (!surchargeListEl) return;
-      const rows = collectSurchargeRows();
+      const rows = collectSurchargeRows().filter(isChargeableSurcharge);
       if (rows.length === 0) {
         surchargeListEl.innerHTML = `<div class="hint" style="margin:0;">Brak dodanych dopłat.</div>`;
         return;
@@ -8995,6 +9069,7 @@ export const UstawieniaView: View = {
     function refreshSurchargeMismatchWarning(): void {
       if (!surchargeMismatchWarningEl) return;
       const problems = getSurchargeDefinitions()
+        .filter(isChargeableSurcharge)
         .map((s) => {
           const deadCategories = (s.categoryIds ?? []).filter(
             (id) => !categoryAppliesSurcharges(id)
@@ -9231,6 +9306,8 @@ export const UstawieniaView: View = {
         /** D-235: min/max typu „kwota wpisywana” (tekst z pól; amountRaw = kwota domyślna). */
         minRaw?: string;
         maxRaw?: string;
+        /** D-236: treść komunikatu typu „minimum” (kwota minimum idzie w amountRaw). */
+        message?: string;
         categoryIds: string[];
       }
     ): Promise<string | null> {
@@ -9244,7 +9321,13 @@ export const UstawieniaView: View = {
       if (!slug) return "⚠️ Nazwa dopłaty musi zawierać przynajmniej jedną literę lub cyfrę.";
       let amount = 0;
       let newRange: SurchargeRange | undefined;
-      if (row.kind === "amount") {
+      if (row.kind === "minimum") {
+        const parsed = parsePriceMinimumAmount(next.amountRaw ?? "");
+        if (parsed === null) {
+          return "⚠️ Podaj poprawną minimalną cenę (zł) większą od 0, maksymalnie 2 miejsca po przecinku, nie więcej niż 99 999.";
+        }
+        amount = parsed;
+      } else if (row.kind === "amount") {
         const checked = validateSurchargeAmountDefinition(
           next.amountRaw ?? "",
           next.minRaw ?? "",
@@ -9289,7 +9372,8 @@ export const UstawieniaView: View = {
         label,
         next.categoryIds,
         row.kind === "perQty" ? next.qtyLabel : undefined,
-        newRange
+        newRange,
+        row.kind === "minimum" ? normalizePriceMinimumMessage(next.message) : undefined
       );
       const validation = variantSchema.safeParse(updated);
       if (!validation.success) {
@@ -9429,6 +9513,260 @@ export const UstawieniaView: View = {
       if (event.key !== "Escape" || editingSurchargeId === null) return;
       event.preventDefault();
       closeSurchargeEdit(editingSurchargeId);
+    });
+
+    // ── D-236: Minimalna cena usługi (blokada koszyka) ──
+    // Reguła żyje w rejestrze dopłat (typ „minimum”), więc drafty, „Pobierz ceny
+    // z arkusza”, 16 kolumn, ✕ (removeGlobalSurcharge) i edycja
+    // (updateGlobalSurcharge) są te same co dla dopłat — tu tylko osobny UI.
+    function priceMinimumRows(): SurchargeRow[] {
+      return collectSurchargeRows().filter((r) => r.kind === "minimum");
+    }
+
+    function renderPriceMinimumEditForm(r: SurchargeRow): string {
+      const idAttr = escapeHtml(r.id);
+      return (
+        `<div class="surcharge-list-row surcharge-list-row--editing" data-pm-edit="${idAttr}" role="group" aria-label="${escapeHtml(`Edycja minimalnej ceny: ${categoryLabelById(r.categoryIds[0] ?? "")}`)}">` +
+        `<label class="settings-field"><span class="settings-action-label">Minimalna cena (zł)</span>` +
+        `<input type="text" inputmode="decimal" class="settings-input pm-edit-amount" value="${escapeHtml(formatRateFixed(r.amount))}"></label>` +
+        `<label class="settings-field"><span class="settings-action-label">Komunikat dla klienta</span>` +
+        `<textarea class="settings-input pm-edit-message" rows="3" maxlength="${PRICE_MINIMUM_MESSAGE_MAX}">${escapeHtml(r.message ?? "")}</textarea></label>` +
+        `<div class="surcharge-edit-actions">` +
+        `<button type="button" data-action="save-pm-edit" data-surcharge-id="${idAttr}" class="btn-success settings-action-btn">Zapisz zmiany</button> ` +
+        `<button type="button" data-action="cancel-pm-edit" data-surcharge-id="${idAttr}" class="btn-secondary settings-action-btn">Anuluj</button>` +
+        `</div></div>`
+      );
+    }
+
+    function refreshPriceMinimumList(): void {
+      const listEl = container.querySelector<HTMLElement>("#price-minimum-list");
+      const warnEl = container.querySelector<HTMLElement>("#price-minimum-warning");
+      const rows = priceMinimumRows();
+      if (editingPriceMinimumId !== null && !rows.some((r) => r.id === editingPriceMinimumId))
+        editingPriceMinimumId = null;
+      if (listEl) {
+        listEl.innerHTML =
+          rows.length === 0
+            ? `<div class="hint" style="margin:0;">Brak ustawionych minimalnych cen.</div>`
+            : rows
+                .map((r) => {
+                  if (editingPriceMinimumId === r.id) return renderPriceMinimumEditForm(r);
+                  const catName = categoryLabelById(r.categoryIds[0] ?? "");
+                  const badge = r.unsynced
+                    ? ` <span class="surcharge-badge-unsynced" title="Dodano lokalnie — nie ma jej jeszcze w arkuszu">niezapisana w arkuszu</span>`
+                    : "";
+                  const idAttr = escapeHtml(r.id);
+                  return (
+                    `<div class="surcharge-list-row">` +
+                    `<div class="surcharge-list-head"><strong>${escapeHtml(catName)}</strong> (${escapeHtml(formatRateFixed(r.amount))} zł)${badge}` +
+                    `<button type="button" data-action="edit-pm" data-surcharge-id="${idAttr}" class="btn-secondary surcharge-list-edit" aria-label="${escapeHtml(`Edytuj minimalną cenę: ${catName}`)}">Edytuj</button>` +
+                    `<button type="button" data-action="delete-pm" data-surcharge-id="${idAttr}" class="settings-btn-del surcharge-list-del" aria-label="${escapeHtml(`Usuń minimalną cenę: ${catName}`)}" title="Usuń minimalną cenę">✕</button></div>` +
+                    `<div class="surcharge-list-cats">Komunikat: ${escapeHtml(formatPriceMinimumMessage(r.message ?? "", r.amount))}</div>` +
+                    `</div>`
+                  );
+                })
+                .join("");
+      }
+      if (warnEl) {
+        const dead = rows.filter((r) =>
+          r.categoryIds.some((id) => !PRICE_MINIMUM_ENFORCING_CATEGORY_IDS.has(id))
+        );
+        if (dead.length === 0) {
+          warnEl.style.display = "none";
+          warnEl.textContent = "";
+        } else {
+          warnEl.innerHTML =
+            `<strong>⚠️ Minimalna cena bez efektu</strong><br>` +
+            dead
+              .map((r) => {
+                const names = escapeHtml(r.categoryIds.map(categoryLabelById).join(", "));
+                return `Minimalna cena nie działa w: ${names} — kalkulator tej kategorii nie czyta reguły.`;
+              })
+              .join("<br>");
+          warnEl.style.display = "";
+        }
+      }
+      refreshPriceMinimumLegacyHint();
+    }
+
+    // Opcjonalna podpowiedź tylko-do-odczytu: martwy wiersz „…minimaln…” w kategorii,
+    // która czyta regułę (np. „Kwota MINIMALNA Wycinania”). Zero migracji danych.
+    function refreshPriceMinimumLegacyHint(): void {
+      const hintEl = container.querySelector<HTMLElement>("#price-minimum-legacy-hint");
+      if (!hintEl) return;
+      hintEl.textContent = "";
+      hintEl.hidden = true;
+      for (const catId of PRICE_MINIMUM_ENFORCING_CATEGORY_IDS) {
+        if (priceMinimumRows().some((r) => r.categoryIds.includes(catId))) continue;
+        const legacyKey =
+          getVariantDefinitions().find(
+            (v) => v.categoryId === catId && v.key.toLowerCase().includes("minimaln")
+          )?.key ??
+          Object.keys(prices).find(
+            (k) => k.startsWith(`${catId}-`) && k.toLowerCase().includes("minimaln")
+          );
+        if (!legacyKey) continue;
+        const stored = prices[legacyKey];
+        const amountText =
+          typeof stored === "number" && stored > 0 ? ` (${formatRateFixed(stored)} zł)` : "";
+        hintEl.textContent = `Wiersz „Kwota MINIMALNA Wycinania”${amountText} nie działa w kalkulatorze. Ustaw minimalną cenę tutaj, potem usuń ten wiersz ✕ w zakładce ${categoryLabelById(catId)}. `;
+        const fill = document.createElement("button");
+        fill.type = "button";
+        fill.className = "btn-secondary settings-action-btn";
+        fill.textContent = "Wypełnij formularz";
+        fill.addEventListener("click", () => {
+          // Tylko wypełnia formularz — bez zapisu i bez usuwania wiersza.
+          const catEl = container.querySelector<HTMLSelectElement>("#new-pm-category");
+          const amountEl = container.querySelector<HTMLInputElement>("#new-pm-amount");
+          if (catEl) catEl.value = catId;
+          if (amountEl && typeof stored === "number" && stored > 0)
+            amountEl.value = formatRateFixed(stored);
+          amountEl?.focus();
+        });
+        hintEl.appendChild(fill);
+        hintEl.hidden = false;
+        break;
+      }
+    }
+
+    container.querySelector("#btn-add-price-minimum")?.addEventListener("click", () => {
+      const catEl = container.querySelector<HTMLSelectElement>("#new-pm-category");
+      const amountEl = container.querySelector<HTMLInputElement>("#new-pm-amount");
+      const messageEl = container.querySelector<HTMLTextAreaElement>("#new-pm-message");
+      const categoryId = catEl?.value ?? "";
+      if (!categoryId || !PRICE_MINIMUM_ENFORCING_CATEGORY_IDS.has(categoryId)) {
+        showAddErrorModal("⚠️ Wybierz kategorię.", catEl);
+        return;
+      }
+      const amount = parsePriceMinimumAmount(amountEl?.value ?? "");
+      if (amount === null) {
+        showAddErrorModal(
+          "⚠️ Podaj poprawną minimalną cenę (zł) większą od 0, maksymalnie 2 miejsca po przecinku, nie więcej niż 99 999.",
+          amountEl
+        );
+        return;
+      }
+      const ruleId = priceMinimumRuleId(categoryId);
+      const assignmentKey = buildSurchargeAssignmentKey(ruleId);
+      if (
+        getSurchargeDefinitions().some((s) => s.id === ruleId) ||
+        _draftVariantDefs.some((d) => d.key === assignmentKey)
+      ) {
+        showAddErrorModal("⚠️ Ta kategoria ma już minimalną cenę — edytuj ją na liście.", catEl);
+        return;
+      }
+      const message = normalizePriceMinimumMessage(messageEl?.value);
+      const variantDef = buildPriceMinimumVariant(
+        categoryId,
+        message,
+        `Minimalna cena usługi — ${categoryLabelById(categoryId)}`
+      );
+      const validation = variantSchema.safeParse(variantDef);
+      if (!validation.success) {
+        showAddErrorModal(
+          `⚠️ Nieprawidłowe dane: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`
+        );
+        return;
+      }
+      _draftVariantDefs = _draftVariantDefs
+        .filter((d) => d.key !== variantDef.key)
+        .concat(variantDef);
+      prices[surchargeRateKey(ruleId)] = amount;
+      upsertSurchargeDraft({ id: ruleId, percent: amount, variant: variantDef });
+      showStatus(
+        `✓ Dodano lokalnie minimalną cenę ${formatRateFixed(amount)} zł (${categoryLabelById(categoryId)}). Kliknij „Zapisz cennik”, aby zapisać w arkuszu.`
+      );
+      updateDraftIndicator();
+      renderTable();
+      ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+      if (amountEl) amountEl.value = "";
+      if (messageEl) messageEl.value = PRICE_MINIMUM_DEFAULT_MESSAGE;
+      refreshDeleteSurchargeSelect();
+      refreshSurchargeMismatchWarning();
+      refreshSurchargeList();
+    });
+
+    function closePriceMinimumEdit(focusId: string | null): void {
+      editingPriceMinimumId = null;
+      refreshPriceMinimumList();
+      if (focusId) {
+        container
+          .querySelector<HTMLButtonElement>(
+            `#price-minimum-list [data-action='edit-pm'][data-surcharge-id="${focusId.replace(/["\\]/g, "\\$&")}"]`
+          )
+          ?.focus();
+      }
+    }
+
+    async function submitPriceMinimumEdit(ruleId: string): Promise<void> {
+      const form = container.querySelector<HTMLElement>("#price-minimum-list [data-pm-edit]");
+      if (!form || surchargeEditBusy) return;
+      if (isCatalogSaveRunning()) {
+        showAddErrorModal(
+          "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+        );
+        return;
+      }
+      const amountEl = form.querySelector<HTMLInputElement>(".pm-edit-amount");
+      const row = priceMinimumRows().find((r) => r.id === ruleId);
+      surchargeEditBusy = true;
+      try {
+        const error = await updateGlobalSurcharge(ruleId, {
+          label: row?.label ?? "",
+          percent: 0,
+          amountRaw: amountEl?.value,
+          message: form.querySelector<HTMLTextAreaElement>(".pm-edit-message")?.value,
+          categoryIds: row?.categoryIds ?? [],
+        });
+        if (error === "") return;
+        if (error) {
+          showAddErrorModal(error, amountEl);
+          return;
+        }
+        showStatus(
+          "✓ Zmieniono minimalną cenę lokalnie. Kliknij „Zapisz cennik”, aby zapisać w arkuszu."
+        );
+        closePriceMinimumEdit(ruleId);
+        updateDraftIndicator();
+        renderTable();
+        ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+      } finally {
+        surchargeEditBusy = false;
+      }
+    }
+
+    const priceMinimumListHost = container.querySelector<HTMLElement>("#price-minimum-list");
+    priceMinimumListHost?.addEventListener("click", (event) => {
+      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
+      if (!btn) return;
+      const id = btn.dataset.surchargeId ?? "";
+      switch (btn.dataset.action) {
+        case "delete-pm":
+          removeGlobalSurcharge(id);
+          break;
+        case "edit-pm":
+          if (isCatalogSaveRunning()) {
+            showAddErrorModal(
+              "⚠️ Trwa zapis cennika — poczekaj na jego zakończenie i spróbuj ponownie."
+            );
+            break;
+          }
+          editingPriceMinimumId = id;
+          refreshPriceMinimumList();
+          priceMinimumListHost.querySelector<HTMLInputElement>(".pm-edit-amount")?.focus();
+          break;
+        case "cancel-pm-edit":
+          closePriceMinimumEdit(id);
+          break;
+        case "save-pm-edit":
+          void submitPriceMinimumEdit(id);
+          break;
+      }
+    });
+    priceMinimumListHost?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || editingPriceMinimumId === null) return;
+      event.preventDefault();
+      closePriceMinimumEdit(editingPriceMinimumId);
     });
 
     // ── "Dodaj papier do kilku kategorii naraz" — bulk-dodawacz (wersja

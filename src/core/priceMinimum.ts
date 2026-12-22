@@ -12,7 +12,12 @@
  * UWAGA: dopisując kategorię, dodaj jej id tutaj ORAZ wywołanie w jej widoku —
  * picker w Ustawieniach pokazuje wyłącznie ten zbiór.
  */
-import { getSurchargeDefinitions, priceMinimumRuleId } from "./dynamicSurcharges";
+import {
+  SURCHARGE_AMOUNT_LIMIT,
+  getSurchargeDefinitions,
+  parseSurchargeAmountInput,
+  priceMinimumRuleId,
+} from "./dynamicSurcharges";
 import { formatPLN } from "./money";
 
 export const PRICE_MINIMUM_ENFORCING_CATEGORY_IDS: ReadonlySet<string> = new Set([
@@ -71,4 +76,10 @@ export function evaluatePriceMinimum(
   if (!rule) return null;
   if (Math.round(servicePrice * 100) >= Math.round(rule.amount * 100)) return null;
   return { amount: rule.amount, message: formatPriceMinimumMessage(rule.message, rule.amount) };
+}
+
+/** Kwota minimum z pola tekstowego: > 0, max 2 miejsca po przecinku, ≤ 99 999; inaczej null. */
+export function parsePriceMinimumAmount(raw: string): number | null {
+  const value = parseSurchargeAmountInput(raw);
+  return value !== null && value <= SURCHARGE_AMOUNT_LIMIT ? value : null;
 }
