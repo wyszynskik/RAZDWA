@@ -19,6 +19,7 @@ import {
   isStoredPriceTombstoned,
 } from "../../core/compat";
 import {
+  applySurcharges,
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
   formatCheckedSurchargeNames,
@@ -466,7 +467,7 @@ export const LaminowanieView: View = {
       const select = container.querySelector<HTMLSelectElement>(`#${ids.selectId}`);
       const qtyInput = container.querySelector<HTMLInputElement>(`#${ids.qtyId}`);
       const addBtn = container.querySelector<HTMLButtonElement>(`#${ids.addBtnId}`);
-      if (!group || !select || !qtyInput || !addBtn) return { refresh: () => {} };
+      if (!group || !select || !qtyInput || !addBtn) return { refresh: () => {}, render: () => {} };
 
       const getItems = () =>
         getVariantDefinitions()
@@ -485,6 +486,15 @@ export const LaminowanieView: View = {
           Boolean(item) && (item?.price ?? 0) > 0 && Number.isFinite(qty) && qty > 0
         );
       };
+
+      // D-243: pozycje płaskie (za sztukę) też przyjmują dopłaty kategorii „laminowanie".
+      const surchargesBox = document.createElement("div");
+      surchargesBox.id = `${ids.groupId}-surcharges`;
+      addBtn.insertAdjacentElement("beforebegin", surchargesBox);
+      const renderSurcharges = (): void => {
+        surchargesBox.innerHTML = renderSurchargeCheckboxesHtml("laminowanie", `${ids.addBtnId}-`);
+      };
+      renderSurcharges();
 
       const populate = () => {
         const items = getItems();
@@ -511,17 +521,25 @@ export const LaminowanieView: View = {
         const qty = Number.parseInt(qtyInput.value, 10);
         if (!item || item.price <= 0 || !Number.isFinite(qty) || qty <= 0) return;
 
-        const totalPrice = parseFloat((item.price * qty).toFixed(2));
+        const checkedIds = collectCheckedSurchargeIds(surchargesBox);
+        const totalPrice = parseFloat(
+          applySurcharges(
+            "laminowanie",
+            parseFloat((item.price * qty).toFixed(2)),
+            checkedIds
+          ).toFixed(2)
+        );
+        const surchargeNames = formatCheckedSurchargeNames("laminowanie", checkedIds);
         ctx.cart.addItem({
           id: `${prefix}${Date.now()}`,
           category: cartCategoryLabel,
           name: item.name,
           quantity: qty,
           unit: "szt",
-          unitPrice: item.price,
+          unitPrice: checkedIds.length > 0 ? totalPrice / qty : item.price,
           isExpress: false,
           totalPrice,
-          optionsHint: `${qty} szt.`,
+          optionsHint: `${qty} szt.${surchargeNames ? `, ${surchargeNames}` : ""}`,
           payload: { key: item.id, price: item.price, qty },
         });
 
@@ -535,7 +553,7 @@ export const LaminowanieView: View = {
       qtyInput.addEventListener("input", recalc);
 
       populate();
-      return { refresh: populate };
+      return { refresh: populate, render: renderSurcharges };
     };
 
     const bindCustomItems = setupCustomItemsWidget(
@@ -994,6 +1012,21 @@ export const LaminowanieView: View = {
     const bindTierHint = container.querySelector("#bindTierHint") as HTMLElement | null;
     const bindBreakdown = container.querySelector("#bindBreakdown") as HTMLElement | null;
     const bindBreakdownLines = container.querySelector("#bindBreakdownLines") as HTMLElement | null;
+    // D-243: Bindowanie nie miało kart dopłat globalnych kategorii „laminowanie".
+    const bindSurchargesBox = document.createElement("div");
+    bindSurchargesBox.id = "bind-surcharges";
+    if (bindAddBtn) {
+      mountInOptionsRegion(
+        bindSurchargesBox,
+        bindAddBtn.closest(".tab-content") ?? container,
+        bindAddBtn
+      );
+    }
+    const renderBindSurcharges = (): void => {
+      bindSurchargesBox.innerHTML = renderSurchargeCheckboxesHtml("laminowanie", "bind-");
+    };
+    renderBindSurcharges();
+    let bindSurchargeNames = "";
 
     const enforceSingleChoice = (checks: HTMLInputElement[]) => {
       checks.forEach((check) => {
@@ -1060,7 +1093,12 @@ export const LaminowanieView: View = {
       const pages = parseInt(bindPages.value, 10) || 1;
       const unitPrice = getBindingUnitPrice(type, subtype, qty, pages);
       const expressFactor = ctx.expressMode ? 1 + resolveStoredPrice("modifier-express", 0.2) : 1;
-      const total = parseFloat((unitPrice * qty * expressFactor).toFixed(2));
+      const bindBaseWithExpress = parseFloat((unitPrice * qty * expressFactor).toFixed(2));
+      const bindCheckedSurchargeIds = collectCheckedSurchargeIds(bindSurchargesBox);
+      const total = parseFloat(
+        applySurcharges("laminowanie", bindBaseWithExpress, bindCheckedSurchargeIds).toFixed(2)
+      );
+      bindSurchargeNames = formatCheckedSurchargeNames("laminowanie", bindCheckedSurchargeIds);
 
       bindState = { type, subtype, color, qty, pages, unitPrice, total };
       if (bindUnitPrice) bindUnitPrice.innerText = legendPLN(unitPrice * expressFactor);
@@ -1068,7 +1106,8 @@ export const LaminowanieView: View = {
       if (bindTierHint)
         bindTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
       if (bindResult) bindResult.style.display = "block";
-      const bindIsValid = total > 0;
+      // D-102: brak ceny bazowej blokuje pozycję — dopłata nie może jej „uratować".
+      const bindIsValid = bindBaseWithExpress > 0 && total > 0;
       if (bindAddBtn) setButtonGuarded(bindAddBtn, bindIsValid);
       setFieldHint(
         bindQtyHint,
@@ -1119,6 +1158,12 @@ export const LaminowanieView: View = {
         renderBreakdownRows(bindBreakdownLines, breakdown);
         bindBreakdown.style.display = "block";
       }
+      if (bindResult)
+        updateSurchargeSummary(
+          bindResult,
+          bindResult,
+          formatCheckedSurchargeSummary("laminowanie", bindCheckedSurchargeIds)
+        );
 
       ctx.updateLastCalculated(total, "Bindowanie");
     };
@@ -1139,7 +1184,7 @@ export const LaminowanieView: View = {
         unitPrice: bindState.total / bindState.qty,
         isExpress: ctx.expressMode,
         totalPrice: bindState.total,
-        optionsHint: `${bindState.qty} szt., ${bindState.pages} kartek, ${bindState.type}/${bindState.subtype}, kolor: ${bindState.color}`,
+        optionsHint: `${bindState.qty} szt., ${bindState.pages} kartek, ${bindState.type}/${bindState.subtype}, kolor: ${bindState.color}${bindSurchargeNames ? `, ${bindSurchargeNames}` : ""}`,
         payload: bindState,
       });
 
@@ -1179,6 +1224,21 @@ export const LaminowanieView: View = {
     const oprThicknessRow = container.querySelector("#opr-thickness-row") as HTMLElement | null;
     const oprThicknessCm = container.querySelector("#opr-thickness-cm") as HTMLInputElement | null;
     const oprAddBtn = container.querySelector("#opr-add-to-cart") as HTMLButtonElement | null;
+    // D-243: Oprawy nie miały kart dopłat globalnych kategorii „laminowanie".
+    const oprSurchargesBox = document.createElement("div");
+    oprSurchargesBox.id = "opr-surcharges";
+    if (oprAddBtn) {
+      mountInOptionsRegion(
+        oprSurchargesBox,
+        oprAddBtn.closest(".tab-content") ?? container,
+        oprAddBtn
+      );
+    }
+    const renderOprSurcharges = (): void => {
+      oprSurchargesBox.innerHTML = renderSurchargeCheckboxesHtml("laminowanie", "opr-");
+    };
+    renderOprSurcharges();
+    let oprSurchargeNames = "";
     const oprTypeHint = container.querySelector("#opr-type-hint") as HTMLElement | null;
     const oprQtyHint = container.querySelector("#opr-qty-hint") as HTMLElement | null;
     const oprResult = container.querySelector("#oprResult") as HTMLElement | null;
@@ -1501,12 +1561,17 @@ export const LaminowanieView: View = {
       const hardResewPrice = hardResew ? hardResewUnitPrice : 0;
       const cdBurn = oprCdCheck?.checked ?? false;
       const cdPrice = cdBurn ? currentCdPrice : 0;
-      const total = parseFloat(
+      const oprBaseWithExpress = parseFloat(
         (
           (unitPrice * qty + extraThicknessPrice + hardUnbindPrice + hardResewPrice + cdPrice) *
           expressFactor
         ).toFixed(2)
       );
+      const oprCheckedSurchargeIds = collectCheckedSurchargeIds(oprSurchargesBox);
+      const total = parseFloat(
+        applySurcharges("laminowanie", oprBaseWithExpress, oprCheckedSurchargeIds).toFixed(2)
+      );
+      oprSurchargeNames = formatCheckedSurchargeNames("laminowanie", oprCheckedSurchargeIds);
 
       oprState = {
         type,
@@ -1544,11 +1609,17 @@ export const LaminowanieView: View = {
       }
       if (oprExpressHint) oprExpressHint.style.display = ctx.expressMode ? "block" : "none";
       if (oprResult) oprResult.style.display = "block";
+      if (oprResult)
+        updateSurchargeSummary(
+          oprResult,
+          oprResult,
+          formatCheckedSurchargeSummary("laminowanie", oprCheckedSurchargeIds)
+        );
       // D-231: pozycja główna (wariant oprawy) bez ceny blokuje CAŁĄ pozycję —
       // same dodatki (rozszycie, płyta…) nie mogą jej „uratować" ani dać 0 + dodatki.
       // Dopłata za grubość z ✕ stawki też blokuje całość (składnik obowiązkowy).
       const thicknessUnpriced = extraCmUnits > 0 && extraPerCm <= 0;
-      const oprIsValid = total > 0 && unitPrice > 0 && !thicknessUnpriced;
+      const oprIsValid = oprBaseWithExpress > 0 && total > 0 && unitPrice > 0 && !thicknessUnpriced;
       if (oprAddBtn) setButtonGuarded(oprAddBtn, oprIsValid);
       setFieldHint(
         oprQtyHint,
@@ -1737,7 +1808,7 @@ export const LaminowanieView: View = {
         unitPrice: oprState.total / oprState.qty,
         isExpress: ctx.expressMode,
         totalPrice: oprState.total,
-        optionsHint: options.join(", "),
+        optionsHint: `${options.join(", ")}${oprSurchargeNames ? `, ${oprSurchargeNames}` : ""}`,
         payload: oprState,
       });
 
@@ -2095,6 +2166,10 @@ export const LaminowanieView: View = {
       renderLamSurcharges();
       renderIntroSurcharges();
       renderFolSurcharges();
+      renderBindSurcharges();
+      renderOprSurcharges();
+      bindCustomItems.render();
+      oprCustomItems.render();
       recalcAll();
     });
   },
