@@ -17,6 +17,32 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-237 Ustawienia: cena zapisuje się dokładnie taka, jaką wpisano, albo wcale (walidacja i dokładność pola ceny)
+
+- **Data:** 2026-12-22 (zadanie Karola: audyt pól cen w Ustawieniach).
+- **Decyzja:** jedna reguła `parsePriceInput` (kropka i przecinek, liczba ≥ 0; puste i 0 = „do uzupełnienia”, D-102; ujemna i tekst = błąd) dla pól cen w tabeli i w kreatorach. Zapis bez edycji nigdy nie zmienia ceny, której nikt nie ruszał.
+- **A. Pole w tabeli:** `type="text" inputmode="decimal" autocomplete="off"`, `aria-label` z nazwą pozycji, `data-orig` = wyświetlona wartość. Wyświetlanie przez `formatPriceForInput`: minimum 2 miejsca, a gdy wartość ma więcej — pełna dokładność do 6 (53 → `53.00`, 0.125 → `0.125`). Format zapisu bez zmian (liczba albo null, z kropką).
+- **B. Flush:** cenę przepisuje do `prices` TYLKO wiersz, którego tekst różni się od `data-orig` (`planPriceFlush`, czysta). Zmieniony wiersz przechodzi przez `parsePriceInput`; błąd → `prices` bez zmian. Gdy jest choć jeden błąd, nie jest stosowana żadna zmiana (ani cen, ani etykiet). Po zastosowaniu `data-orig` = bieżący tekst (inaczej „cofnięcie” do pierwotnej wartości wyglądałoby na brak zmiany). Pola disabled (cena pochodna) pomijane.
+- **C. Wywołujący:** błąd ceny przerywa akcję PRZED zmianą stanu i renderem — zmiana zakładki, „Dodaj”, przywracanie pozycji, „Zapisz cennik” (przed zmianą stanu przycisku), eksport kopii i import (sprawdzenie przed potwierdzeniem). Komunikat „Popraw cenę: „{nazwa}” [i jeszcze N]. Wpisz liczbę, np. 12,50.”, focus na pierwszym błędnym polu, wpisany tekst zostaje.
+- **D. Stan błędu pola:** `aria-invalid="true"`, ramka i tekst „Wpisz liczbę, np. 12,50” pod polem (`aria-describedby`), kolor #b91c1c (≈ 6,5:1), znika po poprawnym wpisie.
+- **E. Kreatory:** `#new-price-value`, `.tier-price` („Dodaj materiał”, „Dodaj papier”), `#idb-new-price` i 4 stawki formatu CAD → `type="text" inputmode="decimal"` + `parsePriceInput`. Próg z błędną ceną → komunikat z numerem progu i przerwanie (dotąd `continue` bez słowa); całkiem puste wiersze nadal pomijane. CAD: błędna stawka dotąd = puste pole, teraz komunikat.
+- **Przed / po:**
+  - „-10” w tabeli: zapis −10 → komunikat, focus, stara cena.
+  - „12-5”: pole `number` puste → null, cena znika bez słowa → komunikat, tekst zostaje.
+  - „12,5” wpisane klawiaturą w polu `type=number`: błąd 125 (potwierdzony na main w Chromium z en-US i pl-PL: zakładka Banner, wpis klawiaturą, zapis) → 12,5 (pole tekstowe).
+  - 0,125 / 0,085 przy zapisie bez edycji: 0,13 / 0,09 → bez zmian.
+  - Próg „abc” w „Dodaj materiał”/„Dodaj papier”: pominięty po cichu → komunikat „Próg N”.
+  - Puste pole i 0: null / 0, „do uzupełnienia” → bez zmian.
+- **F. Flush przed innymi akcjami panelu (dokończenie):** wpisana, niezapisana cena (i etykieta) nie ginie, gdy admin zrobi coś innego niż „Zapisz”. `flushOrReport()` jest przed pierwszą zmianą stanu w: ✕ wiersza, usunięciu pustej podgrupy, ✕ w „Pozycje bez zakładki”, zmianie `#new-price-category`, zmianie nazwy podgrupy, „Dodaj materiał”, „Dodaj papier”, dodaniu i usunięciu formatu CAD, usunięciu materiału, dodaniu / edycji / ✕ dopłaty globalnej i dodaniu / edycji / ✕ minimalnej ceny (edycja i ✕ idą przez `updateGlobalSurcharge` / `removeGlobalSurcharge`). Tam, gdzie jest `confirm`: najpierw zgoda, potem flush, potem zmiana; anulowanie niczego nie zmienia.
+  - ✕ wiersza i ✕ dopłaty przekazują klucz usuwanego wiersza (`flushOrReport(klucz)`): jego cena i etykieta nie są walidowane ani zapisywane, więc „abc” w usuwanym wierszu nie blokuje usunięcia, a usunięty klucz nie wraca przez flush. Błąd w INNYM wierszu przerywa akcję.
+  - Zmiana `#new-price-category` przy błędnej cenie: selektor wraca do aktywnej kategorii, tabela się nie zmienia.
+  - Edycja dopłaty / minimum: wartość z formularza edycji wygrywa z tekstem w wierszu tabeli tego samego klucza (wiersz stawki jest pomijany we flushu, potem nadpisany renderem).
+  - **Bez flush (świadomie zastępują dane):** „Pobierz ceny z arkusza” i bootstrap z arkusza, „Przywróć” (reset), render po imporcie, render po zapisie (z wyjątkiem: gdy admin wpisał cenę w trakcie zapisu, `hasUnflushedPrice()` pomija przerysowanie, a wpis czeka na kolejny „Zapisz”; bez flush, bo flush w połowie pisania zapisałby niepełną liczbę), odświeżenie po zdarzeniu `storage` z innej karty, start na pustym urządzeniu. Martwy `#btn-add-wlepki-tier` nie ruszany.
+- **Dowód:** zapis bez edycji na fabrycznym cenniku po przejściu przez wszystkie zakładki: 0 zmienionych wartości względem `prices.json` (e2e). 91 kluczy „dopisanych” to klucze Zaproszeń wyliczane przez `loadPrices`, nie przez flush.
+- **Czego NIE zmienia:** formatu danych, GAS, `prices.json`, kalkulatorów, pól ilości / od–do / długości / %.
+- **Poza zakresem:** zamiana ułamka na procenty w „Dopłatach globalnych”; kontrola zakresu min–max dla kwoty domyślnej (luka D-235); reguła „> 0” dla `modifier-dyn-minimum-*` (D-236); naprawa cen już zaokrąglonych w arkuszu klientki; lista gramatur; etykiety. Niezrenderowany kod `#btn-add-wlepki-tier` (pole `#wlepki-tier-price` nie istnieje w szablonie) — nie ruszany.
+- **Rozszerza:** D-102, D-106, D-227, D-235.
+
 ### D-236 Minimalna cena usługi z blokadą koszyka (reguła w rejestrze dopłat, nigdy dopłata)
 
 - **Data:** 2026-12-22 (decyzja Karola: klientka ustawia w Ustawieniach minimalną cenę usługi dla kategorii; pierwsza kategoria: Wycinanie z folii).

@@ -377,6 +377,67 @@ export function parsePriceInput(raw: string): ParsedPriceInput {
 }
 
 /**
+ * Tekst pola ceny w tabeli (D-237): minimum 2 miejsca po kropce, a gdy wartość
+ * ma ich więcej — pełna dokładność do 6 (53 → "53.00", 0.125 → "0.125").
+ * Dzięki temu zapis bez edycji nie zaokrągla ułamków (stawki dopłat 0,125).
+ * Bez separatora tysięcy, zawsze kropka (format zapisu bez zmian).
+ *
+ * Exported for unit tests only.
+ */
+export function formatPriceForInput(value: number | null | undefined): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "";
+  // Przy 6 miejscach szum zmiennoprzecinkowy (0.1+0.2) znika, zera końcowe
+  // obcinamy nie niżej niż do 2 miejsc.
+  const fixed = value.toFixed(6);
+  const [intPart, fracPart = ""] = fixed.split(".");
+  let frac = fracPart;
+  while (frac.length > 2 && frac.endsWith("0")) frac = frac.slice(0, -1);
+  return `${intPart}.${frac}`;
+}
+
+export interface PriceFlushRow {
+  key: string;
+  label: string;
+  /** Tekst z pola w chwili flush. */
+  raw: string;
+  /** Tekst pokazany przy renderze wiersza (data-orig). */
+  orig: string;
+  /** Cena pochodna (priceFormula) — pole nieedytowalne, flush go nie dotyka. */
+  disabled: boolean;
+}
+
+export interface PriceFlushPlan {
+  updates: Array<{ key: string; value: number | null }>;
+  errors: Array<{ key: string; label: string }>;
+}
+
+/**
+ * Czysta decyzja flushInputs (D-237): cenę przepisujemy do `prices` TYLKO, gdy
+ * tekst pola różni się od tego, co pokazano (nietknięty wiersz nie dotyka
+ * prices — zapis bez edycji niczego nie zaokrągla). Zmieniony tekst przechodzi
+ * przez parsePriceInput. Błąd → wiersz trafia do `errors`, a gdy są jakiekolwiek
+ * błędy, `updates` jest puste: nic nie jest stosowane, dopóki wszystko nie jest
+ * poprawne (akcja zostaje przerwana przed zmianą stanu).
+ *
+ * Exported for unit tests only.
+ */
+export function planPriceFlush(rows: PriceFlushRow[]): PriceFlushPlan {
+  const updates: PriceFlushPlan["updates"] = [];
+  const errors: PriceFlushPlan["errors"] = [];
+  for (const row of rows) {
+    if (row.disabled || !row.key) continue;
+    if (row.raw.trim() === row.orig.trim()) continue;
+    const parsed = parsePriceInput(row.raw);
+    if (parsed.state === "blad") {
+      errors.push({ key: row.key, label: row.label });
+      continue;
+    }
+    updates.push({ key: row.key, value: parsed.value });
+  }
+  return { updates: errors.length > 0 ? [] : updates, errors };
+}
+
+/**
  * Dokładny duplikat nazwy podgrupy w tej samej kategorii (Etap 1b, R6, D-106).
  * Normalizacja wielkości liter, spacji i znaków diakrytycznych przez
  * slugifyKeySegment (to samo źródło, z którego powstaje techniczny prefiks),
@@ -4361,20 +4422,84 @@ export const UstawieniaView: View = {
       if (time && syncedAt) time.textContent = new Date(syncedAt).toLocaleString("pl-PL");
     }
 
-    function flushInputs(): void {
+    interface PriceFlushIssue {
+      key: string;
+      label: string;
+      input: HTMLInputElement;
+    }
+
+    // Stan błędu pola ceny w tabeli (D-237): aria-invalid + ramka + tekst pod
+    // polem powiązany aria-describedby. Tekst, nie sam kolor.
+    function setPriceFieldError(input: HTMLInputElement, key: string, invalid: boolean): void {
+      const hintId = `price-err-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      const existing = input.parentElement?.querySelector<HTMLElement>(".settings-price-error");
+      if (!invalid) {
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+        input.classList.remove("settings-input--error");
+        existing?.remove();
+        return;
+      }
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", hintId);
+      input.classList.add("settings-input--error");
+      if (!existing) {
+        const hint = document.createElement("span");
+        hint.className = "settings-price-error";
+        hint.id = hintId;
+        hint.textContent = "Wpisz liczbę, np. 12,50";
+        input.insertAdjacentElement("afterend", hint);
+      }
+    }
+
+    // Zwraca listę błędnych cen. Przy niepustej liście NIC nie jest zmieniane
+    // (ani ceny, ani etykiety) — wywołujący ma przerwać akcję (D-237).
+    function flushInputs(excludeKey?: string): PriceFlushIssue[] {
       let variantLabelStaged = false;
-      container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-key]").forEach((row) => {
-        const priceInput = row.querySelector<HTMLInputElement>("input[data-field='unitPrice']");
+      // excludeKey: wiersz właśnie usuwany (✕) — jego cena i etykieta nie są
+      // walidowane ani zapisywane, żeby „abc” w usuwanym wierszu nie blokowało
+      // usunięcia i klucz nie wracał do prices.
+      const rowEls = Array.from(
+        container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-key]")
+      ).filter((row) => !excludeKey || row.dataset.key !== excludeKey);
+      const flushRows = rowEls.map((row) => {
+        const input = row.querySelector<HTMLInputElement>("input[data-field='unitPrice']");
         const key = row.dataset.key ?? "";
-        const rawValue = (priceInput?.value ?? "").trim();
-        const parsedPrice = Number.parseFloat(rawValue);
-        const nextPrice: PriceValue =
-          rawValue === "" ? null : Number.isFinite(parsedPrice) ? parsedPrice : null;
+        const labelText = row
+          .querySelector<HTMLInputElement>("input[data-field='label']")
+          ?.value.trim();
+        return {
+          input,
+          row: {
+            key,
+            label: labelText || getPriceLabel(key),
+            raw: input?.value ?? "",
+            orig: input?.dataset.orig ?? input?.value ?? "",
+            disabled: !input || input.disabled,
+          } satisfies PriceFlushRow,
+        };
+      });
+      const plan = planPriceFlush(flushRows.map((r) => r.row));
+      const errorKeys = new Set(plan.errors.map((e) => e.key));
+      flushRows.forEach(({ input, row }) => {
+        if (input) setPriceFieldError(input, row.key, errorKeys.has(row.key));
+      });
+      if (plan.errors.length > 0) {
+        return plan.errors.flatMap((e) => {
+          const input = flushRows.find((r) => r.row.key === e.key)?.input;
+          return input ? [{ key: e.key, label: e.label, input }] : [];
+        });
+      }
+      plan.updates.forEach(({ key, value }) => {
+        prices[key] = value;
+        const input = flushRows.find((r) => r.row.key === key)?.input;
+        // Bez odświeżenia data-orig późniejsze „cofnięcie” do pierwotnego tekstu
+        // wyglądałoby na brak zmiany i cicho zostawiło nowszą cenę w prices.
+        if (input) input.dataset.orig = input.value.trim();
+      });
 
-        if (key) {
-          prices[key] = nextPrice;
-        }
-
+      rowEls.forEach((row) => {
+        const key = row.dataset.key ?? "";
         const labelInput = row.querySelector<HTMLInputElement>("input[data-field='label']");
         if (key && labelInput) {
           const rawLabel = labelInput.value.trim();
@@ -4415,7 +4540,47 @@ export const UstawieniaView: View = {
         }
       });
       if (variantLabelStaged) updateDraftIndicator();
+      return [];
     }
+
+    // Flush + komunikat błędu (D-237): true = można działać dalej, false =
+    // akcja ma zostać przerwana PRZED jakąkolwiek zmianą stanu / renderem.
+    function flushOrReport(excludeKey?: string): boolean {
+      const issues = flushInputs(excludeKey);
+      if (issues.length === 0) return true;
+      const first = issues[0];
+      const more = issues.length > 1 ? ` i jeszcze ${issues.length - 1}` : "";
+      showStatus(`Popraw cenę: „${first.label}”${more}. Wpisz liczbę, np. 12,50.`, "error", true);
+      first.input.focus();
+      first.input.scrollIntoView({ block: "center" });
+      return false;
+    }
+
+    // Czy w tabeli jest cena wpisana i jeszcze niezflushowana (tekst ≠ data-orig).
+    // Bez flushu: flush w połowie pisania zapisałby niepełną liczbę (D-237).
+    function hasUnflushedPrice(): boolean {
+      return Array.from(
+        container.querySelectorAll<HTMLInputElement>(
+          "tbody tr[data-key] input[data-field='unitPrice']:not([disabled])"
+        )
+      ).some((input) => input.value.trim() !== (input.dataset.orig ?? input.value).trim());
+    }
+
+    container.addEventListener("input", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!(target instanceof HTMLInputElement) || target.dataset.field !== "unitPrice") return;
+      if (target.getAttribute("aria-invalid") !== "true") return;
+      if (parsePriceInput(target.value).state === "blad") return;
+      setPriceFieldError(target, target.closest<HTMLElement>("tr")?.dataset.key ?? "", false);
+      const msg = container.querySelector<HTMLElement>("#save-msg");
+      if (
+        msg &&
+        msg.textContent?.startsWith("Popraw cenę") &&
+        !container.querySelector("input[data-field='unitPrice'][aria-invalid='true']")
+      ) {
+        msg.style.display = "none";
+      }
+    });
 
     function renderTabs(): void {
       const tabsEl = container.querySelector<HTMLElement>("#category-tabs");
@@ -4440,7 +4605,7 @@ export const UstawieniaView: View = {
 
       tabsEl.querySelectorAll<HTMLButtonElement>("[data-cat]").forEach((button) => {
         button.addEventListener("click", () => {
-          flushInputs();
+          if (!flushOrReport()) return;
           activeCategory = button.dataset.cat ?? activeCategory;
           renderTabs();
           renderTable();
@@ -5258,9 +5423,7 @@ export const UstawieniaView: View = {
           ? typeof liveResolved === "number"
             ? liveResolved.toFixed(2)
             : ""
-          : typeof value === "number" && Number.isFinite(value)
-            ? value.toFixed(2)
-            : "";
+          : formatPriceForInput(value);
         const isUnresolvedFormula = Boolean(priceFormula) && typeof liveResolved !== "number";
 
         const rowClasses = ["settings-price-row"];
@@ -5312,7 +5475,7 @@ export const UstawieniaView: View = {
             ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))}%` : `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
-            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
+            <input data-field="unitPrice" type="text" inputmode="decimal" autocomplete="off" aria-label="${escapeHtml(`Cena: ${label}`)}" data-orig="${escapeHtml(displayPrice)}" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
           </td>
           <td class="settings-td-del">
             ${
@@ -5356,6 +5519,8 @@ export const UstawieniaView: View = {
           // Dopłata globalna: ✕ usuwa CAŁĄ dopłatę (stawkę + wariant), nie samą
           // stawkę — ta sama funkcja co select „Usuń" i ✕ listy.
           if (key.startsWith("modifier-dyn-")) {
+            // Flush (z pominięciem usuwanego wiersza) jest w removeGlobalSurcharge,
+            // po potwierdzeniu.
             removeGlobalSurcharge(key.slice("modifier-dyn-".length));
             return;
           }
@@ -5373,6 +5538,8 @@ export const UstawieniaView: View = {
             )
               return;
           } else if (useTombstone ? !confirmTombstone(label) : !confirmDelete(label)) return;
+          // Zgoda → flush cudzych wierszy (bez usuwanego) → dopiero zmiana (D-237).
+          if (!flushOrReport(key)) return;
           delete prices[key];
           delete customPriceLabels[key];
           deleteVariantDefinition(key);
@@ -5402,10 +5569,12 @@ export const UstawieniaView: View = {
               (s) => s.value === prefix
             );
             if (!stillEmpty) {
+              if (!flushOrReport()) return;
               renderTable();
               return;
             }
             if (!confirmDelete(button.dataset.label || prefix)) return;
+            if (!flushOrReport()) return;
             const groups = customPriceSubgroups[active.id];
             if (groups) delete groups[prefix];
             renderTabs();
@@ -5530,6 +5699,8 @@ export const UstawieniaView: View = {
             const key = button.dataset.key ?? "";
             if (!key) return;
             if (!confirmDelete(button.dataset.label || key)) return;
+            // Wiersze „bez zakładki” nie mają pól ceny; flush chroni wpisy z tabeli.
+            if (!flushOrReport()) return;
             const variant = getVariantDefinitions().find((v) => v.key === key);
             delete prices[key];
             delete customPriceLabels[key];
@@ -5649,7 +5820,7 @@ export const UstawieniaView: View = {
             </div>
             <div class="idb-add-row">
               <label class="idb-add-label">Cena (zł) *</label>
-              <input id="idb-new-price" type="number" min="0" step="0.01" class="settings-input idb-add-input" placeholder="0.00">
+              <input id="idb-new-price" type="text" inputmode="decimal" autocomplete="off" class="settings-input idb-add-input" placeholder="0.00">
             </div>
             <button id="idb-btn-add" type="button" class="btn-success settings-action-btn">Dodaj rekord</button>
           </div>
@@ -5793,11 +5964,12 @@ export const UstawieniaView: View = {
           return;
         }
 
-        const price = Number.parseFloat(priceRaw);
-        if (!Number.isFinite(price) || price < 0) {
-          showIdbStatus("Błąd: cena musi być liczbą ≥ 0", "error");
+        const idbPrice = parsePriceInput(priceRaw);
+        if (idbPrice.state === "blad" || idbPrice.value === null) {
+          showIdbStatus("Błąd: cena musi być liczbą ≥ 0 (np. 12,50)", "error");
           return;
         }
+        const price = idbPrice.value;
 
         const qtyFrom = Number.parseInt(qtyFromRaw, 10);
         if (!Number.isFinite(qtyFrom) || qtyFrom < 1) {
@@ -6095,7 +6267,7 @@ export const UstawieniaView: View = {
 
                 <label class="settings-field">
                   <span id="new-price-value-label" class="settings-action-label">4. Cena (zł) — opcjonalnie</span>
-                  <input id="new-price-value" type="number" min="0" step="0.01" class="settings-input" placeholder="np. 45.00">
+                  <input id="new-price-value" type="text" inputmode="decimal" autocomplete="off" class="settings-input" placeholder="np. 45.00">
                   <div id="new-price-error" class="hint" style="display:none; color:#dc2626; margin-top:4px;"></div>
                 </label>
 
@@ -6229,19 +6401,19 @@ export const UstawieniaView: View = {
                   <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:6px;">
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Cz-B, formatowa (zł/szt)</span>
-                      <input id="new-cad-format-bw-fmt" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-bw-fmt" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Cz-B, za mb (zł/mb)</span>
-                      <input id="new-cad-format-bw-mb" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-bw-mb" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Kolor, formatowa (zł/szt)</span>
-                      <input id="new-cad-format-color-fmt" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-color-fmt" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                     <label style="display:flex; flex-direction:column; gap:4px;">
                       <span style="font-size:12px;">Kolor, za mb (zł/mb)</span>
-                      <input id="new-cad-format-color-mb" type="number" min="0" step="0.01" class="settings-input">
+                      <input id="new-cad-format-color-mb" type="text" inputmode="decimal" autocomplete="off" class="settings-input">
                     </label>
                   </div>
                 </div>
@@ -6623,6 +6795,7 @@ export const UstawieniaView: View = {
     });
 
     renameSubgroupSaveBtn?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const chosenCatId = addCategorySelect?.value || activeCategory;
       const prefix = addPrefixSelect?.value ?? "";
       const newLabel = renameSubgroupInput?.value ?? "";
@@ -7001,6 +7174,11 @@ export const UstawieniaView: View = {
     }
 
     addCategorySelect?.addEventListener("change", () => {
+      if (!flushOrReport()) {
+        // Błędna cena: selektor wraca do aktywnej kategorii, tabela bez zmian.
+        addCategorySelect.value = activeCategory;
+        return;
+      }
       activeCategory = addCategorySelect.value || activeCategory;
       renderTabs();
       renderTable();
@@ -7152,7 +7330,7 @@ export const UstawieniaView: View = {
     });
 
     container.querySelector("#btn-add-row")?.addEventListener("click", () => {
-      flushInputs();
+      if (!flushOrReport()) return;
       const chosenCategoryId = addCategorySelect?.value || activeCategory;
       const chosenCategory = findOrCreateCategory(
         renderedCategories,
@@ -7939,7 +8117,7 @@ export const UstawieniaView: View = {
       row.innerHTML = `
         <input type="number" min="0" step="1" class="settings-input tier-min" placeholder="od" style="flex:1 1 70px; min-width:70px;">
         <input type="number" min="0" step="1" class="settings-input tier-max" placeholder="do (puste = +)" style="flex:1 1 90px; min-width:90px;">
-        <input type="number" min="0" step="0.01" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
+        <input type="text" inputmode="decimal" autocomplete="off" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
         <button type="button" class="btn-secondary settings-icon-btn btn-remove-material-tier" title="Usuń próg">✕</button>
       `;
       row.querySelector(".btn-remove-material-tier")?.addEventListener("click", () => {
@@ -8145,6 +8323,7 @@ export const UstawieniaView: View = {
       ?.addEventListener("click", addMaterialTierRow);
 
     container.querySelector("#btn-add-material")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const name = (materialNameInput?.value ?? "").trim();
       if (!name) {
         showAddErrorModal("⚠️ Wpisz nazwę materiału.", materialNameInput);
@@ -8210,18 +8389,31 @@ export const UstawieniaView: View = {
       } else {
         const tierRows =
           materialTiersContainer?.querySelectorAll<HTMLElement>(".material-tier-row") ?? [];
+        let tierNumber = 0;
         for (const row of tierRows) {
+          tierNumber += 1;
           const minRaw = row.querySelector<HTMLInputElement>(".tier-min")?.value ?? "";
           const maxRaw = row.querySelector<HTMLInputElement>(".tier-max")?.value ?? "";
-          const priceRaw = row.querySelector<HTMLInputElement>(".tier-price")?.value ?? "";
+          const priceEl = row.querySelector<HTMLInputElement>(".tier-price");
+          const priceRaw = (priceEl?.value ?? "").trim();
+          // Błędna cena (tekst, ujemna) nie jest już cicho pomijana (D-237);
+          // całkiem puste wiersze progów dalej są pomijane.
+          const priceParsed = parsePriceInput(priceRaw);
+          if (priceParsed.state === "blad") {
+            showAddErrorModal(
+              `⚠️ Próg ${tierNumber}: popraw cenę. Wpisz liczbę, np. 12,50.`,
+              priceEl
+            );
+            return;
+          }
           if (minRaw === "" || priceRaw === "") continue;
 
           const min = Number.parseInt(minRaw, 10);
           const max = maxRaw === "" ? null : Number.parseInt(maxRaw, 10);
-          const price = Number.parseFloat(priceRaw);
+          const price = priceParsed.value;
           if (!Number.isFinite(min) || min < 0) continue;
           if (max !== null && (!Number.isFinite(max) || max <= min)) continue;
-          if (!Number.isFinite(price) || price < 0) continue;
+          if (price === null) continue;
 
           tiers.push({ min, max, price });
         }
@@ -8477,6 +8669,7 @@ export const UstawieniaView: View = {
     });
 
     container.querySelector("#btn-add-cad-format")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const nameInput = container.querySelector<HTMLInputElement>("#new-cad-format-name");
       const baseLengthInput = container.querySelector<HTMLInputElement>(
         "#new-cad-format-base-length"
@@ -8509,11 +8702,26 @@ export const UstawieniaView: View = {
       }
 
       const parseRate = (input: HTMLInputElement | null): number | null => {
-        const raw = (input?.value ?? "").trim().replace(",", ".");
-        if (raw === "") return null;
-        const value = Number.parseFloat(raw);
-        return Number.isFinite(value) && value >= 0 ? value : null;
+        return parsePriceInput(input?.value ?? "").value;
       };
+
+      // Błędna stawka (tekst, ujemna) nie jest już cicho traktowana jak puste
+      // pole (D-237). Puste = tryb niedostępny, jak dotąd.
+      const rateFields: Array<[HTMLInputElement | null, string]> = [
+        [bwFmtInput, "Cz-B, formatowa"],
+        [bwMbInput, "Cz-B, za mb"],
+        [colorFmtInput, "Kolor, formatowa"],
+        [colorMbInput, "Kolor, za mb"],
+      ];
+      for (const [rateInput, rateName] of rateFields) {
+        if (parsePriceInput(rateInput?.value ?? "").state === "blad") {
+          showAddErrorModal(
+            `⚠️ Stawka „${rateName}”: popraw cenę. Wpisz liczbę, np. 12,50.`,
+            rateInput
+          );
+          return;
+        }
+      }
 
       const bwFmt = parseRate(bwFmtInput);
       const bwMb = parseRate(bwMbInput);
@@ -8650,6 +8858,7 @@ export const UstawieniaView: View = {
       if (!confirmDelete(materialLabel)) {
         return;
       }
+      if (!flushOrReport()) return;
 
       const assignmentKey = buildMaterialAssignmentKey(categoryId, materialId);
       const tierPrefix = materialTierKeyPrefix(categoryId, materialId);
@@ -8704,6 +8913,7 @@ export const UstawieniaView: View = {
       if (!confirmDelete(formatLabel)) {
         return;
       }
+      if (!flushOrReport()) return;
 
       const keysToDelete = [
         cadBaseLengthKey(formatId),
@@ -9032,7 +9242,7 @@ export const UstawieniaView: View = {
         return;
       }
       // Najpierw zbieramy niezapisane wartości z tabeli, żeby re-render ich nie zgubił.
-      flushInputs();
+      if (!flushOrReport()) return;
       restoreTombstonedKey(prices, key, value);
       showStatus(
         `✓ Przywrócono „${getPriceLabel(key)}” lokalnie. Kliknij „Zapisz cennik”, aby zapisać w arkuszu.`
@@ -9115,6 +9325,7 @@ export const UstawieniaView: View = {
     refreshSurchargeList();
 
     container.querySelector("#btn-add-surcharge")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const name = (surchargeNameInput?.value ?? "").trim();
       if (!name) {
         showAddErrorModal("⚠️ Wpisz nazwę dopłaty.", surchargeNameInput);
@@ -9267,8 +9478,10 @@ export const UstawieniaView: View = {
         return;
       }
 
-      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       const rateKey = surchargeRateKey(surchargeId);
+      // Zgoda → flush (bez usuwanego wiersza stawki) → dopiero zmiana (D-237).
+      if (!flushOrReport(rateKey)) return;
+      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       if (rateKey in prices) {
         delete prices[rateKey];
         delete customPriceLabels[rateKey];
@@ -9383,6 +9596,9 @@ export const UstawieniaView: View = {
       // Wartość klucza: ułamek (typ %) albo kwota w zł (typ zł × ilość) — typ niezmienny.
       const percent = row.kind !== "percent" ? amount : next.percent / 100;
       const rateKey = surchargeRateKey(surchargeId);
+      // Flush cudzych wierszy; wiersz tej stawki pomijamy, żeby wartość z formularza
+      // edycji wygrała z tekstem w tabeli (D-237). "" = akcja przerwana.
+      if (!flushOrReport(rateKey)) return "";
       prices[rateKey] = percent;
 
       if (draft) {
@@ -9630,6 +9846,7 @@ export const UstawieniaView: View = {
     }
 
     container.querySelector("#btn-add-price-minimum")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const catEl = container.querySelector<HTMLSelectElement>("#new-pm-category");
       const amountEl = container.querySelector<HTMLInputElement>("#new-pm-amount");
       const messageEl = container.querySelector<HTMLTextAreaElement>("#new-pm-message");
@@ -9802,7 +10019,7 @@ export const UstawieniaView: View = {
         "display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; align-items:center;";
       row.innerHTML = `
         <input type="number" min="1" step="1" class="settings-input tier-qty" placeholder="ilość szt." style="flex:1 1 90px; min-width:90px;">
-        <input type="number" min="0" step="0.01" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
+        <input type="text" inputmode="decimal" autocomplete="off" class="settings-input tier-price" placeholder="cena zł" style="flex:1 1 80px; min-width:80px;">
         <button type="button" class="btn-secondary settings-icon-btn btn-remove-bulk-paper-tier" title="Usuń próg">✕</button>
       `;
       row.querySelector(".btn-remove-bulk-paper-tier")?.addEventListener("click", () => {
@@ -9866,6 +10083,7 @@ export const UstawieniaView: View = {
     }
 
     container.querySelector("#btn-add-bulk-paper")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const paperName = (bulkPaperNameInput?.value ?? "").trim();
       if (!paperName) {
         showStatus("⚠️ Wpisz nazwę papieru.", "error");
@@ -9943,14 +10161,28 @@ export const UstawieniaView: View = {
         const block = bulkPaperBlocksByCategory.get(categoryId);
         const rows = block?.querySelectorAll<HTMLElement>(".bulk-paper-tier-row") ?? [];
         const tiers: Array<{ qty: string; price: number }> = [];
+        let tierNumber = 0;
         for (const row of rows) {
+          tierNumber += 1;
           const qtyRaw = row.querySelector<HTMLInputElement>(".tier-qty")?.value ?? "";
-          const priceRaw = row.querySelector<HTMLInputElement>(".tier-price")?.value ?? "";
+          const priceEl = row.querySelector<HTMLInputElement>(".tier-price");
+          const priceRaw = (priceEl?.value ?? "").trim();
+          // Błędna cena nie jest już cicho pomijana (D-237); puste wiersze tak.
+          const priceParsed = parsePriceInput(priceRaw);
+          if (priceParsed.state === "blad") {
+            const categoryLabel =
+              BULK_PAPER_CATEGORY_OPTIONS.find((o) => o.value === categoryId)?.label ?? categoryId;
+            showAddErrorModal(
+              `⚠️ ${categoryLabel}, próg ${tierNumber}: popraw cenę. Wpisz liczbę, np. 12,50.`,
+              priceEl
+            );
+            return;
+          }
           if (qtyRaw === "" || priceRaw === "") continue;
           const qtyNum = Number.parseInt(qtyRaw, 10);
-          const price = Number.parseFloat(priceRaw);
+          const price = priceParsed.value;
           if (!Number.isFinite(qtyNum) || qtyNum <= 0) continue;
-          if (!Number.isFinite(price) || price < 0) continue;
+          if (price === null) continue;
           tiers.push({ qty: String(qtyNum), price });
         }
         if (tiers.length === 0) {
@@ -10057,6 +10289,10 @@ export const UstawieniaView: View = {
       const saveBtn = container.querySelector<HTMLButtonElement>("#btn-save");
       const originalSaveLabel = saveBtn?.textContent ?? "💾 Zapisz cennik";
 
+      // Błędna cena przerywa zapis zanim przycisk zmieni stan i zanim pojawi się
+      // „Zapisywanie lokalnie…” (D-237); wpisany tekst zostaje w polu.
+      if (!flushOrReport()) return;
+
       // saveGuard.run() cicho pomija drugie wywołanie, dopóki poprzednie
       // trwa — to samo zabezpieczenie co przy PIN (router.ts), tu chroni
       // przed dwoma równoległymi catalog.save z dwóch szybkich kliknięć.
@@ -10075,7 +10311,6 @@ export const UstawieniaView: View = {
           // błąd z zupełnie innego, wcześniejszego zapisu fałszywie obniżyłby komunikat
           // sukcesu tutaj, mimo że TEN zapis się w pełni powiódł.
           resetLocalStorageWriteFailureFlag();
-          flushInputs();
 
           // Commit draft variant definitions do localStorage przed zapisem cennika.
           // _draftVariantDefs NIE jest czyszczone tutaj — dopiero po potwierdzeniu GAS.
@@ -10134,8 +10369,12 @@ export const UstawieniaView: View = {
           showStatus("⏳ Synchronizuję pamięć podręczną cen (IndexedDB)…", "pending", true);
           await reconcilePriceStore(persisted);
 
-          renderTabs();
-          renderTable();
+          // Admin mógł zacząć pisać w trakcie zapisu: przerysowanie skasowałoby
+          // wpis (D-237). Wtedy tabela zostaje, wpis czeka na kolejny „Zapisz".
+          if (!hasUnflushedPrice()) {
+            renderTabs();
+            renderTable();
+          }
           syncAddCategorySelection();
           ctx?.emit?.("prices-updated", { timestamp: Date.now() });
 
@@ -10529,23 +10768,23 @@ export const UstawieniaView: View = {
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
-    function exportConfiguration(suffix = ""): void {
+    function exportConfiguration(suffix = ""): boolean {
       // Bez tego świeże wartości wpisane w widocznej tabeli, ale jeszcze nie
       // przepisane do `prices` (dzieje się to dopiero przy zmianie zakładki
       // albo "Zapisz cennik" — patrz flushInputs()), byłyby cicho pomijane w
       // kopii bezpieczeństwa.
-      flushInputs();
+      if (!flushOrReport()) return false;
       const file = buildConfigExport(collectConfigExportData());
       downloadConfigFile(
         serializeConfigExport(file),
         buildConfigExportFilename(new Date(), suffix)
       );
+      return true;
     }
 
     container.querySelector("#btn-config-export")?.addEventListener("click", () => {
       try {
-        exportConfiguration();
-        showStatus("✓ Pobrano kopię konfiguracji.");
+        if (exportConfiguration()) showStatus("✓ Pobrano kopię konfiguracji.");
       } catch (err) {
         showStatus(`✗ Nie udało się pobrać kopii: ${(err as Error)?.message ?? "błąd"}.`, "error");
       }
@@ -10577,6 +10816,10 @@ export const UstawieniaView: View = {
         showStatus(`✗ ${parsed.error}`, "error", true);
         return;
       }
+
+      // Błędna cena w tabeli: najpierw popraw, inaczej auto-kopia i import
+      // zgubiłyby wpisany tekst (D-237).
+      if (!flushOrReport()) return;
 
       const confirmed = confirm(
         "Wczytać kopię konfiguracji?\n\n" +
