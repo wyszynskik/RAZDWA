@@ -73,7 +73,7 @@ describe("Wizytówki - druk cyfrowy", () => {
     // cenowego"), nie techniczny crash.
     expect(() =>
       quoteWizytowki({ format: "85x55", folia: "matt_gloss", qty: 50, express: false })
-    ).toThrow("Brak progu cenowego");
+    ).toThrow("Brak ceny dla rodzaju");
   });
 
   it("foliowane (matt_gloss) z progiem dodanym przez admina liczy poprawnie", () => {
@@ -195,10 +195,10 @@ describe("Wizytówki foliowane/softtouch — odblokowanie edycji w Ustawieniach 
     // null: brak ceny admina → błąd progu (tak jak dziś), NIE 0,00.
     expect(() =>
       quoteWizytowki({ format: "85x55", folia: "matt_gloss", qty: 50, express: false })
-    ).toThrow("Brak progu cenowego");
+    ).toThrow("Brak ceny dla rodzaju");
     expect(() =>
       quoteWizytowki({ format: "85x55", finish: "softtouch", qty: 50, express: false })
-    ).toThrow("Brak progu cenowego");
+    ).toThrow("Brak ceny dla rodzaju");
 
     const storage = stubLocalStorage();
     try {
@@ -206,7 +206,7 @@ describe("Wizytówki foliowane/softtouch — odblokowanie edycji w Ustawieniach 
       setPrice("defaultPrices.wizytowki-85x55-matt_gloss-50szt", 0);
       expect(() =>
         quoteWizytowki({ format: "85x55", folia: "matt_gloss", qty: 50, express: false })
-      ).toThrow("Brak progu cenowego");
+      ).toThrow("Brak ceny dla rodzaju");
       expect(storage).toBeDefined();
     } finally {
       vi.unstubAllGlobals();
@@ -232,12 +232,12 @@ describe("Wizytówki foliowane/softtouch — odblokowanie edycji w Ustawieniach 
       // softtouch nietknięty — dalej bez ceny
       expect(() =>
         quoteWizytowki({ format: "85x55", finish: "softtouch", qty: 50, express: false })
-      ).toThrow("Brak progu cenowego");
+      ).toThrow("Brak ceny dla rodzaju");
 
       // inny format matt_gloss nietknięty — dalej bez ceny
       expect(() =>
         quoteWizytowki({ format: "90x50", folia: "matt_gloss", qty: 50, express: false })
-      ).toThrow("Brak progu cenowego");
+      ).toThrow("Brak ceny dla rodzaju");
     } finally {
       vi.unstubAllGlobals();
       resetPrices();
@@ -273,7 +273,7 @@ describe("Wizytówki DELUXE — cennik z Ustawień, 2 opcje × progi (D-110, D-1
   it("bez ceny admina rzuca błąd progu (D-102: front łapie i blokuje koszyk, nie 0,00)", () => {
     expect(() =>
       quoteWizytowki({ family: "deluxe", deluxeOpt: "uv3d_softtouch", qty: 50, express: false })
-    ).toThrow("Brak progu cenowego");
+    ).toThrow("Brak ceny dla rodzaju");
     expect(() =>
       quoteWizytowki({
         family: "deluxe",
@@ -281,7 +281,7 @@ describe("Wizytówki DELUXE — cennik z Ustawień, 2 opcje × progi (D-110, D-1
         qty: 50,
         express: false,
       })
-    ).toThrow("Brak progu cenowego");
+    ).toThrow("Brak ceny dla rodzaju");
   });
 
   it("z progiem wpisanym w Ustawieniach liczy dokładnie wpisaną cenę (rozmiar nie jest wymiarem ceny)", () => {
@@ -341,7 +341,7 @@ describe("Wizytówki DELUXE — cennik z Ustawień, 2 opcje × progi (D-110, D-1
           qty: 50,
           express: false,
         })
-      ).toThrow("Brak progu cenowego");
+      ).toThrow("Brak ceny dla rodzaju");
     } finally {
       vi.unstubAllGlobals();
       resetPrices();
