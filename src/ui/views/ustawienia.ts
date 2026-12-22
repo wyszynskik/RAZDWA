@@ -377,6 +377,67 @@ export function parsePriceInput(raw: string): ParsedPriceInput {
 }
 
 /**
+ * Tekst pola ceny w tabeli (D-237): minimum 2 miejsca po kropce, a gdy wartość
+ * ma ich więcej — pełna dokładność do 6 (53 → "53.00", 0.125 → "0.125").
+ * Dzięki temu zapis bez edycji nie zaokrągla ułamków (stawki dopłat 0,125).
+ * Bez separatora tysięcy, zawsze kropka (format zapisu bez zmian).
+ *
+ * Exported for unit tests only.
+ */
+export function formatPriceForInput(value: number | null | undefined): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "";
+  // Przy 6 miejscach szum zmiennoprzecinkowy (0.1+0.2) znika, zera końcowe
+  // obcinamy nie niżej niż do 2 miejsc.
+  const fixed = value.toFixed(6);
+  const [intPart, fracPart = ""] = fixed.split(".");
+  let frac = fracPart;
+  while (frac.length > 2 && frac.endsWith("0")) frac = frac.slice(0, -1);
+  return `${intPart}.${frac}`;
+}
+
+export interface PriceFlushRow {
+  key: string;
+  label: string;
+  /** Tekst z pola w chwili flush. */
+  raw: string;
+  /** Tekst pokazany przy renderze wiersza (data-orig). */
+  orig: string;
+  /** Cena pochodna (priceFormula) — pole nieedytowalne, flush go nie dotyka. */
+  disabled: boolean;
+}
+
+export interface PriceFlushPlan {
+  updates: Array<{ key: string; value: number | null }>;
+  errors: Array<{ key: string; label: string }>;
+}
+
+/**
+ * Czysta decyzja flushInputs (D-237): cenę przepisujemy do `prices` TYLKO, gdy
+ * tekst pola różni się od tego, co pokazano (nietknięty wiersz nie dotyka
+ * prices — zapis bez edycji niczego nie zaokrągla). Zmieniony tekst przechodzi
+ * przez parsePriceInput. Błąd → wiersz trafia do `errors`, a gdy są jakiekolwiek
+ * błędy, `updates` jest puste: nic nie jest stosowane, dopóki wszystko nie jest
+ * poprawne (akcja zostaje przerwana przed zmianą stanu).
+ *
+ * Exported for unit tests only.
+ */
+export function planPriceFlush(rows: PriceFlushRow[]): PriceFlushPlan {
+  const updates: PriceFlushPlan["updates"] = [];
+  const errors: PriceFlushPlan["errors"] = [];
+  for (const row of rows) {
+    if (row.disabled || !row.key) continue;
+    if (row.raw.trim() === row.orig.trim()) continue;
+    const parsed = parsePriceInput(row.raw);
+    if (parsed.state === "blad") {
+      errors.push({ key: row.key, label: row.label });
+      continue;
+    }
+    updates.push({ key: row.key, value: parsed.value });
+  }
+  return { updates: errors.length > 0 ? [] : updates, errors };
+}
+
+/**
  * Dokładny duplikat nazwy podgrupy w tej samej kategorii (Etap 1b, R6, D-106).
  * Normalizacja wielkości liter, spacji i znaków diakrytycznych przez
  * slugifyKeySegment (to samo źródło, z którego powstaje techniczny prefiks),
@@ -4361,20 +4422,81 @@ export const UstawieniaView: View = {
       if (time && syncedAt) time.textContent = new Date(syncedAt).toLocaleString("pl-PL");
     }
 
-    function flushInputs(): void {
+    interface PriceFlushIssue {
+      key: string;
+      label: string;
+      input: HTMLInputElement;
+    }
+
+    // Stan błędu pola ceny w tabeli (D-237): aria-invalid + ramka + tekst pod
+    // polem powiązany aria-describedby. Tekst, nie sam kolor.
+    function setPriceFieldError(input: HTMLInputElement, key: string, invalid: boolean): void {
+      const hintId = `price-err-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      const existing = input.parentElement?.querySelector<HTMLElement>(".settings-price-error");
+      if (!invalid) {
+        input.removeAttribute("aria-invalid");
+        input.removeAttribute("aria-describedby");
+        input.classList.remove("settings-input--error");
+        existing?.remove();
+        return;
+      }
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", hintId);
+      input.classList.add("settings-input--error");
+      if (!existing) {
+        const hint = document.createElement("span");
+        hint.className = "settings-price-error";
+        hint.id = hintId;
+        hint.textContent = "Wpisz liczbę, np. 12,50";
+        input.insertAdjacentElement("afterend", hint);
+      }
+    }
+
+    // Zwraca listę błędnych cen. Przy niepustej liście NIC nie jest zmieniane
+    // (ani ceny, ani etykiety) — wywołujący ma przerwać akcję (D-237).
+    function flushInputs(): PriceFlushIssue[] {
       let variantLabelStaged = false;
-      container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-key]").forEach((row) => {
-        const priceInput = row.querySelector<HTMLInputElement>("input[data-field='unitPrice']");
+      const rowEls = Array.from(
+        container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-key]")
+      );
+      const flushRows = rowEls.map((row) => {
+        const input = row.querySelector<HTMLInputElement>("input[data-field='unitPrice']");
         const key = row.dataset.key ?? "";
-        const rawValue = (priceInput?.value ?? "").trim();
-        const parsedPrice = Number.parseFloat(rawValue);
-        const nextPrice: PriceValue =
-          rawValue === "" ? null : Number.isFinite(parsedPrice) ? parsedPrice : null;
+        const labelText = row
+          .querySelector<HTMLInputElement>("input[data-field='label']")
+          ?.value.trim();
+        return {
+          input,
+          row: {
+            key,
+            label: labelText || getPriceLabel(key),
+            raw: input?.value ?? "",
+            orig: input?.dataset.orig ?? input?.value ?? "",
+            disabled: !input || input.disabled,
+          } satisfies PriceFlushRow,
+        };
+      });
+      const plan = planPriceFlush(flushRows.map((r) => r.row));
+      const errorKeys = new Set(plan.errors.map((e) => e.key));
+      flushRows.forEach(({ input, row }) => {
+        if (input) setPriceFieldError(input, row.key, errorKeys.has(row.key));
+      });
+      if (plan.errors.length > 0) {
+        return plan.errors.flatMap((e) => {
+          const input = flushRows.find((r) => r.row.key === e.key)?.input;
+          return input ? [{ key: e.key, label: e.label, input }] : [];
+        });
+      }
+      plan.updates.forEach(({ key, value }) => {
+        prices[key] = value;
+        const input = flushRows.find((r) => r.row.key === key)?.input;
+        // Bez odświeżenia data-orig późniejsze „cofnięcie” do pierwotnego tekstu
+        // wyglądałoby na brak zmiany i cicho zostawiło nowszą cenę w prices.
+        if (input) input.dataset.orig = input.value.trim();
+      });
 
-        if (key) {
-          prices[key] = nextPrice;
-        }
-
+      rowEls.forEach((row) => {
+        const key = row.dataset.key ?? "";
         const labelInput = row.querySelector<HTMLInputElement>("input[data-field='label']");
         if (key && labelInput) {
           const rawLabel = labelInput.value.trim();
@@ -4415,7 +4537,37 @@ export const UstawieniaView: View = {
         }
       });
       if (variantLabelStaged) updateDraftIndicator();
+      return [];
     }
+
+    // Flush + komunikat błędu (D-237): true = można działać dalej, false =
+    // akcja ma zostać przerwana PRZED jakąkolwiek zmianą stanu / renderem.
+    function flushOrReport(): boolean {
+      const issues = flushInputs();
+      if (issues.length === 0) return true;
+      const first = issues[0];
+      const more = issues.length > 1 ? ` i jeszcze ${issues.length - 1}` : "";
+      showStatus(`Popraw cenę: „${first.label}”${more}. Wpisz liczbę, np. 12,50.`, "error", true);
+      first.input.focus();
+      first.input.scrollIntoView({ block: "center" });
+      return false;
+    }
+
+    container.addEventListener("input", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!(target instanceof HTMLInputElement) || target.dataset.field !== "unitPrice") return;
+      if (target.getAttribute("aria-invalid") !== "true") return;
+      if (parsePriceInput(target.value).state === "blad") return;
+      setPriceFieldError(target, target.closest<HTMLElement>("tr")?.dataset.key ?? "", false);
+      const msg = container.querySelector<HTMLElement>("#save-msg");
+      if (
+        msg &&
+        msg.textContent?.startsWith("Popraw cenę") &&
+        !container.querySelector("input[data-field='unitPrice'][aria-invalid='true']")
+      ) {
+        msg.style.display = "none";
+      }
+    });
 
     function renderTabs(): void {
       const tabsEl = container.querySelector<HTMLElement>("#category-tabs");
@@ -4440,7 +4592,7 @@ export const UstawieniaView: View = {
 
       tabsEl.querySelectorAll<HTMLButtonElement>("[data-cat]").forEach((button) => {
         button.addEventListener("click", () => {
-          flushInputs();
+          if (!flushOrReport()) return;
           activeCategory = button.dataset.cat ?? activeCategory;
           renderTabs();
           renderTable();
@@ -5258,9 +5410,7 @@ export const UstawieniaView: View = {
           ? typeof liveResolved === "number"
             ? liveResolved.toFixed(2)
             : ""
-          : typeof value === "number" && Number.isFinite(value)
-            ? value.toFixed(2)
-            : "";
+          : formatPriceForInput(value);
         const isUnresolvedFormula = Boolean(priceFormula) && typeof liveResolved !== "number";
 
         const rowClasses = ["settings-price-row"];
@@ -5312,7 +5462,7 @@ export const UstawieniaView: View = {
             ${priceFormula ? `<span class="settings-product-materialsize" style="display:block; font-size:0.8em; color:#7a8a9a;" title="Cena liczona na żywo od innego papieru">🔗 ${priceFormula.op === "percent" ? `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))}%` : `${priceFormula.value >= 0 ? "+" : ""}${escapeHtml(String(priceFormula.value))} zł`} od bazowego</span>` : ""}
           </td>
           <td class="settings-td-price">
-            <input data-field="unitPrice" type="number" step="0.01" min="0" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
+            <input data-field="unitPrice" type="text" inputmode="decimal" autocomplete="off" aria-label="${escapeHtml(`Cena: ${label}`)}" data-orig="${escapeHtml(displayPrice)}" value="${escapeHtml(displayPrice)}" placeholder="${isUnresolvedFormula ? "brak bazy" : "—"}" class="settings-input settings-input--price"${priceFormula ? ` disabled title="${isUnresolvedFormula ? "Brak progu bazowego dla tej ilości — sprawdź papier bazowy albo edytuj ręcznie po usunięciu formuły" : "Cena liczona na żywo — edytuj cenę papieru bazowego"}" style="${isUnresolvedFormula ? "border-color:#dc2626;color:#dc2626;" : "opacity:0.75;"}"` : ""}>
           </td>
           <td class="settings-td-del">
             ${
@@ -7152,7 +7302,7 @@ export const UstawieniaView: View = {
     });
 
     container.querySelector("#btn-add-row")?.addEventListener("click", () => {
-      flushInputs();
+      if (!flushOrReport()) return;
       const chosenCategoryId = addCategorySelect?.value || activeCategory;
       const chosenCategory = findOrCreateCategory(
         renderedCategories,
@@ -9032,7 +9182,7 @@ export const UstawieniaView: View = {
         return;
       }
       // Najpierw zbieramy niezapisane wartości z tabeli, żeby re-render ich nie zgubił.
-      flushInputs();
+      if (!flushOrReport()) return;
       restoreTombstonedKey(prices, key, value);
       showStatus(
         `✓ Przywrócono „${getPriceLabel(key)}” lokalnie. Kliknij „Zapisz cennik”, aby zapisać w arkuszu.`
@@ -10057,6 +10207,10 @@ export const UstawieniaView: View = {
       const saveBtn = container.querySelector<HTMLButtonElement>("#btn-save");
       const originalSaveLabel = saveBtn?.textContent ?? "💾 Zapisz cennik";
 
+      // Błędna cena przerywa zapis zanim przycisk zmieni stan i zanim pojawi się
+      // „Zapisywanie lokalnie…” (D-237); wpisany tekst zostaje w polu.
+      if (!flushOrReport()) return;
+
       // saveGuard.run() cicho pomija drugie wywołanie, dopóki poprzednie
       // trwa — to samo zabezpieczenie co przy PIN (router.ts), tu chroni
       // przed dwoma równoległymi catalog.save z dwóch szybkich kliknięć.
@@ -10075,7 +10229,6 @@ export const UstawieniaView: View = {
           // błąd z zupełnie innego, wcześniejszego zapisu fałszywie obniżyłby komunikat
           // sukcesu tutaj, mimo że TEN zapis się w pełni powiódł.
           resetLocalStorageWriteFailureFlag();
-          flushInputs();
 
           // Commit draft variant definitions do localStorage przed zapisem cennika.
           // _draftVariantDefs NIE jest czyszczone tutaj — dopiero po potwierdzeniu GAS.
@@ -10529,23 +10682,23 @@ export const UstawieniaView: View = {
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     }
 
-    function exportConfiguration(suffix = ""): void {
+    function exportConfiguration(suffix = ""): boolean {
       // Bez tego świeże wartości wpisane w widocznej tabeli, ale jeszcze nie
       // przepisane do `prices` (dzieje się to dopiero przy zmianie zakładki
       // albo "Zapisz cennik" — patrz flushInputs()), byłyby cicho pomijane w
       // kopii bezpieczeństwa.
-      flushInputs();
+      if (!flushOrReport()) return false;
       const file = buildConfigExport(collectConfigExportData());
       downloadConfigFile(
         serializeConfigExport(file),
         buildConfigExportFilename(new Date(), suffix)
       );
+      return true;
     }
 
     container.querySelector("#btn-config-export")?.addEventListener("click", () => {
       try {
-        exportConfiguration();
-        showStatus("✓ Pobrano kopię konfiguracji.");
+        if (exportConfiguration()) showStatus("✓ Pobrano kopię konfiguracji.");
       } catch (err) {
         showStatus(`✗ Nie udało się pobrać kopii: ${(err as Error)?.message ?? "błąd"}.`, "error");
       }
@@ -10577,6 +10730,10 @@ export const UstawieniaView: View = {
         showStatus(`✗ ${parsed.error}`, "error", true);
         return;
       }
+
+      // Błędna cena w tabeli: najpierw popraw, inaczej auto-kopia i import
+      // zgubiłyby wpisany tekst (D-237).
+      if (!flushOrReport()) return;
 
       const confirmed = confirm(
         "Wczytać kopię konfiguracji?\n\n" +

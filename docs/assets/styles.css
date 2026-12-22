@@ -1506,6 +1506,21 @@ body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
   text-align: right;
 }
 
+/* D-237: błąd ceny w tabeli — ramka + tekst pod polem (nie sam kolor). #b91c1c na białym ≈ 6,5:1. */
+.settings-input--price[aria-invalid="true"] {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.settings-price-error {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8em;
+  font-weight: 600;
+  color: #b91c1c;
+  text-align: right;
+}
+
 .settings-table tbody[data-category="zaproszenia"] .settings-input--price {
   min-height: 34px;
   padding: 6px 10px;

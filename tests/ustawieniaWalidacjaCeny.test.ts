@@ -57,11 +57,14 @@ describe("planPriceFlush", () => {
     expect(plan.updates).toEqual([{ key: "k1", value: expected }]);
   });
 
-  it.each([["-10"], ["12-5"], ["abc"], ["12zł"], ["1.2.3"]])("błędny „%s” → błąd, brak update", (raw) => {
-    const plan = planPriceFlush([row(raw, "99.00")]);
-    expect(plan.updates).toEqual([]);
-    expect(plan.errors).toEqual([{ key: "k1", label: "Pozycja 1" }]);
-  });
+  it.each([["-10"], ["12-5"], ["abc"], ["12zł"], ["1.2.3"]])(
+    "błędny „%s” → błąd, brak update",
+    (raw) => {
+      const plan = planPriceFlush([row(raw, "99.00")]);
+      expect(plan.updates).toEqual([]);
+      expect(plan.errors).toEqual([{ key: "k1", label: "Pozycja 1" }]);
+    }
+  );
 
   it("pola disabled (cena pochodna) są pomijane nawet przy innym tekście", () => {
     const plan = planPriceFlush([row("abc", "99.00", { disabled: true })]);
