@@ -24,7 +24,9 @@ import {
   isButtonGuardDisabled,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
+import { evaluatePriceMinimum, getPriceMinimumRule } from "../../core/priceMinimum";
 
 export const WycinanieFoliiView: View = {
   id: "wycinanie-folii",
@@ -107,8 +109,12 @@ export const WycinanieFoliiView: View = {
 
     const updateLegend = () => {
       const data = getPrice("wycinanieFolii") as any;
+      // D-236: gdy istnieje reguła „minimalna cena usługi”, legenda pokazuje jej kwotę;
+      // bez reguły bez zmian (literał z tabeli, domyślnie 30).
       const minRule =
-        (data?.rules ?? []).find((r: any) => r.type === "minimum" && r.unit === "pln")?.value ?? 30;
+        getPriceMinimumRule("wycinanie-folii")?.amount ??
+        (data?.rules ?? []).find((r: any) => r.type === "minimum" && r.unit === "pln")?.value ??
+        30;
       if (legendMinEl) legendMinEl.innerText = `${formatPLN(minRule)} / zlecenie`;
 
       // D-102: tombstone daje below/above=0 — legenda nigdy nie pokazuje "0,00 zł".
@@ -176,6 +182,7 @@ export const WycinanieFoliiView: View = {
         setFieldHint(colorHintEl, "Wybierz kolor/rodzaj folii, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
         blockedHints = [colorHintEl];
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         currentResult = null;
         currentOptions = null;
         return;
@@ -188,6 +195,7 @@ export const WycinanieFoliiView: View = {
         if (resultEl) resultEl.style.display = "none";
         setButtonGuarded(addBtn, false);
         blockedHints = [computedAreaInfo];
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         currentResult = null;
         currentOptions = null;
         return;
@@ -217,12 +225,22 @@ export const WycinanieFoliiView: View = {
           : `${areaM2.toFixed(2)} m² — brak ceny dla tego przedziału`;
       }
       if (resultEl) resultEl.style.display = "block";
-      setButtonGuarded(addBtn, isValid);
+      // D-236: minimum porównujemy z ceną SAMEJ usługi (basePrice: przed dopłatami i EXPRESS);
+      // cena „—” (D-102/D-224) nie dostaje komunikatu minimum. Cena nie jest podnoszona.
+      const minimumViolation = isValid
+        ? evaluatePriceMinimum("wycinanie-folii", result.basePrice)
+        : null;
+      const minimumNotice = updatePriceMinimumNotice(
+        resultEl,
+        resultEl,
+        minimumViolation?.message ?? null
+      );
+      setButtonGuarded(addBtn, isValid && !minimumViolation);
       setFieldHint(
         colorHintEl,
         isValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      blockedHints = isValid ? [] : [colorHintEl];
+      blockedHints = !isValid ? [colorHintEl] : minimumViolation ? [minimumNotice] : [];
       if (resultEl)
         updateSurchargeSummary(
           resultEl,
@@ -285,6 +303,7 @@ export const WycinanieFoliiView: View = {
       currentResult = null;
       currentOptions = null;
       if (resultEl) resultEl.style.display = "none";
+      updatePriceMinimumNotice(resultEl, resultEl, null);
       setFieldHint(colorHintEl, "Wybierz kolor/rodzaj folii, aby zobaczyć cenę.");
       setButtonGuarded(addBtn, false);
       blockedHints = [colorHintEl];

@@ -39,7 +39,9 @@ export interface PriceMinimumViolation {
 export function getPriceMinimumRule(categoryId: string): PriceMinimumRule | null {
   const def = getSurchargeDefinitions().find(
     (s) =>
-      s.kind === "minimum" && s.id === priceMinimumRuleId(categoryId) && s.categoryIds.includes(categoryId)
+      s.kind === "minimum" &&
+      s.id === priceMinimumRuleId(categoryId) &&
+      s.categoryIds.includes(categoryId)
   );
   if (!def || !Number.isFinite(def.amount) || def.amount <= 0) return null;
   return { amount: def.amount, message: def.message ?? "" };

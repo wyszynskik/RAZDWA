@@ -109,9 +109,13 @@ describe("priceMinimum — logika czysta (D-236)", () => {
       `Minimalna cena tej usługi to ${formatPLN(30)}, zwiększ rozmiar obszaru wycinania.`
     );
     expect(formatPriceMinimumMessage(MSG, 30)).toContain(formatPLN(30));
-    expect(formatPriceMinimumMessage("", 30)).toBe(`Minimalna cena tej usługi to ${formatPLN(30)}.`);
+    expect(formatPriceMinimumMessage("", 30)).toBe(
+      `Minimalna cena tej usługi to ${formatPLN(30)}.`
+    );
     setRule(30, "");
-    expect(evaluatePriceMinimum(CAT, 1)?.message).toBe(`Minimalna cena tej usługi to ${formatPLN(30)}.`);
+    expect(evaluatePriceMinimum(CAT, 1)?.message).toBe(
+      `Minimalna cena tej usługi to ${formatPLN(30)}.`
+    );
   });
 });
 
@@ -201,7 +205,14 @@ describe("kodek legend — typ minimum", () => {
 
   it("buildUpdatedSurchargeVariant zachowuje typ i komunikat", () => {
     const v = buildPriceMinimumVariant(CAT, MSG);
-    const updated = buildUpdatedSurchargeVariant(v, v.label, [CAT], undefined, undefined, "Nowa {kwota}");
+    const updated = buildUpdatedSurchargeVariant(
+      v,
+      v.label,
+      [CAT],
+      undefined,
+      undefined,
+      "Nowa {kwota}"
+    );
     expect(decodeSurchargeLegend(updated.legend).kind).toBe("minimum");
     expect(decodeSurchargeLegend(updated.legend).message).toBe("Nowa {kwota}");
   });
