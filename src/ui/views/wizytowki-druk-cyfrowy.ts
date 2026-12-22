@@ -2,7 +2,17 @@ import { View, ViewContext } from "../types";
 import { quoteWizytowki } from "../../categories/wizytowki-druk-cyfrowy";
 import { formatPLN } from "../../core/money";
 import { mergeStoredQuantityTable, resolveStoredPrice } from "../../core/compat";
-import { deluxeStoragePrefix, type DeluxeOpt } from "../../core/compat-logic";
+import {
+  deluxeStoragePrefix,
+  isWizytowkiNoPriceError,
+  type DeluxeOpt,
+} from "../../core/compat-logic";
+import {
+  EXPRESS_RATE_DEFAULT,
+  EXPRESS_RATE_KEY,
+  SATYNA_RATE_DEFAULT,
+  SATYNA_RATE_KEY,
+} from "../../core/satynaPricing";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -131,12 +141,44 @@ export function buildDeluxeOptionsHint(args: {
   qty: number;
   size: string;
   express: boolean;
+  expressRate?: number;
   surchargeNames?: string | null;
 }): string {
   const parts: string[] = [`${args.qty} szt`, `${args.size} mm`];
-  if (args.express) parts.push("EXPRESS (+20%)");
+  if (args.express) parts.push(formatExpressLabel(args.expressRate));
   if (args.surchargeNames) parts.push(args.surchargeNames);
   return parts.join(", ");
+}
+
+/** Opis pozycji koszyka dla Standard/Foliowane/SoftTouch. Czysta funkcja. */
+export function buildStandardOptionsHint(args: {
+  qty: number;
+  size: string;
+  paperLabel: string;
+  express: boolean;
+  expressRate?: number;
+  surchargeNames?: string | null;
+}): string {
+  const parts: string[] = [`${args.qty} szt`, `${args.size} mm`, args.paperLabel];
+  if (args.express) parts.push(formatExpressLabel(args.expressRate));
+  if (args.surchargeNames) parts.push(args.surchargeNames);
+  return parts.join(", ");
+}
+
+// Procent EXPRESS z AKTUALNEJ stawki (modifier-express), nie na sztywno „20%”.
+function formatExpressLabel(expressRate: number = EXPRESS_RATE_DEFAULT): string {
+  return `EXPRESS (+${Math.round(expressRate * 100)}%)`;
+}
+
+// Stawki czytane przy każdym użyciu — zmiana po prices-updated ma być widoczna
+// bez przeładowania strony (wcześniej: raz przy montażu widoku).
+const readSatinRate = (): number => resolveStoredPrice(SATYNA_RATE_KEY, SATYNA_RATE_DEFAULT);
+const readExpressRate = (): number => resolveStoredPrice(EXPRESS_RATE_KEY, EXPRESS_RATE_DEFAULT);
+
+/** Wiersze legendy: pusta tabela → jeden wiersz z „—” w każdej komórce (D-102). */
+function legendRowsHtml(rows: string[], columns: number): string {
+  if (rows.length) return rows.join("");
+  return `<tr>${"<td>—</td>".repeat(columns)}</tr>`;
 }
 
 const parseQtyFromKey = (key: string): number | null => {
@@ -277,8 +319,8 @@ export const WizytowkiView: View = {
         .filter((n) => Number.isFinite(n))
         .sort((a, b) => a - b);
 
-      legendFoliowaneRows.innerHTML = qtyListMatt
-        .map((qty) => {
+      legendFoliowaneRows.innerHTML = legendRowsHtml(
+        qtyListMatt.map((qty) => {
           const p85matt = resolveStoredPrice(
             `wizytowki-85x55-matt_gloss-${qty}szt`,
             Number(table85matt[qty] ?? 0)
@@ -288,8 +330,9 @@ export const WizytowkiView: View = {
             Number(table90matt[qty] ?? 0)
           );
           return `<tr><td>${qty}</td><td>${formatWizytowkiLegendPrice(p85matt)}</td><td>${formatWizytowkiLegendPrice(p90matt)}</td></tr>`;
-        })
-        .join("");
+        }),
+        3
+      );
 
       if (!legendSoftouchRows) return;
       const table85soft = mergeStoredQuantityTable(
@@ -307,8 +350,8 @@ export const WizytowkiView: View = {
         .filter((n) => Number.isFinite(n))
         .sort((a, b) => a - b);
 
-      legendSoftouchRows.innerHTML = qtyListSoft
-        .map((qty) => {
+      legendSoftouchRows.innerHTML = legendRowsHtml(
+        qtyListSoft.map((qty) => {
           const p85soft = resolveStoredPrice(
             `wizytowki-85x55-softtouch-${qty}szt`,
             Number(table85soft[qty] ?? 0)
@@ -318,8 +361,9 @@ export const WizytowkiView: View = {
             Number(table90soft[qty] ?? 0)
           );
           return `<tr><td>${qty}</td><td>${formatWizytowkiLegendPrice(p85soft)}</td><td>${formatWizytowkiLegendPrice(p90soft)}</td></tr>`;
-        })
-        .join("");
+        }),
+        3
+      );
     };
 
     // Legenda DELUXE pokazuje WYŁĄCZNIE aktywną opcję (jedna tabela: ilość +
@@ -342,20 +386,18 @@ export const WizytowkiView: View = {
         .filter((n) => Number.isFinite(n))
         .sort((a, b) => a - b);
       legendDeluxeEl.style.display = "";
-      legendDeluxeRows.innerHTML = qtyList
-        .map((qty) => {
+      legendDeluxeRows.innerHTML = legendRowsHtml(
+        qtyList.map((qty) => {
           const p = resolveStoredPrice(`${prefix}${qty}szt`, Number(table[qty] ?? 0));
           return `<tr><td>${qty}</td><td>${formatWizytowkiLegendPrice(p)}</td></tr>`;
-        })
-        .join("");
+        }),
+        2
+      );
     };
 
     let currentResult: any = null;
     let currentOptions: any = null;
     let blockedHints: (HTMLElement | null)[] = [familyHint];
-
-    const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
-    const expressRate = resolveStoredPrice("modifier-express", 0.2);
 
     const renderBreakdown = (result: any, options: any, isSatin: boolean) => {
       const lines = buildWizytowkiBreakdownRows({
@@ -366,8 +408,8 @@ export const WizytowkiView: View = {
         size: options.size,
         isSatin,
         express: !!options.express,
-        satinRate,
-        expressRate,
+        satinRate: readSatinRate(),
+        expressRate: readExpressRate(),
       });
       if (breakdownLines) renderBreakdownRows(breakdownLines, lines);
       if (breakdownDisplay) breakdownDisplay.style.display = "block";
@@ -377,6 +419,31 @@ export const WizytowkiView: View = {
       if (resultDisplay) resultDisplay.style.display = "none";
       if (breakdownDisplay) breakdownDisplay.style.display = "none";
       if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
+    };
+
+    // Brak ceny rodzaju (D-102): wynik widoczny z „—”, koszyk zablokowany,
+    // komunikat pod polem (Rodzaj albo ilość opcji DELUXE) — to nie błąd ilości.
+    const showNoPrice = (message: string, hintEl: HTMLElement | null) => {
+      renderPriceResult({
+        totalPrice: null,
+        totalEl: totalPriceSpan ?? null,
+        unitEl: unitPriceSpan ?? null,
+        button: addToCartBtn ?? null,
+        hintEl,
+        unavailableHint: message,
+      });
+      if (billedQtyHint) billedQtyHint.innerText = "";
+      if (tierHint) tierHint.innerText = "";
+      if (expressHint) expressHint.style.display = "none";
+      if (satinHint) satinHint.style.display = "none";
+      if (breakdownDisplay) breakdownDisplay.style.display = "none";
+      if (resultDisplay) {
+        resultDisplay.style.display = "block";
+        updateSurchargeSummary(resultDisplay, resultDisplay, []);
+      }
+      currentResult = null;
+      currentOptions = null;
+      blockedHints = [hintEl];
     };
 
     const calculateDeluxe = () => {
@@ -443,6 +510,10 @@ export const WizytowkiView: View = {
           );
         ctx.updateLastCalculated(totalPrice, "Wizytówki");
       } catch (err) {
+        if (isWizytowkiNoPriceError(err)) {
+          showNoPrice(err.message, hint);
+          return;
+        }
         hideResult();
         currentResult = null;
         currentOptions = null;
@@ -526,7 +597,13 @@ export const WizytowkiView: View = {
 
         ctx.updateLastCalculated(totalPrice, "Wizytówki");
       } catch (err) {
+        if (isWizytowkiNoPriceError(err)) {
+          showNoPrice(err.message, familyHint);
+          return;
+        }
         hideResult();
+        currentResult = null;
+        currentOptions = null;
         const msg =
           err instanceof Error ? err.message : "Nie udało się obliczyć ceny dla wybranych opcji.";
         setFieldHint(qtyHint, msg);
@@ -637,6 +714,7 @@ export const WizytowkiView: View = {
               qty: currentOptions.qty,
               size: currentOptions.size ?? "85x55",
               express: currentOptions.express,
+              expressRate: readExpressRate(),
               surchargeNames,
             }),
             payload: currentResult,
@@ -646,17 +724,10 @@ export const WizytowkiView: View = {
           const paperLabel = pv.startsWith("satyna_")
             ? `Satyna ${pv.slice(7)}g`
             : `Kreda ${pv.slice(6)}g`;
-          const parts: string[] = [
-            `${currentOptions.qty} szt`,
-            `${sizeSelect.value} mm`,
-            paperLabel,
-          ];
-          if (currentOptions.express) parts.push("EXPRESS (+20%)");
           const surchargeNames = formatCheckedSurchargeNames(
             "wizytowki",
             currentOptions.checkedSurchargeIds ?? []
           );
-          if (surchargeNames) parts.push(surchargeNames);
 
           ctx.cart.addItem({
             id: `wizytowki-${Date.now()}`,
@@ -672,7 +743,14 @@ export const WizytowkiView: View = {
             unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
             isExpress: currentOptions.express,
             totalPrice: currentResult.totalPrice,
-            optionsHint: parts.join(", "),
+            optionsHint: buildStandardOptionsHint({
+              qty: currentOptions.qty,
+              size: sizeSelect.value,
+              paperLabel,
+              express: currentOptions.express,
+              expressRate: readExpressRate(),
+              surchargeNames,
+            }),
             payload: currentResult,
           });
         }
