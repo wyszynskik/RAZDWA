@@ -29,10 +29,15 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Przed / po:**
   - „-10” w tabeli: zapis −10 → komunikat, focus, stara cena.
   - „12-5”: pole `number` puste → null, cena znika bez słowa → komunikat, tekst zostaje.
-  - „12,5” (przeglądarka z angielskim językiem): ryzyko 125 → 12,5 (pole tekstowe).
+  - „12,5” wpisane klawiaturą w polu `type=number`: błąd 125 (potwierdzony na main w Chromium z en-US i pl-PL: zakładka Banner, wpis klawiaturą, zapis) → 12,5 (pole tekstowe).
   - 0,125 / 0,085 przy zapisie bez edycji: 0,13 / 0,09 → bez zmian.
   - Próg „abc” w „Dodaj materiał”/„Dodaj papier”: pominięty po cichu → komunikat „Próg N”.
   - Puste pole i 0: null / 0, „do uzupełnienia” → bez zmian.
+- **F. Flush przed innymi akcjami panelu (dokończenie):** wpisana, niezapisana cena (i etykieta) nie ginie, gdy admin zrobi coś innego niż „Zapisz”. `flushOrReport()` jest przed pierwszą zmianą stanu w: ✕ wiersza, usunięciu pustej podgrupy, ✕ w „Pozycje bez zakładki”, zmianie `#new-price-category`, zmianie nazwy podgrupy, „Dodaj materiał”, „Dodaj papier”, dodaniu i usunięciu formatu CAD, usunięciu materiału, dodaniu / edycji / ✕ dopłaty globalnej i dodaniu / edycji / ✕ minimalnej ceny (edycja i ✕ idą przez `updateGlobalSurcharge` / `removeGlobalSurcharge`). Tam, gdzie jest `confirm`: najpierw zgoda, potem flush, potem zmiana; anulowanie niczego nie zmienia.
+  - ✕ wiersza i ✕ dopłaty przekazują klucz usuwanego wiersza (`flushOrReport(klucz)`): jego cena i etykieta nie są walidowane ani zapisywane, więc „abc” w usuwanym wierszu nie blokuje usunięcia, a usunięty klucz nie wraca przez flush. Błąd w INNYM wierszu przerywa akcję.
+  - Zmiana `#new-price-category` przy błędnej cenie: selektor wraca do aktywnej kategorii, tabela się nie zmienia.
+  - Edycja dopłaty / minimum: wartość z formularza edycji wygrywa z tekstem w wierszu tabeli tego samego klucza (wiersz stawki jest pomijany we flushu, potem nadpisany renderem).
+  - **Bez flush (świadomie zastępują dane):** „Pobierz ceny z arkusza” i bootstrap z arkusza, „Przywróć” (reset), render po imporcie, render po zapisie, odświeżenie po zdarzeniu `storage` z innej karty, start na pustym urządzeniu. Martwy `#btn-add-wlepki-tier` nie ruszany.
 - **Dowód:** zapis bez edycji na fabrycznym cenniku po przejściu przez wszystkie zakładki: 0 zmienionych wartości względem `prices.json` (e2e). 91 kluczy „dopisanych” to klucze Zaproszeń wyliczane przez `loadPrices`, nie przez flush.
 - **Czego NIE zmienia:** formatu danych, GAS, `prices.json`, kalkulatorów, pól ilości / od–do / długości / %.
 - **Poza zakresem:** zamiana ułamka na procenty w „Dopłatach globalnych”; kontrola zakresu min–max dla kwoty domyślnej (luka D-235); reguła „> 0” dla `modifier-dyn-minimum-*` (D-236); naprawa cen już zaokrąglonych w arkuszu klientki; lista gramatur; etykiety. Niezrenderowany kod `#btn-add-wlepki-tier` (pole `#wlepki-tier-price` nie istnieje w szablonie) — nie ruszany.
