@@ -17,6 +17,20 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-238 Wizytówki: „—” przy braku ceny rodzaju, walidacja ilości, siatka na produkcyjnej funkcji
+
+- **Data:** 2026-12-22 (zadanie Karola: audyt Wizytówek, fałszywy alarm „24 punkty z błędem” w siatce).
+- **Decyzja:** pracownik, który wybierze Foliowane, SoftTouch albo DELUXE bez cen w cenniku, widzi „—”, zablokowany koszyk i komunikat, że brakuje ceny rodzaju (nie że ilość jest zła). Testy i siatka regresji liczą funkcją, której używa aplikacja.
+- **A. Silnik (`calculateBusinessCards`):** ilość niebędąca liczbą całkowitą ≥ 1 (NaN, 0, ujemna, ułamek) → „Ilość musi być liczbą całkowitą co najmniej 1.” (dotąd NaN dawał cenę ostatniego progu, 0/−5/33,5 cenę pierwszego; formularz tego nie przepuszczał). Pusta tabela rodzaju → `WizytowkiNoPriceError`: „Brak ceny dla rodzaju Foliowane (85×55) w cenniku.” (analogicznie SoftTouch, Standard, „DELUXE – UV 3D + SOFTTOUCH”, „DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH”). Progi, interpolacja, clamp poniżej pierwszego progu i cena/szt × ilość nad najwyższym (D-110) bez zmian. Cena nigdy nie jest brana z innego rodzaju ani rozmiaru.
+- **B. Widok:** przy `WizytowkiNoPriceError` wynik jest widoczny z „—” (`renderPriceResult` z `totalPrice: null`), koszyk `aria-disabled`, komunikat pod polem Rodzaj (Standard/Foliowane/SoftTouch) albo pod polem ilości opcji (DELUXE). Rozbicie ukryte. Inne błędy jak dotąd; w gałęzi standard catch zeruje `currentResult` i `currentOptions` (jak DELUXE). Pusta legenda Foliowane/SoftTouch/DELUXE = jeden wiersz z „—” w każdej komórce. Żadna opcja wyboru nie znika.
+- **C. Stawki:** satyna i EXPRESS czytane przy każdym renderze rozbicia i przy dodaniu do koszyka (dotąd raz przy montażu, więc po `prices-updated` rozbicie pokazywało „20% × …” przy stawce 30%). Opis koszyka „EXPRESS (+N%)” bierze N z aktualnej stawki (domyślnie 20%).
+- **D. Testy:** blok Wizytówek w `siatkaDoplaty.test.ts` woła produkcyjny `quoteWizytowki` (Standard/Foliowane/SoftTouch × 2 rozmiary × 9 ilości × satyna × EXPRESS + DELUXE 2 opcje × 4 ilości × EXPRESS); brak ceny rodzaju = `BRAK_CENY`, inne wyjątki `ERR:`. `wizytowki.test.ts` przeniesiony na produkcyjną funkcję: nad najwyższym progiem cena/szt × ilość (2000 szt 85×55 = 580 zł, 1500 szt 90×50 = 450 zł) — to opis tego, co klient już dziś dostaje; stara płaska cena (290/300 zł) wynikała z nieużywanej funkcji `categories/wizytowki.ts` (@deprecated, zostaje w repo bez importów produkcyjnych).
+- **Przed / po (zrzut 232 punktów produkcyjnego `quoteWizytowki`):** 72 kwoty (Standard) identyczne, 0 różnic liczbowych; 160 punktów bez ceny rodzaju zmienia tylko tekst błędu („Brak progu cenowego dla takiej ilości.” → „Brak ceny dla rodzaju …”). Reszta siatki (1285 kluczy) bez zmian.
+- **Smoke „wizytowki DELUXE” (flake):** przyczyna to przeładowanie strony w świeżym kontekście po wyborze rodzaju (`init.js`: `controllerchange` po pierwszej rejestracji SW; `cache-buster.js`: czyszczenie cache + `location.reload()`). Test stubuje rejestrację SW i nie ładuje cache-bustera; bez zmiany timeoutów. 140/140 zielonych (w tym 3 × 40 przy 6 workerach, gdzie wcześniej padało ok. 10%).
+- **Czego NIE zmienia:** `prices.json`, schematu danych, GAS, kwot dla poprawnych ilości, `renderPriceResult`, `setButtonGuarded`, `finalizeSatynaPrice`, innych kategorii.
+- **Poza zakresem:** ukrywanie rodzajów bez cen, zmiana modelu cen, różnicowanie papieru 300g/350g, ostrzeżenie o jednym progu w Ustawieniach, ✕ EXPRESS, etykiety kluczy w Ustawieniach.
+- **Rozszerza:** D-102, D-110, D-204, D-213.
+
 ### D-237 Ustawienia: cena zapisuje się dokładnie taka, jaką wpisano, albo wcale (walidacja i dokładność pola ceny)
 
 - **Data:** 2026-12-22 (zadanie Karola: audyt pól cen w Ustawieniach).
