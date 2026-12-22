@@ -4454,11 +4454,14 @@ export const UstawieniaView: View = {
 
     // Zwraca listę błędnych cen. Przy niepustej liście NIC nie jest zmieniane
     // (ani ceny, ani etykiety) — wywołujący ma przerwać akcję (D-237).
-    function flushInputs(): PriceFlushIssue[] {
+    function flushInputs(excludeKey?: string): PriceFlushIssue[] {
       let variantLabelStaged = false;
+      // excludeKey: wiersz właśnie usuwany (✕) — jego cena i etykieta nie są
+      // walidowane ani zapisywane, żeby „abc” w usuwanym wierszu nie blokowało
+      // usunięcia i klucz nie wracał do prices.
       const rowEls = Array.from(
         container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-key]")
-      );
+      ).filter((row) => !excludeKey || row.dataset.key !== excludeKey);
       const flushRows = rowEls.map((row) => {
         const input = row.querySelector<HTMLInputElement>("input[data-field='unitPrice']");
         const key = row.dataset.key ?? "";
@@ -4542,8 +4545,8 @@ export const UstawieniaView: View = {
 
     // Flush + komunikat błędu (D-237): true = można działać dalej, false =
     // akcja ma zostać przerwana PRZED jakąkolwiek zmianą stanu / renderem.
-    function flushOrReport(): boolean {
-      const issues = flushInputs();
+    function flushOrReport(excludeKey?: string): boolean {
+      const issues = flushInputs(excludeKey);
       if (issues.length === 0) return true;
       const first = issues[0];
       const more = issues.length > 1 ? ` i jeszcze ${issues.length - 1}` : "";
@@ -5506,6 +5509,8 @@ export const UstawieniaView: View = {
           // Dopłata globalna: ✕ usuwa CAŁĄ dopłatę (stawkę + wariant), nie samą
           // stawkę — ta sama funkcja co select „Usuń" i ✕ listy.
           if (key.startsWith("modifier-dyn-")) {
+            // Flush (z pominięciem usuwanego wiersza) jest w removeGlobalSurcharge,
+            // po potwierdzeniu.
             removeGlobalSurcharge(key.slice("modifier-dyn-".length));
             return;
           }
@@ -5523,6 +5528,8 @@ export const UstawieniaView: View = {
             )
               return;
           } else if (useTombstone ? !confirmTombstone(label) : !confirmDelete(label)) return;
+          // Zgoda → flush cudzych wierszy (bez usuwanego) → dopiero zmiana (D-237).
+          if (!flushOrReport(key)) return;
           delete prices[key];
           delete customPriceLabels[key];
           deleteVariantDefinition(key);
@@ -5552,10 +5559,12 @@ export const UstawieniaView: View = {
               (s) => s.value === prefix
             );
             if (!stillEmpty) {
+              if (!flushOrReport()) return;
               renderTable();
               return;
             }
             if (!confirmDelete(button.dataset.label || prefix)) return;
+            if (!flushOrReport()) return;
             const groups = customPriceSubgroups[active.id];
             if (groups) delete groups[prefix];
             renderTabs();
@@ -5680,6 +5689,8 @@ export const UstawieniaView: View = {
             const key = button.dataset.key ?? "";
             if (!key) return;
             if (!confirmDelete(button.dataset.label || key)) return;
+            // Wiersze „bez zakładki” nie mają pól ceny; flush chroni wpisy z tabeli.
+            if (!flushOrReport()) return;
             const variant = getVariantDefinitions().find((v) => v.key === key);
             delete prices[key];
             delete customPriceLabels[key];
@@ -6774,6 +6785,7 @@ export const UstawieniaView: View = {
     });
 
     renameSubgroupSaveBtn?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const chosenCatId = addCategorySelect?.value || activeCategory;
       const prefix = addPrefixSelect?.value ?? "";
       const newLabel = renameSubgroupInput?.value ?? "";
@@ -7152,6 +7164,11 @@ export const UstawieniaView: View = {
     }
 
     addCategorySelect?.addEventListener("change", () => {
+      if (!flushOrReport()) {
+        // Błędna cena: selektor wraca do aktywnej kategorii, tabela bez zmian.
+        addCategorySelect.value = activeCategory;
+        return;
+      }
       activeCategory = addCategorySelect.value || activeCategory;
       renderTabs();
       renderTable();
@@ -8296,6 +8313,7 @@ export const UstawieniaView: View = {
       ?.addEventListener("click", addMaterialTierRow);
 
     container.querySelector("#btn-add-material")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const name = (materialNameInput?.value ?? "").trim();
       if (!name) {
         showAddErrorModal("⚠️ Wpisz nazwę materiału.", materialNameInput);
@@ -8641,6 +8659,7 @@ export const UstawieniaView: View = {
     });
 
     container.querySelector("#btn-add-cad-format")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const nameInput = container.querySelector<HTMLInputElement>("#new-cad-format-name");
       const baseLengthInput = container.querySelector<HTMLInputElement>(
         "#new-cad-format-base-length"
@@ -8829,6 +8848,7 @@ export const UstawieniaView: View = {
       if (!confirmDelete(materialLabel)) {
         return;
       }
+      if (!flushOrReport()) return;
 
       const assignmentKey = buildMaterialAssignmentKey(categoryId, materialId);
       const tierPrefix = materialTierKeyPrefix(categoryId, materialId);
@@ -8883,6 +8903,7 @@ export const UstawieniaView: View = {
       if (!confirmDelete(formatLabel)) {
         return;
       }
+      if (!flushOrReport()) return;
 
       const keysToDelete = [
         cadBaseLengthKey(formatId),
@@ -9294,6 +9315,7 @@ export const UstawieniaView: View = {
     refreshSurchargeList();
 
     container.querySelector("#btn-add-surcharge")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const name = (surchargeNameInput?.value ?? "").trim();
       if (!name) {
         showAddErrorModal("⚠️ Wpisz nazwę dopłaty.", surchargeNameInput);
@@ -9446,8 +9468,10 @@ export const UstawieniaView: View = {
         return;
       }
 
-      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       const rateKey = surchargeRateKey(surchargeId);
+      // Zgoda → flush (bez usuwanego wiersza stawki) → dopiero zmiana (D-237).
+      if (!flushOrReport(rateKey)) return;
+      if (editingSurchargeId === surchargeId) editingSurchargeId = null;
       if (rateKey in prices) {
         delete prices[rateKey];
         delete customPriceLabels[rateKey];
@@ -9562,6 +9586,9 @@ export const UstawieniaView: View = {
       // Wartość klucza: ułamek (typ %) albo kwota w zł (typ zł × ilość) — typ niezmienny.
       const percent = row.kind !== "percent" ? amount : next.percent / 100;
       const rateKey = surchargeRateKey(surchargeId);
+      // Flush cudzych wierszy; wiersz tej stawki pomijamy, żeby wartość z formularza
+      // edycji wygrała z tekstem w tabeli (D-237). "" = akcja przerwana.
+      if (!flushOrReport(rateKey)) return "";
       prices[rateKey] = percent;
 
       if (draft) {
@@ -9809,6 +9836,7 @@ export const UstawieniaView: View = {
     }
 
     container.querySelector("#btn-add-price-minimum")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const catEl = container.querySelector<HTMLSelectElement>("#new-pm-category");
       const amountEl = container.querySelector<HTMLInputElement>("#new-pm-amount");
       const messageEl = container.querySelector<HTMLTextAreaElement>("#new-pm-message");
@@ -10045,6 +10073,7 @@ export const UstawieniaView: View = {
     }
 
     container.querySelector("#btn-add-bulk-paper")?.addEventListener("click", () => {
+      if (!flushOrReport()) return;
       const paperName = (bulkPaperNameInput?.value ?? "").trim();
       if (!paperName) {
         showStatus("⚠️ Wpisz nazwę papieru.", "error");
