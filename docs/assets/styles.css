@@ -4603,6 +4603,14 @@ details[open] > .settings-wizard-header--collapsible::after {
     grid-template-columns: 1fr;
   }
 }
+/* D-243: reguła „#viewContainer .form label” (15px) bije same klasy — nazwa karty i etykiety
+   pól ilości/kwoty mają trzymać 13px / 1.35 we wszystkich formularzach. */
+#viewContainer .surcharge-grid .surcharge-option,
+#viewContainer .surcharge-qty-card .surcharge-qty-label,
+#viewContainer .surcharge-amount-card .surcharge-amount-label {
+  font-size: 13px;
+  line-height: 1.35;
+}
 /* D-234: dopłata „+zł × ilość” — karta + pole ilości pod nią (widoczne po zaznaczeniu).
    Pole zostaje w DOM po odznaczeniu, żeby wpisana ilość wróciła po ponownym zaznaczeniu. */
 .surcharge-qty-card {
