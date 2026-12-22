@@ -4556,6 +4556,16 @@ export const UstawieniaView: View = {
       return false;
     }
 
+    // Czy w tabeli jest cena wpisana i jeszcze niezflushowana (tekst ≠ data-orig).
+    // Bez flushu: flush w połowie pisania zapisałby niepełną liczbę (D-237).
+    function hasUnflushedPrice(): boolean {
+      return Array.from(
+        container.querySelectorAll<HTMLInputElement>(
+          "tbody tr[data-key] input[data-field='unitPrice']:not([disabled])"
+        )
+      ).some((input) => input.value.trim() !== (input.dataset.orig ?? input.value).trim());
+    }
+
     container.addEventListener("input", (event) => {
       const target = event.target as HTMLElement | null;
       if (!(target instanceof HTMLInputElement) || target.dataset.field !== "unitPrice") return;
@@ -10359,8 +10369,12 @@ export const UstawieniaView: View = {
           showStatus("⏳ Synchronizuję pamięć podręczną cen (IndexedDB)…", "pending", true);
           await reconcilePriceStore(persisted);
 
-          renderTabs();
-          renderTable();
+          // Admin mógł zacząć pisać w trakcie zapisu: przerysowanie skasowałoby
+          // wpis (D-237). Wtedy tabela zostaje, wpis czeka na kolejny „Zapisz".
+          if (!hasUnflushedPrice()) {
+            renderTabs();
+            renderTable();
+          }
           syncAddCategorySelection();
           ctx?.emit?.("prices-updated", { timestamp: Date.now() });
 

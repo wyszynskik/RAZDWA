@@ -170,6 +170,30 @@ test.describe("Ustawienia — niezapisana cena nie ginie przy innych akcjach (D-
     await expect(priceInput(page, a)).toHaveValue("77");
   });
 
+  test("wpis w trakcie zapisu: przerysowanie po zapisie nie kasuje nowszej ceny", async ({
+    page,
+  }) => {
+    const [a] = await twoRows(page);
+    const input = priceInput(page, a);
+    await typeInto(input, "15");
+    await page.evaluate(async (key) => {
+      const field = document.querySelector<HTMLInputElement>(
+        `#prices-tbody tr[data-key="${key}"] input[data-field="unitPrice"]`
+      );
+      document.querySelector<HTMLButtonElement>("#btn-save")?.click();
+      await Promise.resolve();
+      if (field) {
+        field.value = "0.09";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }, a);
+    await expect(page.locator("#save-msg")).not.toContainText("⏳");
+    await expect(input).toHaveValue("0.09");
+    expect((await savedKeys(page))[a]).toBe(15);
+    await page.click("#btn-save");
+    await expect.poll(async () => (await savedKeys(page))[a]).toBe(0.09);
+  });
+
   test.describe("dopłaty globalne", () => {
     async function addSurcharge(page: Page, name: string): Promise<void> {
       await page.evaluate(() => {
