@@ -55,18 +55,22 @@ async function snapshot(withOverrides: boolean): Promise<Grid> {
       const v = fn();
       out[k] = typeof v === "number" || typeof v === "string" ? v : JSON.stringify(v);
     } catch (e) {
-      out[k] = `ERR:${(e as Error).message}`;
+      // Brak ceny rodzaju (D-102/D-238) to stan oczekiwany, nie błąd silnika.
+      out[k] = isWizytowkiNoPriceError(e) ? "BRAK_CENY" : `ERR:${(e as Error).message}`;
     }
   };
 
   const logic = await import("../src/core/compat-logic");
+  const { isWizytowkiNoPriceError } = logic;
   const skan = await import("../src/categories/druk-a4-a3-skan");
   const wl = await import("../src/categories/wlepki-naklejki");
   const zap = await import("../src/categories/zaproszenia-kreda");
   const dyp = await import("../src/categories/dyplomy");
   const vou = await import("../src/categories/vouchery");
   const ulo = await import("../src/categories/ulotki-cyfrowe-jednostronne");
-  const wiz = await import("../src/categories/wizytowki");
+  // Produkcyjny quoteWizytowki (ten, którego używa widok), nie stara funkcja
+  // categories/wizytowki.ts — ta nie czyta kluczy z Ustawień.
+  const wiz = await import("../src/categories/wizytowki-druk-cyfrowy");
   const plak = await import("../src/categories/plakaty");
 
   // Druk A4/A3: zadruk >25% w pełnej siatce stron × trybów × formatów
@@ -192,13 +196,31 @@ async function snapshot(withOverrides: boolean): Promise<Grid> {
           put(`ulo|${format}|${qty}|${isSatin}|${express}`, () =>
             ulo.quoteJednostronne({ qty, format, express, isSatin })
           );
-  for (const format of ["85x55", "90x50"] as const)
-    for (const qty of [50, 100, 150, 200, 500, 1000])
-      for (const folia of ["none", "matt_gloss"] as const)
-        for (const express of [false, true])
-          put(`wiz|${format}|${qty}|${folia}|${express}`, () =>
-            wiz.quoteWizytowki({ format, qty, folia, express })
-          );
+  for (const kind of ["standard", "foliowane", "softtouch"] as const)
+    for (const format of ["85x55", "90x50"] as const)
+      for (const qty of [1, 50, 75, 100, 150, 200, 500, 1000, 2000])
+        for (const isSatin of [false, true])
+          for (const express of [false, true])
+            put(
+              `wiz|${kind}|${format}|${qty}|${isSatin}|${express}`,
+              () =>
+                wiz.quoteWizytowki({
+                  family: "standard",
+                  format,
+                  folia: kind === "standard" ? "none" : "matt_gloss",
+                  finish: kind === "softtouch" ? "softtouch" : undefined,
+                  qty,
+                  express,
+                  isSatin,
+                }).totalPrice
+            );
+  for (const deluxeOpt of ["uv3d_softtouch", "uv3d_gold_softtouch"] as const)
+    for (const qty of [1, 100, 500, 1000])
+      for (const express of [false, true])
+        put(
+          `wizdeluxe|${deluxeOpt}|${qty}|${express}`,
+          () => wiz.quoteWizytowki({ family: "deluxe", deluxeOpt, qty, express }).totalPrice
+        );
   for (const variantId of [
     "a4-170-kreda-130-170",
     "a3-170-kreda-130-170",
