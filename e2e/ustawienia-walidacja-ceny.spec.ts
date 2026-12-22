@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 
 /**
@@ -259,5 +260,39 @@ test.describe("Kreatory — błędna cena progu nie jest cicho pomijana (D-237)"
     const input = page.locator("#new-price-value");
     await expect(input).toHaveAttribute("type", "text");
     await expect(input).toHaveAttribute("inputmode", "decimal");
+  });
+});
+
+test.describe("Zapis bez edycji na fabrycznym cenniku (D-237)", () => {
+  test("przejście przez wszystkie zakładki + Zapisz cennik nie zmienia żadnej ceny", async ({
+    page,
+  }) => {
+    await seed(page, {});
+    await page.goto("/#/ustawienia");
+    await expect(page.locator("#new-price-category")).toBeVisible();
+
+    const factory = JSON.parse(
+      readFileSync("src/config/prices.json", "utf-8").replace(/^﻿/, "")
+    ) as {
+      defaultPrices: Record<string, number | null>;
+    };
+
+    for (const id of await tabIds(page)) {
+      await page.click(`#category-tabs [data-cat="${id}"]`);
+    }
+    await page.click("#btn-save");
+    await expect(page.locator("#save-msg")).toBeVisible();
+
+    const saved = await readPrices(page);
+    const changed = Object.entries(factory.defaultPrices).filter(
+      ([key, value]) => key in saved && saved[key] !== value
+    );
+    const added = Object.keys(saved).filter((key) => !(key in factory.defaultPrices));
+    const dropped = Object.keys(factory.defaultPrices).filter((key) => !(key in saved));
+    console.log(
+      `ZAPIS-BEZ-EDYCJI: zmienione=${changed.length} dopisane=${added.length} brakujące=${dropped.length}`,
+      JSON.stringify({ changed: changed.slice(0, 10), added: added.slice(0, 10) })
+    );
+    expect(changed).toEqual([]);
   });
 });
