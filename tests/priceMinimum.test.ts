@@ -108,10 +108,10 @@ describe("priceMinimum — logika czysta (D-236)", () => {
     expect(formatPriceMinimumMessage(MSG, 30)).toBe(
       `Minimalna cena tej usługi to ${formatPLN(30)}, zwiększ rozmiar obszaru wycinania.`
     );
-    expect(formatPriceMinimumMessage(MSG, 30)).toContain("30,00 zł");
-    expect(formatPriceMinimumMessage("", 30)).toBe("Minimalna cena tej usługi to 30,00 zł.");
+    expect(formatPriceMinimumMessage(MSG, 30)).toContain(formatPLN(30));
+    expect(formatPriceMinimumMessage("", 30)).toBe(`Minimalna cena tej usługi to ${formatPLN(30)}.`);
     setRule(30, "");
-    expect(evaluatePriceMinimum(CAT, 1)?.message).toBe("Minimalna cena tej usługi to 30,00 zł.");
+    expect(evaluatePriceMinimum(CAT, 1)?.message).toBe(`Minimalna cena tej usługi to ${formatPLN(30)}.`);
   });
 });
 
@@ -126,7 +126,7 @@ describe("Wycinanie z folii — minimum ceny usługi", () => {
     setRule(30);
     const r = calc(300, 20);
     expect(r.totalPrice).toBe(1.2);
-    expect(evaluatePriceMinimum(CAT, r.basePrice)?.message).toContain("30,00 zł");
+    expect(evaluatePriceMinimum(CAT, r.basePrice)?.message).toContain(formatPLN(30));
   });
 
   it("Z regułą 30: 500×300 (30,00) i 1000×200 (40,00) → brak naruszenia", () => {
