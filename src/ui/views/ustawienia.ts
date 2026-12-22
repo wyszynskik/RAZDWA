@@ -6457,8 +6457,13 @@ export const UstawieniaView: View = {
 
                 <label class="settings-field">
                   <span class="settings-action-label">Nazwa dopłaty</span>
-                  <input id="new-surcharge-name" type="text" class="settings-input" placeholder="np. Dwustronne">
+                  <input id="new-surcharge-name" type="text" class="settings-input" placeholder="np. Dwustronne" aria-describedby="new-surcharge-name-hint">
                 </label>
+                <div class="hint" id="new-surcharge-name-hint" style="margin:0 0 8px;">Krótko, bez ceny. Cenę dopiszemy sami, np. Rozłożenie wielu projektów (5,00 zł/szt.)</div>
+                <div class="settings-field" id="new-surcharge-preview-field">
+                  <span class="settings-action-label">Podgląd karty u klienta</span>
+                  <div class="surcharge-grid" id="new-surcharge-preview" aria-live="polite"></div>
+                </div>
 
                 <label class="settings-field" id="new-surcharge-percent-field">
                   <span class="settings-action-label">Wysokość (%)</span>
@@ -8966,6 +8971,58 @@ export const UstawieniaView: View = {
           ? "amount"
           : "percent";
     }
+    // D-243: podgląd karty dopłaty tak, jak zobaczy ją klient (nazwa przez textContent).
+    function surchargePreviewPriceText(
+      kind: SurchargeKind,
+      vals: { percent: string; amount: string; min: string; max: string }
+    ): string {
+      if (kind === "perQty") {
+        const amount = parseSurchargeAmountInput(vals.amount);
+        return amount !== null ? `${formatRateFixed(amount)} zł/szt.` : "— zł/szt.";
+      }
+      if (kind === "amount") {
+        const min = parseSurchargeAmountInput(vals.min);
+        const max = parseSurchargeAmountInput(vals.max);
+        return min !== null && max !== null && min <= max
+          ? formatSurchargeRange({ min, max })
+          : "— zł";
+      }
+      const pct = parseFloat(vals.percent.replace(",", "."));
+      return `+${Number.isFinite(pct) && pct > 0 ? Math.round(pct) : 0}%`;
+    }
+    function renderSurchargePreview(host: HTMLElement | null, name: string, priceText: string) {
+      if (!host) return;
+      host.textContent = "";
+      const card = document.createElement("div");
+      card.className = "surcharge-option";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.className = "surcharge-option-input";
+      box.disabled = true;
+      const text = document.createElement("span");
+      text.className = "surcharge-option-text";
+      text.append(name.trim() || "Nazwa dopłaty", " ");
+      const price = document.createElement("strong");
+      price.className = "surcharge-option-price";
+      price.textContent = `(${priceText})`;
+      text.append(price);
+      card.append(box, text);
+      host.append(card);
+    }
+    function refreshNewSurchargePreview(): void {
+      const val = (sel: string): string =>
+        container.querySelector<HTMLInputElement>(sel)?.value ?? "";
+      renderSurchargePreview(
+        container.querySelector<HTMLElement>("#new-surcharge-preview"),
+        val("#new-surcharge-name"),
+        surchargePreviewPriceText(selectedSurchargeKind(), {
+          percent: val("#new-surcharge-percent"),
+          amount: val("#new-surcharge-amount"),
+          min: val("#new-surcharge-min"),
+          max: val("#new-surcharge-max"),
+        })
+      );
+    }
     function syncSurchargeKindFields(): void {
       const kindNow = selectedSurchargeKind();
       const perQty = kindNow === "perQty";
@@ -8977,7 +9034,19 @@ export const UstawieniaView: View = {
       toggle("#new-surcharge-range-fields", kindNow === "amount");
       toggle("#new-surcharge-amount-field", perQty);
       toggle("#new-surcharge-qtylabel-field", perQty);
+      refreshNewSurchargePreview();
     }
+    [
+      "#new-surcharge-name",
+      "#new-surcharge-percent",
+      "#new-surcharge-amount",
+      "#new-surcharge-min",
+      "#new-surcharge-max",
+    ].forEach((sel) =>
+      container
+        .querySelector<HTMLInputElement>(sel)
+        ?.addEventListener("input", refreshNewSurchargePreview)
+    );
     container
       .querySelectorAll<HTMLInputElement>('input[name="new-surcharge-kind"]')
       .forEach((radio) => radio.addEventListener("change", syncSurchargeKindFields));
@@ -9149,6 +9218,8 @@ export const UstawieniaView: View = {
         `<div class="surcharge-list-row surcharge-list-row--editing" data-surcharge-edit="${idAttr}" role="group" aria-label="${escapeHtml(`Edycja dopłaty ${r.label}`)}">` +
         `<label class="settings-field"><span class="settings-action-label">Nazwa dopłaty</span>` +
         `<input type="text" class="settings-input surcharge-edit-name" value="${escapeHtml(r.label)}"></label>` +
+        `<div class="hint" style="margin:0 0 8px;">Krótko, bez ceny. Cenę dopiszemy sami, np. Rozłożenie wielu projektów (5,00 zł/szt.)</div>` +
+        `<div class="settings-field"><span class="settings-action-label">Podgląd karty u klienta</span><div class="surcharge-grid surcharge-edit-preview" aria-live="polite"></div></div>` +
         valueFields +
         `<div class="settings-field"><span class="settings-action-label">Dotyczy kategorii</span><div class="surcharge-edit-cats">${boxes}</div></div>` +
         `<div class="surcharge-edit-actions">` +
@@ -9188,7 +9259,36 @@ export const UstawieniaView: View = {
           );
         })
         .join("");
+      surchargeListEl
+        .querySelectorAll<HTMLElement>("[data-surcharge-edit]")
+        .forEach(refreshEditSurchargePreview);
     }
+
+    // D-243: podgląd karty w wierszu edycji — odświeżany przy każdym wpisaniu.
+    function refreshEditSurchargePreview(row: HTMLElement): void {
+      const val = (sel: string): string => row.querySelector<HTMLInputElement>(sel)?.value ?? "";
+      const kind: SurchargeKind = row.querySelector(".surcharge-edit-min")
+        ? "amount"
+        : row.querySelector(".surcharge-edit-qtylabel")
+          ? "perQty"
+          : "percent";
+      renderSurchargePreview(
+        row.querySelector<HTMLElement>(".surcharge-edit-preview"),
+        val(".surcharge-edit-name"),
+        surchargePreviewPriceText(kind, {
+          percent: val(".surcharge-edit-percent"),
+          amount: val(".surcharge-edit-amount"),
+          min: val(".surcharge-edit-min"),
+          max: val(".surcharge-edit-max"),
+        })
+      );
+    }
+    surchargeListEl?.addEventListener("input", (event) => {
+      const row = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+        "[data-surcharge-edit]"
+      );
+      if (row) refreshEditSurchargePreview(row);
+    });
 
     // ── D-232: „Przywróć usuniętą pozycję" (w zakładce kategorii) ──
 
@@ -9461,6 +9561,7 @@ export const UstawieniaView: View = {
         .querySelectorAll<HTMLInputElement>(".new-surcharge-category")
         .forEach((cb) => (cb.checked = false));
       refreshSurchargeCategorySummary();
+      refreshNewSurchargePreview();
       refreshDeleteSurchargeSelect();
       refreshSurchargeMismatchWarning();
       refreshSurchargeList();

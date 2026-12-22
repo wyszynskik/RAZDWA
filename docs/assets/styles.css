@@ -4547,6 +4547,8 @@ details[open] > .settings-wizard-header--collapsible::after {
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 12px;
   margin: 10px 0;
+  /* D-243: krótka karta nie rozciąga się do wysokości najwyższej w rzędzie */
+  align-items: start;
 }
 .surcharge-option {
   display: flex;
@@ -4554,8 +4556,10 @@ details[open] > .settings-wizard-header--collapsible::after {
   gap: 10px;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 52px;
-  padding: 12px 14px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.35;
   background: var(--surface);
   border: 1px solid rgba(0, 100, 148, 0.18);
   border-radius: 10px;
@@ -4599,6 +4603,14 @@ details[open] > .settings-wizard-header--collapsible::after {
     grid-template-columns: 1fr;
   }
 }
+/* D-243: reguła „#viewContainer .form label” (15px) bije same klasy — nazwa karty i etykiety
+   pól ilości/kwoty mają trzymać 13px / 1.35 we wszystkich formularzach. */
+#viewContainer .surcharge-grid .surcharge-option,
+#viewContainer .surcharge-qty-card .surcharge-qty-label,
+#viewContainer .surcharge-amount-card .surcharge-amount-label {
+  font-size: 13px;
+  line-height: 1.35;
+}
 /* D-234: dopłata „+zł × ilość” — karta + pole ilości pod nią (widoczne po zaznaczeniu).
    Pole zostaje w DOM po odznaczeniu, żeby wpisana ilość wróciła po ponownym zaznaczeniu. */
 .surcharge-qty-card {
@@ -4616,19 +4628,21 @@ details[open] > .settings-wizard-header--collapsible::after {
   gap: 4px;
 }
 .surcharge-qty-label {
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
 }
 .dyn-surcharge-qty {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   background: var(--surface);
   color: var(--text-primary);
   border: 1px solid rgba(0, 100, 148, 0.35);
   border-radius: 8px;
   font: inherit;
+  font-size: 16px;
 }
 .dyn-surcharge-qty:focus-visible {
   outline: 2px solid var(--primary);
@@ -4651,19 +4665,21 @@ details[open] > .settings-wizard-header--collapsible::after {
   gap: 4px;
 }
 .surcharge-amount-label {
+  font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
 }
 .dyn-surcharge-amount {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   background: var(--surface);
   color: var(--text-primary);
   border: 1px solid rgba(0, 100, 148, 0.35);
   border-radius: 8px;
   font: inherit;
+  font-size: 16px;
 }
 .dyn-surcharge-amount:focus-visible {
   outline: 2px solid var(--primary);
