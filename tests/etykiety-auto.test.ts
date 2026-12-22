@@ -51,7 +51,9 @@ describe("getAutoPriceLabel — nowy próg w serii z faktu 2 (D-240)", () => {
 
   it("fabryczne etykiety bez zmian", () => {
     expect(getAutoPriceLabel("solwent-150g-41+")).toBe("Solwent 150g półmat – 41+ m²");
-    expect(getAutoPriceLabel("druk-bw-a4-1000-4999")).toBe("Druk czarno-biały A4 – 1 000–4 999 szt.");
+    expect(getAutoPriceLabel("druk-bw-a4-1000-4999")).toBe(
+      "Druk czarno-biały A4 – 1 000–4 999 szt."
+    );
   });
 });
 
@@ -67,9 +69,9 @@ describe("oczkowanie liczone za m² (D-240)", () => {
   });
 
   it("stara etykieta w variant.label → świeże auto przy wyświetlaniu", () => {
-    expect(resolveDisplayLabel(STARA_OCZKOWANIE, "Dopłata za oczkowanie (zł/m²)", "banner-oczkowanie")).toBe(
-      "Dopłata za oczkowanie (zł/m²)"
-    );
+    expect(
+      resolveDisplayLabel(STARA_OCZKOWANIE, "Dopłata za oczkowanie (zł/m²)", "banner-oczkowanie")
+    ).toBe("Dopłata za oczkowanie (zł/m²)");
   });
 
   it("ręczna etykieta „Oczka gratis” bez zmian", () => {
@@ -97,9 +99,9 @@ describe("isLegacyAutoLabel", () => {
     expect(isLegacyAutoLabel("solwent-150g-41-60", "solwent 150g 41 60 ")).toBe(false);
     expect(isLegacyAutoLabel("solwent-150g-41-60", "Solwent 150g 41 60")).toBe(false);
     expect(isLegacyAutoLabel("vouchery-40-jed", "Mój voucher")).toBe(false);
-    expect(isLegacyAutoLabel("banner-oczkowanie", "Dopłata za oczkowanie (cena za oczko) ekstra")).toBe(
-      false
-    );
+    expect(
+      isLegacyAutoLabel("banner-oczkowanie", "Dopłata za oczkowanie (cena za oczko) ekstra")
+    ).toBe(false);
   });
 
   it("klucz spoza rodzin: surowy tekst nie jest uznany za auto", () => {

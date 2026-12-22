@@ -2578,9 +2578,7 @@ const LEGACY_OCZKOWANIE_LABEL = "Dopłata za oczkowanie (cena za oczko)";
 export function isLegacyAutoLabel(key: string, label: string): boolean {
   if (isLegacyModifierDynLabel(key, label) || isLegacyCanvasSizeLabel(key, label)) return true;
   if (key === "banner-oczkowanie") return label === LEGACY_OCZKOWANIE_LABEL;
-  return (
-    label === key.replace(/-/g, " ") && LEGACY_RAW_LABEL_FAMILIES.some((re) => re.test(key))
-  );
+  return label === key.replace(/-/g, " ") && LEGACY_RAW_LABEL_FAMILIES.some((re) => re.test(key));
 }
 
 export function resolvePriceLabelFor(key: string, customLabel: string | undefined): string {
@@ -2710,6 +2708,95 @@ function showAddErrorModal(message: string, focusAfter?: HTMLElement | null): vo
   okBtn.focus();
 }
 
+/** Rodziny progów (zakres od–do, otwarty „N+”): klucz = {seria}-{próg}. */
+const TIER_SERIES_KEY_RES: RegExp[] = [
+  /^(banner-(?:powlekany|blockout))-(.+)$/,
+  /^(druk-(?:bw|kolor)-(?:a4|a3))-(.+)$/,
+  /^(folia-szroniona-(?:owv-wydruk|owv-oklejanie|wydruk|oklejanie))-(.+)$/,
+  /^(laminowanie-(?:a3|a4|a5|a6))-(.+)$/,
+  /^(rollup-(?:85|100|120|150)x200)-(.+)$/,
+  /^(skan-(?:auto|reczne))-(.+)$/,
+  /^(solwent-(?:blockout-200g|115g|150g|200g))-(.+)$/,
+];
+
+/** Koniec etykiety fabrycznego progu: „…{zakres lub ilość} {jednostka}”. */
+const SERIES_LABEL_TAIL_RE = /^(.*?)(\d[\d ]*(?:–\d[\d ]*|\+)?) (szt\.|m²|stron\p{L}*)$/u;
+
+function formatSeriesNumber(n: number): string {
+  return n >= 1000 ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") : String(n);
+}
+
+function formatSeriesRange(min: number, max: number | null): string {
+  return max === null
+    ? `${formatSeriesNumber(min)}+`
+    : `${formatSeriesNumber(min)}–${formatSeriesNumber(max)}`;
+}
+
+/** Podmienia w etykiecie fabrycznego progu TYLKO zakres/ilość; początek i
+ * jednostka (szt., m², stron) zostają z serii. null = etykieta nie ma takiego końca. */
+function swapSeriesTail(
+  siblingLabel: string,
+  rangeText: string,
+  max: number | null
+): string | null {
+  const m = siblingLabel.match(SERIES_LABEL_TAIL_RE);
+  if (!m) return null;
+  let unit = m[3];
+  if (unit.startsWith("stron")) unit = max !== null && max <= 4 ? "strony" : "stron";
+  return `${m[1]}${rangeText} ${unit}`;
+}
+
+/**
+ * D-240: etykieta nowego (niefabrycznego) progu z rodzin serii zbudowana z
+ * etykiety istniejącego fabrycznego progu tej samej serii (PRICE_LABELS), bez
+ * ręcznej listy. null = seria nierozpoznana albo końcówka nie jest progiem.
+ */
+function getSeriesAutoLabel(key: string): string | null {
+  const labelsOf = (prefix: string, tailOk: (tail: string) => boolean): string | null => {
+    for (const k of Object.keys(PRICE_LABELS)) {
+      if (k.startsWith(prefix) && tailOk(k.slice(prefix.length))) return PRICE_LABELS[k];
+    }
+    return null;
+  };
+
+  for (const re of TIER_SERIES_KEY_RES) {
+    const m = key.match(re);
+    if (!m) continue;
+    const tier = parseTierSuffix(m[2]);
+    if (!tier) return null;
+    const sibling = labelsOf(`${m[1]}-`, (t) => parseTierSuffix(t) !== null);
+    return sibling
+      ? swapSeriesTail(sibling, formatSeriesRange(tier.min, tier.max), tier.max)
+      : null;
+  }
+
+  // Bindowanie plastik: {od}-{do}-{liczba kartek / rodzaj}; zmienia się tylko zakres sztuk.
+  const bind = key.match(/^(laminowanie-bindowanie-plastik)-(\d+-\d+|\d+\+)-(.+)$/);
+  if (bind) {
+    const tier = parseTierSuffix(bind[2]);
+    if (!tier) return null;
+    const sibling = labelsOf(
+      `${bind[1]}-`,
+      (t) => /^(?:\d+-\d+|\d+\+)-/.test(t) && t.endsWith(`-${bind[3]}`)
+    );
+    const m = sibling?.match(/^(.*• )(\d[\d ]*(?:–\d[\d ]*|\+)?)( szt\. • .*)$/);
+    return m ? `${m[1]}${formatSeriesRange(tier.min, tier.max)}${m[3]}` : null;
+  }
+
+  // Ilość pojedyncza: vouchery-{n}-{jed|dwu} oraz plakaty-duzy-canon-…-{n}.
+  const qtyMatch =
+    key.match(/^vouchery-(\d+)-(jed|dwu)$/) ?? key.match(/^(plakaty-duzy-canon-.+)-(\d+)$/);
+  if (qtyMatch) {
+    const isVoucher = key.startsWith("vouchery-");
+    const qty = Number(isVoucher ? qtyMatch[1] : qtyMatch[2]);
+    const sibling = isVoucher
+      ? labelsOf("vouchery-", (t) => t.endsWith(`-${qtyMatch[2]}`) && /^\d+-/.test(t))
+      : labelsOf(`${qtyMatch[1]}-`, (t) => /^\d+$/.test(t));
+    return sibling ? swapSeriesTail(sibling, formatSeriesNumber(qty), qty) : null;
+  }
+  return null;
+}
+
 /** Etykieta wyliczona z klucza, bez nadpisania z customPriceLabels — baseline
  * do porównania w flushInputs(), żeby pusty/niezmieniony input etykiety nie
  * tworzył zbędnego nadpisania identycznego z tym co i tak by się wygenerowało.
@@ -2829,6 +2916,9 @@ export function getAutoPriceLabel(key: string): string {
       ? `Dopłata globalna (zł × ilość): ${name}`
       : `Dopłata globalna: ${name}`;
   }
+
+  const seriesLabel = getSeriesAutoLabel(key);
+  if (seriesLabel) return seriesLabel;
 
   return key.replace(/-/g, " ");
 }
