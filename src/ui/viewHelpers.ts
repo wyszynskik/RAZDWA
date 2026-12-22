@@ -138,3 +138,42 @@ export function updateSurchargeSummary(
     container.appendChild(row);
   }
 }
+
+/**
+ * D-236: komunikat „minimalna cena usługi” — JEDNA funkcja UI dla wszystkich
+ * kategorii (wzór updateSurchargeSummary). Znajduje-lub-tworzy pojedynczy
+ * element .price-minimum-notice w regionie data-region="summary" (fallback:
+ * podany host, zwykle obszar wyniku); `null` usuwa element. Tekst wyłącznie
+ * przez textContent (treść pochodzi z katalogu). role="status" + aria-live
+ * ogłasza komunikat czytnikom; ikona „⚠" sprawia, że informacja nie opiera się
+ * tylko na kolorze (#b91c1c na białym ≥ 4.5:1). Zwraca element, żeby widok mógł
+ * dopisać go do blockedHints i błysnąć nim przy kliknięciu zablokowanego koszyka.
+ * Wyłącznie prezentacja — nie liczy i nie porównuje ceny (to evaluatePriceMinimum).
+ */
+export function updatePriceMinimumNotice(
+  scope: ParentNode,
+  fallbackHost: Element | null,
+  text: string | null
+): HTMLElement | null {
+  const host = scope.querySelector<HTMLElement>('[data-region="summary"]') ?? fallbackHost;
+  if (!host) return null;
+
+  let notice = host.querySelector<HTMLElement>(":scope > .price-minimum-notice");
+  if (text === null || text === "") {
+    notice?.remove();
+    return null;
+  }
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.className = "price-minimum-notice";
+    notice.setAttribute("role", "status");
+    notice.setAttribute("aria-live", "polite");
+    notice.style.marginTop = "8px";
+    notice.style.fontSize = "14px";
+    notice.style.fontWeight = "600";
+    notice.style.color = "#b91c1c";
+    host.appendChild(notice);
+  }
+  notice.textContent = `⚠ ${text}`;
+  return notice;
+}

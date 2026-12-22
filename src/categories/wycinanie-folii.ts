@@ -7,6 +7,7 @@ import {
 } from "../core/dynamicMaterials";
 import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { getPriceMinimumRule } from "../core/priceMinimum";
 
 export interface WycinanieFoliiOptions {
   variantId: string;
@@ -118,7 +119,11 @@ export function calculateWycinanieFolii(options: WycinanieFoliiOptions): Calcula
     unit: "m2",
     pricing: "per_unit",
     tiers: [{ min: 0, max: null, price: activeRate }],
-    rules: [{ type: "minimum" as const, unit: "pln", value: 30 }],
+    // D-236: gdy klientka ustawiła regułę „minimalna cena usługi”, cena NIE jest podnoszona
+    // do literału 30 zł — widok pokazuje komunikat i blokuje koszyk. Bez reguły: jak dotąd.
+    rules: getPriceMinimumRule("wycinanie-folii")
+      ? []
+      : [{ type: "minimum" as const, unit: "pln", value: 30 }],
     modifiers: [
       {
         id: "express",

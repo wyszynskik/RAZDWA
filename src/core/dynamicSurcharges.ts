@@ -78,7 +78,39 @@ export function encodeSurchargeCategoriesLegend(categoryIds: readonly string[]):
  * które przeżywa 16-kolumnowy GAS): `surcharge-cats:a,b|perqty:<etykieta>`.
  * Brak znacznika = typ % — stary zapis % zostaje bajt w bajt taki sam.
  */
-export type SurchargeKind = "percent" | "perQty" | "amount";
+export type SurchargeKind = "percent" | "perQty" | "amount" | "minimum";
+
+/**
+ * D-236: typ „minimum” = minimalna cena usługi (blokada koszyka), NIGDY dopłata.
+ * Jedzie w tym samym rejestrze co dopłaty (drafty, catalogSync, 16 kolumn, ✕),
+ * ale nic jej nie renderuje ani nie dolicza: jedyne miejsce odfiltrowania to
+ * isChargeableSurcharge w getSurchargesForCategory. Kodowanie w legend:
+ * `surcharge-cats:{kategoria}|minimum:{treść komunikatu przez encodeURIComponent}`;
+ * wartość klucza modifier-dyn-{id} to kwota minimum w zł.
+ */
+const MINIMUM_LEGEND_MARKER = "|minimum:";
+export const PRICE_MINIMUM_MESSAGE_MAX = 200;
+const PRICE_MINIMUM_RULE_ID_PREFIX = "minimum-";
+
+/** Stałe id reguły wyprowadzone z kategorii — jedna reguła na kategorię. */
+export function priceMinimumRuleId(categoryId: string): string {
+  return `${PRICE_MINIMUM_RULE_ID_PREFIX}${categoryId}`;
+}
+
+/** Treść komunikatu: zwinięte białe znaki, trim, max 200 znaków (puste zostaje puste → treść domyślna). */
+export function normalizePriceMinimumMessage(message: unknown): string {
+  return typeof message === "string"
+    ? Array.from(message.replace(/\s+/g, " ").trim())
+        .slice(0, PRICE_MINIMUM_MESSAGE_MAX)
+        .join("")
+        .trim()
+    : "";
+}
+
+/** Czy typ jest realną dopłatą (renderowaną i doliczaną) — reguła minimum nią nie jest. */
+export function isChargeableSurcharge(def: Pick<SurchargeDefinition, "kind">): boolean {
+  return def.kind !== "minimum";
+}
 
 /**
  * D-235: typ „amount” = „+zł kwota wpisywana (min–max)”. Zakres jedzie w tym
@@ -118,6 +150,8 @@ export interface SurchargeLegendInfo {
   qtyLabel: string;
   /** D-235: tylko typ „amount”; brak = definicja niepoprawna (znacznik bez poprawnego zakresu). */
   range?: SurchargeRange;
+  /** D-236: tylko typ „minimum” — treść komunikatu (może być pusta = treść domyślna). */
+  message?: string;
 }
 
 /**
@@ -130,9 +164,14 @@ export function encodeSurchargeLegend(
   categoryIds: readonly string[],
   kind: SurchargeKind = "percent",
   qtyLabel?: string,
-  range?: SurchargeRange
+  range?: SurchargeRange,
+  message?: string
 ): string {
   const cats = encodeSurchargeCategoriesLegend(categoryIds);
+  if (kind === "minimum") {
+    const head = cats || SURCHARGE_CATS_LEGEND_PREFIX;
+    return `${head}${MINIMUM_LEGEND_MARKER}${encodeURIComponent(normalizePriceMinimumMessage(message))}`;
+  }
   if (kind === "amount") {
     const head = cats || SURCHARGE_CATS_LEGEND_PREFIX;
     // Bez poprawnego zakresu zostaje sam znacznik — dekoduje się jako definicja niepoprawna, nigdy jako %.
@@ -153,6 +192,21 @@ export function decodeSurchargeLegend(legend: unknown): SurchargeLegendInfo {
   };
   if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX))
     return percent;
+  const minimumAt = legend.indexOf(MINIMUM_LEGEND_MARKER);
+  if (minimumAt >= 0) {
+    let decoded = "";
+    try {
+      decoded = decodeURIComponent(legend.slice(minimumAt + MINIMUM_LEGEND_MARKER.length));
+    } catch {
+      decoded = "";
+    }
+    return {
+      categoryIds,
+      kind: "minimum",
+      qtyLabel: SURCHARGE_QTY_LABEL_DEFAULT,
+      message: normalizePriceMinimumMessage(decoded),
+    };
+  }
   const amountAt = legend.indexOf(AMOUNT_LEGEND_MARKER);
   if (amountAt >= 0) {
     const range = parseAmountRangeText(legend.slice(amountAt + AMOUNT_LEGEND_MARKER.length));
@@ -193,7 +247,7 @@ function parseAmountRangeText(text: string): SurchargeRange | null {
 /** Dekoduje pole zapasowe; uszkodzone dane i śmieci → pusta lista, nigdy wyjątek. */
 export function decodeSurchargeCategoriesLegend(legend: unknown): string[] {
   if (typeof legend !== "string" || !legend.startsWith(SURCHARGE_CATS_LEGEND_PREFIX)) return [];
-  const markers = [PERQTY_LEGEND_MARKER, AMOUNT_LEGEND_MARKER]
+  const markers = [PERQTY_LEGEND_MARKER, AMOUNT_LEGEND_MARKER, MINIMUM_LEGEND_MARKER]
     .map((m) => legend.indexOf(m))
     .filter((i) => i >= 0);
   const markerAt = markers.length === 0 ? -1 : Math.min(...markers);
@@ -230,6 +284,8 @@ export interface SurchargeDefinition {
   qtyLabel: string;
   /** D-235: zakres min–max typu „kwota wpisywana”; dla niego `amount` = kwota DOMYŚLNA. Brak przy typie „amount” = definicja niepoprawna. */
   range?: SurchargeRange;
+  /** D-236: treść komunikatu typu „minimum”; `amount` = kwota minimum w zł. */
+  message?: string;
 }
 
 /** All admin-defined surcharges, regardless of which categories they target. */
@@ -250,6 +306,7 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
       amount: meta.kind === "percent" ? 0 : stored,
       qtyLabel: meta.qtyLabel,
       ...(meta.range ? { range: meta.range } : {}),
+      ...(meta.kind === "minimum" ? { message: meta.message ?? "" } : {}),
     });
   }
   return result;
@@ -258,8 +315,12 @@ export function getSurchargeDefinitions(): SurchargeDefinition[] {
 /** Surcharges an admin has assigned to ONE specific category — what that category's view should render a checkbox for. */
 export function getSurchargesForCategory(categoryId: string): SurchargeDefinition[] {
   // D-235: dopłata „kwota wpisywana” bez poprawnego zakresu nie jest renderowana ani liczona.
+  // D-236: reguła minimum siedzi w tym samym rejestrze, ale NIGDY nie jest dopłatą — to jedyne miejsce odfiltrowania.
   return getSurchargeDefinitions().filter(
-    (s) => s.categoryIds.includes(categoryId) && (s.kind !== "amount" || s.range !== undefined)
+    (s) =>
+      isChargeableSurcharge(s) &&
+      s.categoryIds.includes(categoryId) &&
+      (s.kind !== "amount" || s.range !== undefined)
   );
 }
 
@@ -722,7 +783,8 @@ export function buildSurchargeVariant(
   categoryIds: string[],
   kind: SurchargeKind = "percent",
   qtyLabel?: string,
-  range?: SurchargeRange
+  range?: SurchargeRange,
+  message?: string
 ): VariantDefinition {
   const now = new Date().toISOString();
   return {
@@ -731,7 +793,7 @@ export function buildSurchargeVariant(
     subcategoryPrefix: SURCHARGE_ASSIGNMENT_PREFIX,
     subgroupLabel: "",
     label,
-    legend: encodeSurchargeLegend(categoryIds, kind, qtyLabel, range),
+    legend: encodeSurchargeLegend(categoryIds, kind, qtyLabel, range, message),
     visibleInSettings: true,
     visibleInCalculator: true,
     sortOrder: 0,
@@ -739,6 +801,23 @@ export function buildSurchargeVariant(
     updatedAt: now,
     appliesToCategoryIds: categoryIds,
   };
+}
+
+/** D-236: wiersz reguły minimalnej ceny usługi (id stałe „minimum-{kategoria}”, jedna na kategorię). */
+export function buildPriceMinimumVariant(
+  categoryId: string,
+  message: string,
+  label = `Minimalna cena usługi — ${categoryId}`
+): VariantDefinition {
+  return buildSurchargeVariant(
+    priceMinimumRuleId(categoryId),
+    label,
+    [categoryId],
+    "minimum",
+    undefined,
+    undefined,
+    message
+  );
 }
 
 /**
@@ -752,7 +831,8 @@ export function buildUpdatedSurchargeVariant(
   label: string,
   categoryIds: string[],
   qtyLabel?: string,
-  range?: SurchargeRange
+  range?: SurchargeRange,
+  message?: string
 ): VariantDefinition {
   const cats = Array.from(new Set(categoryIds));
   // D-234: typ jest niezmienny — czytamy go z istniejącego legend; zmienia się
@@ -761,7 +841,13 @@ export function buildUpdatedSurchargeVariant(
   return {
     ...existing,
     label,
-    legend: encodeSurchargeLegend(cats, meta.kind, qtyLabel ?? meta.qtyLabel, range ?? meta.range),
+    legend: encodeSurchargeLegend(
+      cats,
+      meta.kind,
+      qtyLabel ?? meta.qtyLabel,
+      range ?? meta.range,
+      message ?? meta.message
+    ),
     appliesToCategoryIds: cats,
     updatedAt: new Date().toISOString(),
   };
