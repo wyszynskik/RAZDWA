@@ -302,6 +302,28 @@ export function deluxeStoragePrefix(deluxeOpt: DeluxeOpt): string {
   return `wizytowki-deluxe_${deluxeOpt}-`;
 }
 
+const DELUXE_NO_PRICE_LABELS: Record<DeluxeOpt, string> = {
+  uv3d_softtouch: "DELUXE – UV 3D + SOFTTOUCH",
+  uv3d_gold_softtouch: "DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH",
+};
+
+/**
+ * Brak jakiejkolwiek ceny dla rodzaju wizytówek (pusta tabela po scaleniu z
+ * Ustawieniami) — osobny typ, żeby widok mógł pokazać „—” i zablokować koszyk
+ * (D-102) zamiast traktować to jak błąd ilości. Nigdy nie podstawia ceny z
+ * innego rodzaju ani rozmiaru.
+ */
+export class WizytowkiNoPriceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WizytowkiNoPriceError";
+  }
+}
+
+export function isWizytowkiNoPriceError(err: unknown): err is WizytowkiNoPriceError {
+  return err instanceof WizytowkiNoPriceError;
+}
+
 /** Business Cards logic */
 export function calculateBusinessCards(options: {
   family: "standard" | "deluxe";
@@ -311,9 +333,14 @@ export function calculateBusinessCards(options: {
   deluxeOpt?: DeluxeOpt;
   qty: number;
 }) {
+  if (!Number.isInteger(options.qty) || options.qty < 1) {
+    throw new Error("Ilość musi być liczbą całkowitą co najmniej 1.");
+  }
   const BIZ = getBIZ();
   let table: any;
   let storagePrefix: string | null = null;
+  // Nazwa rodzaju do komunikatu „brak ceny” (po polsku, z rozmiarem dla standard).
+  let noPriceLabel = "";
   if (options.family === "deluxe") {
     if (!options.deluxeOpt) {
       throw new Error("Wybierz opcję dla wizytówek DELUXE");
@@ -323,6 +350,7 @@ export function calculateBusinessCards(options: {
     // ewentualny seed (dziś brak), reszta dochodzi z mergeStoredQuantityTable.
     table = BIZ?.cyfrowe?.deluxe?.options?.[options.deluxeOpt]?.prices ?? {};
     storagePrefix = deluxeStoragePrefix(options.deluxeOpt);
+    noPriceLabel = DELUXE_NO_PRICE_LABELS[options.deluxeOpt];
   } else {
     const tablesByFinish =
       options.finish === "softtouch" ? BIZ?.cyfrowe?.softtouchPrices : BIZ?.cyfrowe?.standardPrices;
@@ -342,6 +370,9 @@ export function calculateBusinessCards(options: {
             ? "none"
             : "matt_gloss";
       storagePrefix = `wizytowki-${options.size}-${foliaKey}-`;
+      const kind =
+        foliaKey === "softtouch" ? "SoftTouch" : foliaKey === "none" ? "Standard" : "Foliowane";
+      noPriceLabel = `${kind} (${options.size.replace("x", "×")})`;
     }
   }
 
@@ -360,7 +391,8 @@ export function calculateBusinessCards(options: {
     .map(Number)
     .filter(Number.isFinite)
     .sort((a, b) => a - b);
-  if (!keys.length) throw new Error("Brak progu cenowego dla takiej ilości.");
+  if (!keys.length)
+    throw new WizytowkiNoPriceError(`Brak ceny dla rodzaju ${noPriceLabel} w cenniku.`);
 
   const qty = options.qty;
 
