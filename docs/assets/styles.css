@@ -4635,7 +4635,7 @@ details[open] > .settings-wizard-header--collapsible::after {
 .dyn-surcharge-qty {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   background: var(--surface);
   color: var(--text-primary);
@@ -4672,7 +4672,7 @@ details[open] > .settings-wizard-header--collapsible::after {
 .dyn-surcharge-amount {
   box-sizing: border-box;
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 10px;
   background: var(--surface);
   color: var(--text-primary);

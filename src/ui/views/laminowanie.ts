@@ -536,7 +536,7 @@ export const LaminowanieView: View = {
           name: item.name,
           quantity: qty,
           unit: "szt",
-          unitPrice: checkedIds.length > 0 ? totalPrice / qty : item.price,
+          unitPrice: checkedIds.length > 0 ? parseFloat((totalPrice / qty).toFixed(2)) : item.price,
           isExpress: false,
           totalPrice,
           optionsHint: `${qty} szt.${surchargeNames ? `, ${surchargeNames}` : ""}`,
