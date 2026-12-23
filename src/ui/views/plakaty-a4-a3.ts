@@ -5,7 +5,6 @@ import {
   calculatePlakatySatyna200,
   getDuzyCanonEffectiveTiers,
   getDuzyCanonSatynaLegendRows,
-  DUZY_CANON_SATYNA_200,
 } from "../../categories/plakaty";
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
@@ -356,14 +355,7 @@ export const PlakatyA4A3View: View = {
       return `${size}-${paper}`;
     };
 
-    // Satyna ma własną siatkę z progiem 500; kreda do 200. Limit pola ilości
-    // zależy od papieru, inaczej przeglądarka blokowałaby 250/300/500 dla satyny.
-    const updateQtyMax = () => {
-      const isSatyna = duzyCanonPaperSelect.value === "satyna-200";
-      duzyCanonQtyInput.max = String(isSatyna ? DUZY_CANON_SATYNA_200.maxQty : 200);
-    };
-    duzyCanonPaperSelect.addEventListener("change", updateQtyMax);
-    updateQtyMax();
+    // D-245: pole ilości bez górnego limitu (powyżej najwyższego progu liczy D-110).
     duzyCanonPaperSelect.addEventListener("change", syncLegendPaper);
 
     const parsePositiveInt = (value: string): number | null => {
