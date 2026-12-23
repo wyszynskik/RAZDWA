@@ -115,7 +115,12 @@ export function calculateRollUp(options: RollUpOptions): CalculationResult {
 
   const result = calculatePrice(priceTable, options.qty, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("rollup", result.totalPrice, options.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "rollup",
+      result.totalPrice,
+      options.checkedSurchargeIds ?? [],
+      !!options.express
+    ).toFixed(2)
   );
   return result;
 }

@@ -650,7 +650,8 @@ export function collectCheckedSurchargeIds(scope: ParentNode): string[] {
 export function applySurcharges(
   categoryId: string,
   basePrice: number,
-  checkedIds: string[]
+  checkedIds: string[],
+  express = false
 ): number {
   if (checkedIds.length === 0) return basePrice;
   const applicable = getSurchargesForCategory(categoryId);
@@ -679,7 +680,13 @@ export function applySurcharges(
     }
   }
   const afterPercent = totalPercent === 0 ? basePrice : basePrice * (1 + totalPercent);
-  return fixedTotal === 0 ? afterPercent : afterPercent + fixedTotal;
+  // D-249 pkt 2: gdy `basePrice` jest już z EXPRESS (mnożnik przed dopłatami), kwoty stałe
+  // też mnożymy przez EXPRESS — tak samo jak przy EXPRESS liczonym po dopłatach.
+  const fixedWithExpress =
+    express && fixedTotal !== 0
+      ? fixedTotal * (1 + resolveStoredPrice("modifier-express", 0.2))
+      : fixedTotal;
+  return fixedWithExpress === 0 ? afterPercent : afterPercent + fixedWithExpress;
 }
 
 /**

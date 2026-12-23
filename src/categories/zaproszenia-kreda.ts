@@ -229,7 +229,8 @@ export function calculateZaproszeniaKreda(
     applySurcharges(
       "zaproszenia",
       totalPriceBeforeSurcharges,
-      options.checkedSurchargeIds ?? []
+      options.checkedSurchargeIds ?? [],
+      !!options.express
     ).toFixed(2)
   );
   return { basePrice, totalPrice, interpolated, mode, unitPrice };
@@ -320,7 +321,8 @@ function calculateZaproszeniaByMaterial(
       applySurcharges(
         "zaproszenia",
         totalPriceBeforeSurcharges,
-        options.checkedSurchargeIds ?? []
+        options.checkedSurchargeIds ?? [],
+        !!options.express
       ).toFixed(2)
     );
     return {

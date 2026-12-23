@@ -93,7 +93,12 @@ export function quoteLaminowanie(options: LaminowanieOptions): CalculationResult
 
   const result = calculatePrice(table, options.qty, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("laminowanie", result.totalPrice, options.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "laminowanie",
+      result.totalPrice,
+      options.checkedSurchargeIds ?? [],
+      !!options.express
+    ).toFixed(2)
   );
   return result;
 }

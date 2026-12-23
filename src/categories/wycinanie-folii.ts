@@ -142,7 +142,8 @@ export function calculateWycinanieFolii(options: WycinanieFoliiOptions): Calcula
     applySurcharges(
       "wycinanie-folii",
       result.totalPrice,
-      options.checkedSurchargeIds ?? []
+      options.checkedSurchargeIds ?? [],
+      !!options.express
     ).toFixed(2)
   );
   return result;

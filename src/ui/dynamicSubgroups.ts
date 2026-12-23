@@ -710,7 +710,8 @@ export function mountDynamicSubgroupContainers(
           const surchargedTotal = applySurcharges(
             surchargeCategoryId,
             currentComputation.totalPrice,
-            checkedSurchargeIds
+            checkedSurchargeIds,
+            ctx.expressMode
           );
           currentComputation = {
             ...currentComputation,
@@ -789,7 +790,8 @@ export function mountDynamicSubgroupContainers(
           cartItem.totalPrice = applySurcharges(
             surchargeCategoryId,
             cartItem.totalPrice,
-            checkedSurchargeIds
+            checkedSurchargeIds,
+            ctx.expressMode
           );
           cartItem.unitPrice = parseFloat((cartItem.totalPrice / cartItem.quantity).toFixed(2));
           const surchargeNames = formatCheckedSurchargeNames(

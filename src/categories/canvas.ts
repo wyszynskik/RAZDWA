@@ -300,7 +300,8 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
         applySurcharges(
           "canvas",
           totalPriceBeforeSurcharges,
-          options.checkedSurchargeIds ?? []
+          options.checkedSurchargeIds ?? [],
+          !!options.express
         ).toFixed(2)
       );
       formatLabel = "Własny rozmiar (" + width + "x" + height + " mm)";
@@ -362,7 +363,12 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
 
   const result = calculatePrice(table, qtyForCalc, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("canvas", result.totalPrice, options.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "canvas",
+      result.totalPrice,
+      options.checkedSurchargeIds ?? [],
+      !!options.express && !isCustom
+    ).toFixed(2)
   );
 
   return {

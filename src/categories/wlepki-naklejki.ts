@@ -214,7 +214,12 @@ export function calculateWlepki(input: WlepkiCalculation): WlepkiM2Result {
 
   const result = calculatePrice(priceTable, input.area, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("wlepki", result.totalPrice, input.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "wlepki",
+      result.totalPrice,
+      input.checkedSurchargeIds ?? [],
+      !!input.express
+    ).toFixed(2)
   );
   return result;
 }
@@ -365,9 +370,12 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
 
   const totalPriceBeforeSurcharges = parseFloat((basePrice + modifiersTotal).toFixed(2));
   const totalPrice = parseFloat(
-    applySurcharges("wlepki", totalPriceBeforeSurcharges, input.checkedSurchargeIds ?? []).toFixed(
-      2
-    )
+    applySurcharges(
+      "wlepki",
+      totalPriceBeforeSurcharges,
+      input.checkedSurchargeIds ?? [],
+      !!input.express
+    ).toFixed(2)
   );
 
   return {

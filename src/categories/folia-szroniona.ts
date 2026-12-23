@@ -68,7 +68,12 @@ export function calculateFoliaSzroniona(
 
   const result = calculatePrice(priceTable, areaM2, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("folia", result.totalPrice, options.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "folia",
+      result.totalPrice,
+      options.checkedSurchargeIds ?? [],
+      !!options.express
+    ).toFixed(2)
   );
   const isCustomService =
     options.serviceId === "full-service" || options.serviceId === "owv-full-service";

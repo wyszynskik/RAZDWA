@@ -303,9 +303,12 @@ export function calculatePlakatyFormat(input: PlakatyFormatInput): PlakatyFormat
 
   const totalPriceBeforeSurcharges = parseFloat((basePrice + modifiersTotal).toFixed(2));
   const totalPriceWithSurcharges = parseFloat(
-    applySurcharges("solwent", totalPriceBeforeSurcharges, input.checkedSurchargeIds ?? []).toFixed(
-      2
-    )
+    applySurcharges(
+      "solwent",
+      totalPriceBeforeSurcharges,
+      input.checkedSurchargeIds ?? [],
+      !!input.express
+    ).toFixed(2)
   );
 
   return {
@@ -617,7 +620,8 @@ function assembleDuzyCanonResult(input: AssembleDuzyCanonInput): PlakatyDuzyCano
     applySurcharges(
       "plakaty-a4-a3",
       totalPriceBeforeSurcharges,
-      input.checkedSurchargeIds ?? []
+      input.checkedSurchargeIds ?? [],
+      !!input.express
     ).toFixed(2)
   );
 

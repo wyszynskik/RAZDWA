@@ -1145,7 +1145,12 @@ export const LaminowanieView: View = {
       const bindBaseWithExpress = parseFloat((unitPrice * qty * expressFactor).toFixed(2));
       const bindCheckedSurchargeIds = collectCheckedSurchargeIds(bindSurchargesBox);
       const total = parseFloat(
-        applySurcharges("laminowanie", bindBaseWithExpress, bindCheckedSurchargeIds).toFixed(2)
+        applySurcharges(
+          "laminowanie",
+          bindBaseWithExpress,
+          bindCheckedSurchargeIds,
+          ctx.expressMode
+        ).toFixed(2)
       );
       bindSurchargeNames = formatCheckedSurchargeNames("laminowanie", bindCheckedSurchargeIds);
 
@@ -1639,7 +1644,12 @@ export const LaminowanieView: View = {
       );
       const oprCheckedSurchargeIds = collectCheckedSurchargeIds(oprSurchargesBox);
       const total = parseFloat(
-        applySurcharges("laminowanie", oprBaseWithExpress, oprCheckedSurchargeIds).toFixed(2)
+        applySurcharges(
+          "laminowanie",
+          oprBaseWithExpress,
+          oprCheckedSurchargeIds,
+          ctx.expressMode
+        ).toFixed(2)
       );
       oprSurchargeNames = formatCheckedSurchargeNames("laminowanie", oprCheckedSurchargeIds);
 
