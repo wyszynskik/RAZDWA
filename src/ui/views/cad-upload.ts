@@ -425,33 +425,18 @@ export const CadUploadView: View = {
         qtyInput: HTMLInputElement | null,
         priceLine: HTMLElement | null,
         unitPrice: number,
-        unit: "szt" | "m²",
-        addBtn: HTMLButtonElement | null = null
-      ): HTMLElement | null => {
-        if (!priceLine) return null;
-        const noticeHost = getNoticeHostAfter(priceLine);
+        unit: "szt" | "m²"
+      ) => {
+        if (!priceLine) return;
         const qty = parsePositiveQty(qtyInput, unit);
         const shouldShow = !!checkbox?.checked && qty > 0;
         priceLine.style.display = shouldShow ? "block" : "none";
         if (!shouldShow) {
           priceLine.textContent = "";
-          if (noticeHost) updatePriceMinimumNotice(noticeHost, noticeHost, null);
-          if (addBtn) setButtonGuarded(addBtn, true);
-          return null;
+          return;
         }
         const total = parseFloat((unitPrice * qty).toFixed(2));
         priceLine.textContent = `Cena: ${formatPLN(total)}`;
-        // D-242: usługa dodawana osobno (bez EXPRESS i dopłat) — minimum druk-cad dotyczy
-        // także jej samej, więc komunikat i blokada "+" jak przy wydruku.
-        if (!noticeHost) return null;
-        return applyPriceMinimumGuard({
-          categoryId: "druk-cad",
-          servicePrice: total,
-          valid: true,
-          scope: noticeHost,
-          host: noticeHost,
-          button: addBtn,
-        }).notice;
       };
 
       const addExtraServiceToCart = (params: {
@@ -463,24 +448,9 @@ export const CadUploadView: View = {
         qtyRow: HTMLElement | null;
         priceLine: HTMLElement | null;
         unitPrice: number;
-        addBtn: HTMLButtonElement | null;
       }) => {
         const qty = parsePositiveQty(params.qtyInput, params.unit);
         if (qty <= 0) return;
-
-        // Przeliczenie tuż przed dodaniem: stan blokady nie może być starszy niż pola formularza.
-        const minimumNotice = updateExtraServicePriceLine(
-          params.checkbox,
-          params.qtyInput,
-          params.priceLine,
-          params.unitPrice,
-          params.unit,
-          params.addBtn
-        );
-        if (params.addBtn && isButtonGuardDisabled(params.addBtn)) {
-          flashFieldHints([minimumNotice]);
-          return;
-        }
 
         const totalPrice = parseFloat((params.unitPrice * qty).toFixed(2));
         ctx.cart.addItem(
@@ -503,7 +473,8 @@ export const CadUploadView: View = {
               totalPrice,
             },
           },
-          { categoryId: "druk-cad", servicePrice: totalPrice }
+          // D-242: dodatek do wydruku, nie osobna usługa — nie podlega minimum druk-cad.
+          { exempt: "dodatek do usługi", categoryId: "druk-cad", addonId: params.id }
         );
 
         ctx.updateLastCalculated(totalPrice, `CAD Upload - ${params.name}`);
@@ -515,9 +486,6 @@ export const CadUploadView: View = {
           params.priceLine.textContent = "";
           params.priceLine.style.display = "none";
         }
-        const extraNoticeHost = getNoticeHostAfter(params.priceLine);
-        if (extraNoticeHost) updatePriceMinimumNotice(extraNoticeHost, extraNoticeHost, null);
-        if (params.addBtn) setButtonGuarded(params.addBtn, true);
 
         renderFiles();
       };
@@ -1480,8 +1448,7 @@ export const CadUploadView: View = {
           cadUploadKlientSkladanieQty,
           cadUploadKlientSkladaniePriceLine,
           klientUnitPrice,
-          "szt",
-          cadUploadKlientSkladanieAdd
+          "szt"
         );
         renderFiles();
       });
@@ -1497,8 +1464,7 @@ export const CadUploadView: View = {
           cadUploadNieformatoweSkladanieQty,
           cadUploadNieformatoweSkladaniePriceLine,
           nieformatoweUnitPrice,
-          "m²",
-          cadUploadNieformatoweSkladanieAdd
+          "m²"
         );
         renderFiles();
       });
@@ -1514,8 +1480,7 @@ export const CadUploadView: View = {
           cadUploadPaskiWzmacniajaceQty,
           cadUploadPaskiWzmacniajacePriceLine,
           paskiUnitPrice,
-          "szt",
-          cadUploadPaskiWzmacniajaceAdd
+          "szt"
         );
         renderFiles();
       });
@@ -1526,8 +1491,7 @@ export const CadUploadView: View = {
           cadUploadKlientSkladanieQty,
           cadUploadKlientSkladaniePriceLine,
           klientUnitPrice,
-          "szt",
-          cadUploadKlientSkladanieAdd
+          "szt"
         );
         renderFiles();
       });
@@ -1537,8 +1501,7 @@ export const CadUploadView: View = {
           cadUploadNieformatoweSkladanieQty,
           cadUploadNieformatoweSkladaniePriceLine,
           nieformatoweUnitPrice,
-          "m²",
-          cadUploadNieformatoweSkladanieAdd
+          "m²"
         );
         renderFiles();
       });
@@ -1548,8 +1511,7 @@ export const CadUploadView: View = {
           cadUploadPaskiWzmacniajaceQty,
           cadUploadPaskiWzmacniajacePriceLine,
           paskiUnitPrice,
-          "szt",
-          cadUploadPaskiWzmacniajaceAdd
+          "szt"
         );
         renderFiles();
       });
@@ -1564,7 +1526,6 @@ export const CadUploadView: View = {
           qtyRow: cadUploadKlientSkladanieQtyRow,
           priceLine: cadUploadKlientSkladaniePriceLine,
           unitPrice: klientUnitPrice,
-          addBtn: cadUploadKlientSkladanieAdd,
         });
       });
       cadUploadNieformatoweSkladanieAdd?.addEventListener("click", () => {
@@ -1577,7 +1538,6 @@ export const CadUploadView: View = {
           qtyRow: cadUploadNieformatoweSkladanieQtyRow,
           priceLine: cadUploadNieformatoweSkladaniePriceLine,
           unitPrice: nieformatoweUnitPrice,
-          addBtn: cadUploadNieformatoweSkladanieAdd,
         });
       });
       cadUploadPaskiWzmacniajaceAdd?.addEventListener("click", () => {
@@ -1590,7 +1550,6 @@ export const CadUploadView: View = {
           qtyRow: cadUploadPaskiWzmacniajaceQtyRow,
           priceLine: cadUploadPaskiWzmacniajacePriceLine,
           unitPrice: paskiUnitPrice,
-          addBtn: cadUploadPaskiWzmacniajaceAdd,
         });
       });
 

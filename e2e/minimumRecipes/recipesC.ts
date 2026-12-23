@@ -4,7 +4,7 @@ import type { FormRecipe } from "./types";
 import { waitForCadViewReady } from "../helpers/waitForViewReady";
 
 // Jednostronicowy PDF A4 w pamięci — wystarczy, by CAD Upload policzył wydruk Kolor/CZ-B.
-async function uploadA4Pdf(page: Page): Promise<void> {
+export async function uploadA4Pdf(page: Page): Promise<void> {
   await waitForCadViewReady(page);
   const doc = await PDFDocument.create();
   doc.addPage([595, 842]);
@@ -13,26 +13,6 @@ async function uploadA4Pdf(page: Page): Promise<void> {
     { name: "minimum.pdf", mimeType: "application/pdf", buffer: bytes },
   ]);
   await page.locator("#results-body tr[data-file-id]").first().waitFor();
-}
-
-function cadExtra(
-  name: string,
-  check: string,
-  qty: string,
-  add: string,
-  value: string
-): FormRecipe {
-  return {
-    name: `cad-upload / ${name}`,
-    route: "cad-upload",
-    ruleCategories: ["druk-cad"],
-    addButton: add,
-    prepare: async (page) => {
-      await waitForCadViewReady(page);
-      await page.locator(check).check();
-      await page.locator(qty).fill(value);
-    },
-  };
 }
 
 export const RECIPES_C: FormRecipe[] = [
@@ -139,25 +119,4 @@ export const RECIPES_C: FormRecipe[] = [
     addButton: "#selectBw",
     prepare: uploadA4Pdf,
   },
-  cadExtra(
-    "składanie od klienta",
-    "#optKlientSkladanie",
-    "#cadUploadKlientSkladanieQty",
-    "#cadUploadKlientSkladanieAdd",
-    "10"
-  ),
-  cadExtra(
-    "składanie nieformatowych",
-    "#optNieformatoweSkladanie",
-    "#cadUploadNieformatoweSkladanieQty",
-    "#cadUploadNieformatoweSkladanieAdd",
-    "2"
-  ),
-  cadExtra(
-    "paski wzmacniające",
-    "#optPaskiWzmacniajace",
-    "#cadUploadPaskiWzmacniajaceQty",
-    "#cadUploadPaskiWzmacniajaceAdd",
-    "10"
-  ),
 ];

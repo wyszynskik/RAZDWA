@@ -6,6 +6,8 @@ import {
 } from "../src/core/dynamicSurcharges";
 import { composePriceMinimumMessage } from "../src/core/priceMinimum";
 import { RECIPES } from "./minimumRecipes";
+import { uploadA4Pdf } from "./minimumRecipes/recipesC";
+import { waitForCadViewReady } from "./helpers/waitForViewReady";
 
 /**
  * D-242: minimalna cena usługi we wszystkich kategoriach z kalkulatorem.
@@ -180,6 +182,47 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(600);
 }
+
+test("CAD Upload: dodatek 4 zł wchodzi mimo minimum druk-cad 30 zł, sam wydruk poniżej minimum nie", async ({
+  page,
+}) => {
+  const rule = ruleSeed(["druk-cad"], 30);
+  await prepare(page, {
+    variants: rule.variants,
+    prices: { "cad-klient-skladanie": 4, ...rule.prices },
+  });
+  await page.goto("/#/cad-upload");
+  await waitForCadViewReady(page);
+  const items = page.locator("#basketList .basketItem");
+
+  await uploadA4Pdf(page);
+  for (const button of ["#selectColor", "#selectBw"]) {
+    await expect(page.locator(button)).toHaveAttribute("aria-disabled", "true");
+    await page.locator(button).click({ force: true });
+  }
+  await expect(items).toHaveCount(0);
+
+  await page.locator("#optKlientSkladanie").check();
+  await page.locator("#cadUploadKlientSkladanieQty").fill("1");
+  await expect(page.locator("#cad-upload-klient-skladanie-price")).toContainText("4,00");
+  await page.locator("#cadUploadKlientSkladanieAdd").click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("4,00");
+
+  await page.locator("#optNieformatoweSkladanie").check();
+  await page.locator("#cadUploadNieformatoweSkladanieQty").fill("2");
+  await page.locator("#cadUploadNieformatoweSkladanieAdd").click();
+  await expect(items).toHaveCount(2);
+
+  await page.locator("#optPaskiWzmacniajace").check();
+  await page.locator("#cadUploadPaskiWzmacniajaceQty").fill("10");
+  await page.locator("#cadUploadPaskiWzmacniajaceAdd").click();
+  await expect(items).toHaveCount(3);
+
+  await expect(page.locator("#selectColor")).toHaveAttribute("aria-disabled", "true");
+  await page.locator("#selectColor").click({ force: true });
+  await expect(items).toHaveCount(3);
+});
 
 // Tabela: KAŻDY formularz z kalkulatorem (przepisy w e2e/minimumRecipes). Bez reguły
 // przycisk musi być aktywny (test nie może być pusty); z regułą 99 999 zł (powyżej każdej

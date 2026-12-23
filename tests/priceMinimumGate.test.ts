@@ -81,6 +81,30 @@ describe("bramka koszyka — checkPriceMinimumGate (D-242)", () => {
       true
     );
   });
+  it("dodatki CAD Upload są zwolnione z minimum druk-cad, ale tylko one", () => {
+    setRule("druk-cad", 30);
+    const exempt = "dodatek do usługi";
+    for (const addonId of [
+      "cad-klient-skladanie",
+      "cad-nieformatowe-skladanie",
+      "cad-paski-wzmacniajace",
+    ]) {
+      expect(checkPriceMinimumGate({ exempt, categoryId: "druk-cad", addonId })).toEqual({
+        ok: true,
+      });
+      expect(checkPriceMinimumGate({ exempt: "", categoryId: "druk-cad", addonId }).ok).toBe(false);
+      expect(checkPriceMinimumGate({ exempt, categoryId: "banner", addonId }).ok).toBe(false);
+      expect(checkPriceMinimumGate({ exempt, addonId }).ok).toBe(false);
+    }
+    expect(checkPriceMinimumGate({ exempt, categoryId: "druk-cad" }).ok).toBe(false);
+    expect(checkPriceMinimumGate({ exempt, categoryId: "druk-cad", addonId: "wydruk" }).ok).toBe(
+      false
+    );
+    expect(checkPriceMinimumGate({ categoryId: "druk-cad", servicePrice: 4 })).toMatchObject({
+      ok: false,
+      reason: "below-minimum",
+    });
+  });
   it("plakaty-wf używa reguły solwent (alias), a nie jest „nieznana”", () => {
     setRule("solwent", 30);
     expect(checkPriceMinimumGate({ categoryId: "plakaty-wf", servicePrice: 5 }).ok).toBe(false);

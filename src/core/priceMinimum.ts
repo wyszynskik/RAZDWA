@@ -138,12 +138,25 @@ export function evaluatePriceMinimum(
 /**
  * Kontekst ceny wymagany od KAŻDEGO wejścia do koszyka (D-242). `servicePrice`
  * = cena CAŁEJ pozycji przed dopłatami globalnymi i bez EXPRESS. `exempt` tylko
- * dla pozycji bez kalkulatora (Usługi, Artykuły — gotowe pozycje z cennika).
+ * dla pozycji bez kalkulatora (Usługi, Artykuły — gotowe pozycje z cennika) oraz
+ * dodatków z listy PRICE_MINIMUM_EXEMPT_ADDONS (wtedy wymagane `addonId`).
  * Kontekst nie wchodzi do CartItem, localStorage ani zamówienia.
  */
 export type CartGate =
   | { categoryId: string; servicePrice: number }
-  | { exempt: string; categoryId?: string };
+  | { exempt: string; categoryId?: string; addonId?: string };
+
+/**
+ * Dodatki do usługi zwolnione z minimum mimo kategorii z regułą (decyzja Karola
+ * 2026-12-23). Lista zamknięta, żeby sam `exempt` nie otwierał obejścia bramki:
+ * nowy dodatek wymaga świadomego wpisu tutaj.
+ */
+const PRICE_MINIMUM_EXEMPT_ADDONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  [
+    "druk-cad",
+    new Set(["cad-klient-skladanie", "cad-nieformatowe-skladanie", "cad-paski-wzmacniajace"]),
+  ],
+]);
 
 export type CartGateResult =
   | { ok: true }
@@ -165,6 +178,10 @@ export function checkPriceMinimumGate(gate: CartGate | undefined | null): CartGa
   if ("exempt" in gate) {
     if (typeof gate.exempt !== "string" || !gate.exempt.trim())
       return { ok: false, reason: "invalid-exempt" };
+    if (gate.addonId !== undefined)
+      return PRICE_MINIMUM_EXEMPT_ADDONS.get(gate.categoryId ?? "")?.has(gate.addonId)
+        ? { ok: true }
+        : { ok: false, reason: "invalid-exempt" };
     if (
       gate.categoryId !== undefined &&
       PRICE_MINIMUM_ENFORCING_CATEGORY_IDS.has(priceMinimumCategoryFor(gate.categoryId))
