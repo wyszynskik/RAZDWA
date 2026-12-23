@@ -8,6 +8,7 @@ import {
   resolveStoredPriceOrNull,
   getInterpolatedPrice,
   tombstonedQuantities,
+  mergeStoredQuantityTable,
 } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 
@@ -453,7 +454,9 @@ function parseQtyAfterPrefix(prefix: string): (key: string) => number | null {
   return (key: string) => {
     if (!key.startsWith(prefix)) return null;
     const rest = key.slice(prefix.length);
-    return /^\d+$/.test(rest) ? Number.parseInt(rest, 10) : null;
+    if (!/^\d+$/.test(rest)) return null;
+    const qty = Number.parseInt(rest, 10);
+    return qty > 0 ? qty : null;
   };
 }
 
@@ -474,12 +477,22 @@ export function getDuzyCanonEffectiveTiers(
   const variant = DUZY_CANON_TABLE.variants.find((v: any) => v.id === variantId);
   if (!variant) return [];
   const prefix = `plakaty-duzy-canon-${variantId}-`;
-  const removedQuantities = tombstonedQuantities(prefix, parseQtyAfterPrefix(prefix));
-  return variant.tiers
-    .filter((t: any) => !removedQuantities.has(t.qty))
-    .map((t: any) => ({
-      qty: t.qty,
-      price: resolveDuzyCanonTierPrice(variantId, t.qty, t.price),
+  const parse = parseQtyAfterPrefix(prefix);
+  const removedQuantities = tombstonedQuantities(prefix, parse);
+  const factoryPrices: Record<number, number> = {};
+  for (const t of variant.tiers) factoryPrices[t.qty] = t.price;
+  // D-245: lista ilości = progi fabryczne + ilości dopisane w cenniku (cena > 0),
+  // minus usunięte trwale; mergeStoredQuantityTable pomija puste/0/błędne ceny.
+  const merged = mergeStoredQuantityTable(prefix, factoryPrices, parse);
+  return Object.keys(merged)
+    .map(Number)
+    .filter((qty) => qty in factoryPrices || qty >= DUZY_CANON_TABLE.minQty)
+    .sort((a, b) => a - b)
+    .map((qty) => ({
+      qty,
+      // Cenę nadal rozwiązuje jedno źródło (D-105); dla progu fabrycznego
+      // fallbackiem jest cena fabryczna, dla dopisanego — wartość z cennika.
+      price: resolveDuzyCanonTierPrice(variantId, qty, factoryPrices[qty] ?? merged[qty]),
     }));
 }
 
@@ -518,12 +531,6 @@ interface AssembleDuzyCanonInput {
    * zachowanie co do grosza jak przed wprowadzeniem satyny.
    */
   baseMultiplier?: number;
-  /**
-   * Górny limit ilości (domyślnie `DUZY_CANON_TABLE.maxQty` = 200). Satyna ma
-   * własną siatkę z progiem 500, więc podaje `maxQty: 500`. Kreda nie podaje nic
-   * → zachowanie co do grosza jak przed wprowadzeniem satyny.
-   */
-  maxQty?: number;
   express?: boolean;
   checkedSurchargeIds?: string[];
 }
@@ -538,8 +545,8 @@ function assembleDuzyCanonResult(input: AssembleDuzyCanonInput): PlakatyDuzyCano
   const mult = input.baseMultiplier ?? 1;
   const effectiveTiers = input.effectiveTiers;
 
-  const qtyRaw = Math.max(DUZY_CANON_TABLE.minQty, Math.floor(input.qty));
-  const qty = Math.min(qtyRaw, input.maxQty ?? DUZY_CANON_TABLE.maxQty);
+  // D-245: brak górnego limitu — ilość powyżej najwyższego progu liczy D-110.
+  const qty = Math.max(DUZY_CANON_TABLE.minQty, Math.floor(input.qty));
 
   const sortedTiers = [...effectiveTiers].sort((a, b) => a.qty - b.qty);
 
@@ -757,10 +764,7 @@ export function getDuzyCanonSatynaLegendRows(
 }
 
 function unpriceableSatynaResult(variantName: string, qty: number): PlakatySatyna200Result {
-  const clamped = Math.min(
-    Math.max(DUZY_CANON_SATYNA_200.minQty, Math.floor(qty)),
-    DUZY_CANON_SATYNA_200.maxQty
-  );
+  const clamped = Math.max(DUZY_CANON_SATYNA_200.minQty, Math.floor(qty));
   return {
     variantName,
     qty: clamped,
@@ -799,7 +803,6 @@ export function calculatePlakatySatyna200(input: PlakatySatyna200Input): Plakaty
     variantName,
     effectiveTiers: getDuzyCanonSatynaResolvedTiers(format),
     qty: input.qty,
-    maxQty: DUZY_CANON_SATYNA_200.maxQty,
     express: input.express,
     checkedSurchargeIds: input.checkedSurchargeIds,
   });
