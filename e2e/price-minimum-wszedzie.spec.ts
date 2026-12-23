@@ -246,7 +246,11 @@ for (const recipe of RECIPES) {
       await prepare(page, ruleSeed(recipe.ruleCategories, 99999));
       await page.goto(`/#/${recipe.route}`);
       await settle(page);
-      if (express) await page.locator("#globalExpress").check();
+      if (express) {
+        // Przełączenie EXPRESS montuje widok od nowa — wpisy sprzed remontu giną.
+        await page.locator("#globalExpress").check();
+        await settle(page);
+      }
       await recipe.prepare(page);
       const btn = page.locator(recipe.addButton);
       await expect(btn).toHaveAttribute("aria-disabled", "true");
