@@ -23,6 +23,14 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Decyzja:** kreda Dużego Canona liczy progi fabryczne + ilości dopisane w cenniku (cena > 0), minus usunięte trwale; pusta, 0 lub błędna cena dopisanego progu = progu nie ma. Dopisany próg poniżej 10 szt. jest ignorowany (dolna granica 10 bez zmian). Powyżej najwyższego progu liczy D-110 (cena sztuki z ostatniego progu × ilość), bez górnego limitu — kreda i satyna. Do koszyka i zamówienia trafia ilość wpisana przez sprzedawcę. Satyna: siatka 11 progów i „komplet albo —” (D-102) bez zmian; kreda nie wpływa na satynę. Etykiety Ustawień kredy nie twierdzą już „tylko nadpisanie”.
 - **Przed/po (ceny testowe, A4 170 g, ostatni próg 200 szt. = 250 zł):** 250 szt.: przed 250,00 zł jako 200 szt. → po 312,50 zł jako 250 szt.; z dopisanym progiem 500 szt. = 520 zł: 400 szt. = 430,00 zł (interpolacja), 600 szt. = 624,00 zł. Satyna A4, 1000 szt.: przed 720 zł jako 500 szt. → po 1440 zł. Kwoty do 200 szt. (kreda) i do 500 szt. (satyna) bez zmian co do grosza.
 - **Powód:** sprzedawca wpisywał nakłady spoza tabeli, a kalkulator po cichu obcinał ilość i wyceniał mniej sztuk.
+### D-241 Kreator podgrupy: materiał i format z listy (Dyplomy, Vouchery) + podpowiedź, gdzie cena zadziała
+
+- **Data:** 2026-12-23 (prompt 29, Karol).
+- **Decyzja:** w kreatorze „Dodaj wariant” dla Dyplomów i Voucherów materiał i rozmiar nowej podgrupy wybiera się z listy (pierwsza opcja „— nie podano —”, ostatnia „Inne (wpisz ręcznie)” pokazuje dotychczasowe pole tekstowe). Pod polami jest informacja (bez blokady dodawania): „Cena zadziała w formularzu Dyplomy/Vouchery: A4, kreda 250g.” albo „Ta podgrupa będzie osobną kartą pod formularzem.”. Powód: literówka w polu tekstowym cicho odłączała cenę od formularza.
+- **Opcje:** Dyplomy — materiał 130g, 170g, 200g, 250g, 300g, 350g (kreda; satyna i Modigliani to dopłata od kredy, parser ich nie czyta, więc tylko przez „Inne”), format A3, A4, A5. Vouchery — kreda 130–350g („250g”), satyna 130–350g („satyna 250g”), „modigliani”; format DL, A4, A5, A6. Lista zapisuje wyłącznie teksty, które parsery już czytają (test sprawdza każdą kombinację).
+- **Nic nie jest przepisywane:** wybór z listy wypełnia to samo pole (te same id) tylko po zmianie przez użytkownika; zapisany inaczej tekst („Kreda 250g”, „a4”) pokazuje „Inne” i trafia do zapisu znak w znak. Pozostałe kategorie: pola tekstowe jak dotąd.
+- **Podpowiedź** korzysta z `isDyplomyPaperTableProduct` / `isVoucheryPaperTableProduct`, więc zgadza się z kalkulatorem (tylko schemat progowy; Vouchery: puste pole z nazwy podgrupy, „dwustronne” wyklucza).
+- **Poza zakresem:** wybór kilku gramatur naraz i „Odłącz cenę”; Ulotki, Zaproszenia, Broszury i inne kategorie; „Dodaj materiał”/„Dodaj papier”; parsery, wycena i ceny; GAS.
 - **Status:** OBOWIĄZUJE.
 
 ### D-243 Dopłaty globalne: kompaktowe karty, lista kategorii z rejestru, dopłaty w pozostałych formularzach Laminowania
