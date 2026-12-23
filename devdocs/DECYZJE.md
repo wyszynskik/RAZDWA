@@ -17,12 +17,21 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-247 Wizytówki foliowane: wybór folii mat / błysk w opisie zamówienia
+
+- **Data:** 2026-12-23 (prompt 36, Karol).
+- **Decyzja:** dla rodzaju Foliowane pojawia się pole „Folia” („— wybierz —”, „Mat”, „Błysk”) pod „Rozmiar”. Bez wyboru cena jest widoczna, ale przycisk koszyka jest zablokowany, a pod polem stoi „Wybierz folię: mat albo błysk.”; brak ceny (D-102) ma pierwszeństwo. Wybór trafia do opisu pozycji („100 szt, 85x55 mm, Kreda 350g, folia mat, EXPRESS…”), do rozbicia ceny („Folia: mat”), a stąd do koszyka, PDF i zamówienia. Zmiana rodzaju i dodanie do koszyka przywracają „— wybierz —”.
+- **Cena:** bez zmian — mat i błysk mają jeden klucz `wizytowki-{rozmiar}-matt_gloss-{n}szt`; wybór nie wchodzi do `finish` ani do wyceny. Standard, SoftTouch i DELUXE bez zmian i bez pola.
+- **Poza zakresem:** osobne ceny mat i błysk; folia jedno/dwustronna; kolumny arkusza; GAS.
+- **Status:** OBOWIĄZUJE. Rozszerza D-204.
+
 ### D-245 Plakaty Duży Canon: progi kredy z cennika i brak obcinania ilości
 
 - **Data:** 2026-12-23 (prompt 34, Karol).
 - **Decyzja:** kreda Dużego Canona liczy progi fabryczne + ilości dopisane w cenniku (cena > 0), minus usunięte trwale; pusta, 0 lub błędna cena dopisanego progu = progu nie ma. Dopisany próg poniżej 10 szt. jest ignorowany (dolna granica 10 bez zmian). Powyżej najwyższego progu liczy D-110 (cena sztuki z ostatniego progu × ilość), bez górnego limitu — kreda i satyna. Do koszyka i zamówienia trafia ilość wpisana przez sprzedawcę. Satyna: siatka 11 progów i „komplet albo —” (D-102) bez zmian; kreda nie wpływa na satynę. Etykiety Ustawień kredy nie twierdzą już „tylko nadpisanie”.
 - **Przed/po (ceny testowe, A4 170 g, ostatni próg 200 szt. = 250 zł):** 250 szt.: przed 250,00 zł jako 200 szt. → po 312,50 zł jako 250 szt.; z dopisanym progiem 500 szt. = 520 zł: 400 szt. = 430,00 zł (interpolacja), 600 szt. = 624,00 zł. Satyna A4, 1000 szt.: przed 720 zł jako 500 szt. → po 1440 zł. Kwoty do 200 szt. (kreda) i do 500 szt. (satyna) bez zmian co do grosza.
 - **Powód:** sprzedawca wpisywał nakłady spoza tabeli, a kalkulator po cichu obcinał ilość i wyceniał mniej sztuk.
+
 ### D-241 Kreator podgrupy: materiał i format z listy (Dyplomy, Vouchery) + podpowiedź, gdzie cena zadziała
 
 - **Data:** 2026-12-23 (prompt 29, Karol).
@@ -536,8 +545,8 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 - **Data:** 2026-11-14
 - **Decyzja:** rodzaje: Standard / Foliowane / SoftTouch / DELUXE. Foliowane dostają wybór mat / błysk. Ceny foliowanych i SoftTouch wprowadza klientka; bez ceny kalkulator blokuje koszyk. Wprowadzanie tych cen ma być proste.
-- **Status:** rodzaje i blokada OBOWIĄZUJĄ; wybór mat / błysk do zrobienia.
-- **Założenie do potwierdzenia:** mat i błysk mają jedną cenę, różnią się tylko opisem pozycji.
+- **Status:** rodzaje i blokada OBOWIĄZUJĄ; wybór mat / błysk WDROŻONY (D-247).
+- **Założenie (potwierdzone przez Karola 2026-12-23):** mat i błysk mają jedną cenę, różnią się tylko opisem pozycji.
 
 ### D-205 Plakaty A4-A3: Mały Canon i rabaty
 

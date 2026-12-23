@@ -111,4 +111,27 @@ describe("opis koszyka — procent EXPRESS z aktualnej stawki (C)", () => {
       "100 szt, 90x50 mm, Kreda 350g"
     );
   });
+
+  it("foliowane: „folia mat/błysk” po papierze, przed EXPRESS i dopłatami (D-247)", () => {
+    const base = { qty: 100, size: "85x55", paperLabel: "Kreda 350g", express: true };
+    expect(buildStandardOptionsHint({ ...base, folia: "mat" })).toBe(
+      "100 szt, 85x55 mm, Kreda 350g, folia mat, EXPRESS (+20%)"
+    );
+    expect(
+      buildStandardOptionsHint({
+        ...base,
+        express: false,
+        folia: "blysk",
+        surchargeNames: "Dwustronne",
+      })
+    ).toBe("100 szt, 85x55 mm, Kreda 350g, folia błysk, Dwustronne");
+  });
+
+  it("bez folii opis identyczny jak dotąd (Standard, SoftTouch)", () => {
+    const base = { qty: 100, size: "85x55", paperLabel: "Kreda 350g", express: false };
+    expect(buildStandardOptionsHint(base)).toBe("100 szt, 85x55 mm, Kreda 350g");
+    expect(buildStandardOptionsHint({ ...base, folia: undefined })).toBe(
+      "100 szt, 85x55 mm, Kreda 350g"
+    );
+  });
 });

@@ -100,6 +100,31 @@ describe("Wizytówki DELUXE — rozmiar jako wybór (D)", () => {
     expect(rows.some((r) => r.label === "Rozmiar")).toBe(false);
   });
 
+  it("foliowane: wiersz „Folia: mat/błysk” w rozbiciu, kwoty bez zmian (D-247)", () => {
+    const common = {
+      basePrice: 65,
+      totalPrice: 65,
+      qty: 50,
+      family: "standard",
+      size: "85x55",
+      isSatin: false,
+      express: false,
+      satinRate: 0.12,
+      expressRate: 0.2,
+    };
+    const bez = buildWizytowkiBreakdownRows(common);
+    const mat = buildWizytowkiBreakdownRows({ ...common, folia: "mat" });
+    const blysk = buildWizytowkiBreakdownRows({ ...common, folia: "blysk" });
+
+    expect(bez.some((r) => r.label === "Folia")).toBe(false);
+    expect(mat).toContainEqual({ label: "Folia", value: "mat" });
+    expect(blysk).toContainEqual({ label: "Folia", value: "błysk" });
+    const amounts = (rows: typeof mat) =>
+      rows.filter((r) => r.label !== "Folia").map((r) => `${r.label}:${r.value}`);
+    expect(amounts(mat)).toEqual(amounts(bez));
+    expect(amounts(blysk)).toEqual(amounts(bez));
+  });
+
   it("reset wraca do pierwszego rozmiaru: szablon ma 85x55 jako pierwszą opcję, bez selected", () => {
     const html = readFileSync(
       fileURLToPath(new URL("../docs/categories/wizytowki-druk-cyfrowy.html", import.meta.url)),
