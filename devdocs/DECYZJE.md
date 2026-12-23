@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-241 Kreator podgrupy: materiał i format z listy (Dyplomy, Vouchery) + podpowiedź, gdzie cena zadziała
+
+- **Data:** 2026-12-23 (prompt 29, Karol).
+- **Decyzja:** w kreatorze „Dodaj wariant” dla Dyplomów i Voucherów materiał i rozmiar nowej podgrupy wybiera się z listy (pierwsza opcja „— nie podano —”, ostatnia „Inne (wpisz ręcznie)” pokazuje dotychczasowe pole tekstowe). Pod polami jest informacja (bez blokady dodawania): „Cena zadziała w formularzu Dyplomy/Vouchery: A4, kreda 250g.” albo „Ta podgrupa będzie osobną kartą pod formularzem.”. Powód: literówka w polu tekstowym cicho odłączała cenę od formularza.
+- **Opcje:** Dyplomy — materiał 130g, 170g, 200g, 250g, 300g, 350g (kreda; satyna i Modigliani to dopłata od kredy, parser ich nie czyta, więc tylko przez „Inne”), format A3, A4, A5. Vouchery — kreda 130–350g („250g”), satyna 130–350g („satyna 250g”), „modigliani”; format DL, A4, A5, A6. Lista zapisuje wyłącznie teksty, które parsery już czytają (test sprawdza każdą kombinację).
+- **Nic nie jest przepisywane:** wybór z listy wypełnia to samo pole (te same id) tylko po zmianie przez użytkownika; zapisany inaczej tekst („Kreda 250g”, „a4”) pokazuje „Inne” i trafia do zapisu znak w znak. Pozostałe kategorie: pola tekstowe jak dotąd.
+- **Podpowiedź** korzysta z `isDyplomyPaperTableProduct` / `isVoucheryPaperTableProduct`, więc zgadza się z kalkulatorem (tylko schemat progowy; Vouchery: puste pole z nazwy podgrupy, „dwustronne” wyklucza).
+- **Poza zakresem:** wybór kilku gramatur naraz i „Odłącz cenę”; Ulotki, Zaproszenia, Broszury i inne kategorie; „Dodaj materiał”/„Dodaj papier”; parsery, wycena i ceny; GAS.
+- **Status:** OBOWIĄZUJE.
+
 ### D-243 Dopłaty globalne: kompaktowe karty, lista kategorii z rejestru, dopłaty w pozostałych formularzach Laminowania
 
 - **Data:** 2026-12-22 (prompt 31, Karol).
