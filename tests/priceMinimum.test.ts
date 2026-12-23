@@ -25,6 +25,7 @@ import {
 import { SURCHARGE_APPLYING_CATEGORY_IDS } from "../src/core/surchargeCategories";
 import { resetPrices, setPrice, setVariantDefinitions } from "../src/services/priceService";
 import { formatPLN } from "../src/core/money";
+import { getCalculatorCategoryIds } from "../src/core/calculatorCategories";
 
 const CAT = "wycinanie-folii";
 const MSG = "Minimalna cena tej usługi to {kwota}, zwiększ rozmiar obszaru wycinania.";
@@ -69,8 +70,9 @@ const calc = (widthMm: number, heightMm: number, extra: { ids?: string[] } = {})
   });
 
 describe("priceMinimum — logika czysta (D-236)", () => {
-  it("zbiór kategorii wymuszających = {wycinanie-folii}", () => {
-    expect([...PRICE_MINIMUM_ENFORCING_CATEGORY_IDS]).toEqual([CAT]);
+  it("zbiór kategorii wymuszających = lista kalkulatorów z rejestru (D-242)", () => {
+    expect([...PRICE_MINIMUM_ENFORCING_CATEGORY_IDS]).toEqual(getCalculatorCategoryIds());
+    expect(PRICE_MINIMUM_ENFORCING_CATEGORY_IDS.has(CAT)).toBe(true);
   });
 
   it("brak reguły → null", () => {
@@ -94,8 +96,8 @@ describe("priceMinimum — logika czysta (D-236)", () => {
   });
 
   it("kategoria spoza zbioru → null nawet przy regule", () => {
-    setRule(30, MSG, "banner");
-    expect(evaluatePriceMinimum("banner", 1)).toBeNull();
+    setRule(30, MSG, "koperty");
+    expect(evaluatePriceMinimum("koperty", 1)).toBeNull();
   });
 
   it("reguła z kwotą ≤ 0 (np. edycja tabeli cen na 0) jest brakiem reguły", () => {

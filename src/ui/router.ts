@@ -1,4 +1,5 @@
 import { View, ViewContext } from "./types";
+import type { CartGate } from "../core/priceMinimum";
 import { VIPERPRINT_URL } from "../core/external-links";
 import { verifyPinOnServer, type PinVerifyResult } from "../services/orderExportService";
 import { isAdminSession, setAdminSession } from "../core/adminSession";
@@ -28,7 +29,7 @@ export const ROUTE_TO_PRICE_CATEGORY_ID: Record<string, string> = buildRouteToBa
 
 export interface CategoryContext extends ViewContext {
   cart: {
-    addItem: (item: any) => void;
+    addItem: (item: any, gate: CartGate) => void;
   };
 }
 

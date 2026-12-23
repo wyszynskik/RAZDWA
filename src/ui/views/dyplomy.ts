@@ -24,9 +24,12 @@ import {
   setFieldHint,
   flashFieldHints,
   setButtonGuarded,
+  isButtonGuardDisabled,
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 
 export const DyplomyView: View = {
@@ -156,6 +159,8 @@ export const DyplomyView: View = {
       formatSel?.addEventListener("change", updateLegend);
       paperSel?.addEventListener("change", updateLegend);
 
+      // Elementy do mignięcia, gdy kliknięcie zablokowane (brak ilości / minimum D-242).
+      let blockedHints: (HTMLElement | null)[] = [qtyHint];
       const calculate = () => {
         const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
         const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
@@ -163,6 +168,8 @@ export const DyplomyView: View = {
         if (!qtyInput?.value || parseInt(qtyInput.value) <= 0) {
           resultArea.style.display = "none";
           breakdownBox.style.display = "none";
+          updatePriceMinimumNotice(resultArea, resultArea, null);
+          blockedHints = [qtyHint];
           setButtonGuarded(addToCartBtn, false);
           setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
           return null;
@@ -206,6 +213,8 @@ export const DyplomyView: View = {
             unavailableHint: "Brak ceny w cenniku — uzupełnij w Ustawieniach",
           });
           updateSurchargeSummary(resultArea, resultArea, []);
+          updatePriceMinimumNotice(resultArea, resultArea, null);
+          blockedHints = [qtyHint];
           return null;
         }
         const totalPrice = result.totalPrice;
@@ -284,6 +293,26 @@ export const DyplomyView: View = {
             ? formatCheckedSurchargeSummary("dyplomy", options.checkedSurchargeIds ?? [])
             : []
         );
+        // D-242: minimum liczymy od ceny usługi z papierem (baza + satyna/Modigliani),
+        // PRZED dopłatami globalnymi i EXPRESS — te nie ratują ceny poniżej minimum.
+        // Mnożniki jak w calculateDyplomy (bez pośredniego zaokrąglania).
+        const servicePrice = parseFloat(
+          (options.isModigliani
+            ? result.basePrice * (1 + satinRate) * (1 + modiglianiRate)
+            : options.isSatin
+              ? result.basePrice * (1 + satinRate)
+              : result.basePrice
+          ).toFixed(2)
+        );
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "dyplomy",
+          servicePrice,
+          valid: stdValid,
+          scope: resultArea,
+          host: resultArea,
+          button: addToCartBtn,
+        });
+        blockedHints = minimum.blocked ? [minimum.notice] : [qtyHint];
         const tierHintEl = container.querySelector("#resTierHint") as HTMLElement;
         if (tierHintEl) {
           tierHintEl.textContent = `Dla ${options.qty} szt użyto ceny tabeli ${formatPLN(tierPrice)} (papier: ${paperVal.replace("_", " ")})`;
@@ -298,7 +327,7 @@ export const DyplomyView: View = {
           options.isModigliani ? "block" : "none";
 
         ctx.updateLastCalculated(totalPrice, `Dyplomy ${options.format}`);
-        return { options, result };
+        return { options, result, servicePrice };
       };
 
       autoCalc({
@@ -345,12 +374,15 @@ export const DyplomyView: View = {
         if (titleEl) titleEl.textContent = `CENNIK DYPLOMY EKONOMICZNY – ${format}`;
       };
 
+      let ekoBlockedHints: (HTMLElement | null)[] = [ekoQtyHint];
       const calculateEko = () => {
         const satinRate = resolveStoredPrice("modifier-satyna-eko", 0.07);
         const expressRate = resolveStoredPrice("modifier-express", 0.2);
         if (!ekoQtyInput?.value || parseInt(ekoQtyInput.value) <= 0) {
           ekoResultArea.style.display = "none";
           ekoBreakdownBox.style.display = "none";
+          updatePriceMinimumNotice(ekoResultArea, ekoResultArea, null);
+          ekoBlockedHints = [ekoQtyHint];
           setButtonGuarded(ekoAddToCartBtn, false);
           setFieldHint(ekoQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
           return null;
@@ -390,6 +422,8 @@ export const DyplomyView: View = {
             unavailableHint: "Brak ceny w cenniku — uzupełnij w Ustawieniach",
           });
           updateSurchargeSummary(ekoResultArea, ekoResultArea, []);
+          updatePriceMinimumNotice(ekoResultArea, ekoResultArea, null);
+          ekoBlockedHints = [ekoQtyHint];
           return null;
         }
 
@@ -442,6 +476,19 @@ export const DyplomyView: View = {
           ekoResultArea,
           ekoValid ? formatCheckedSurchargeSummary("dyplomy-eko", checkedSurchargeIds) : []
         );
+        // D-242: cena usługi z papierem Eko (baza + satyna Eko), przed dopłatami i EXPRESS.
+        const servicePrice = parseFloat(
+          (isSatin ? result.basePrice * (1 + satinRate) : result.basePrice).toFixed(2)
+        );
+        const ekoMinimum = applyPriceMinimumGuard({
+          categoryId: "dyplomy-eko",
+          servicePrice,
+          valid: ekoValid,
+          scope: ekoResultArea,
+          host: ekoResultArea,
+          button: ekoAddToCartBtn,
+        });
+        ekoBlockedHints = ekoMinimum.blocked ? [ekoMinimum.notice] : [ekoQtyHint];
         const ekoTierHintEl = container.querySelector("#ekoTierHint") as HTMLElement;
         if (ekoTierHintEl) {
           ekoTierHintEl.textContent = `${qty} szt ${format}, papier: ${paperLabel}`;
@@ -454,7 +501,7 @@ export const DyplomyView: View = {
           : "none";
 
         ctx.updateLastCalculated(result.totalPrice, `Dyplomy Ekonomiczny ${format}`);
-        return { format, qty, isSatin, paperLabel, result, checkedSurchargeIds };
+        return { format, qty, isSatin, paperLabel, result, checkedSurchargeIds, servicePrice };
       };
 
       autoCalc({
@@ -516,31 +563,40 @@ export const DyplomyView: View = {
           flashFieldHints([ekoQtyHint]);
           return;
         }
-        const { format, qty, isSatin, paperLabel, result, checkedSurchargeIds } = calc;
+        if (isButtonGuardDisabled(ekoAddToCartBtn)) {
+          flashFieldHints(ekoBlockedHints);
+          return;
+        }
+        const { format, qty, isSatin, paperLabel, result, checkedSurchargeIds, servicePrice } =
+          calc;
         const surchargeNames = formatCheckedSurchargeNames(
           "dyplomy-eko",
           checkedSurchargeIds ?? []
         );
 
-        ctx.cart.addItem({
-          id: `dyp-eko-${Date.now()}`,
-          category: "Dyplomy",
-          name: `Dyplomy Ekonomiczny ${format}`,
-          quantity: qty,
-          unit: "szt",
-          unitPrice: result.totalPrice / qty,
-          isExpress: ctx.expressMode,
-          totalPrice: result.totalPrice,
-          optionsHint: [
-            `${qty} szt`,
-            format,
-            paperLabel,
-            ...(ctx.expressMode ? ["EXPRESS (+20%)"] : []),
-            ...(surchargeNames ? [surchargeNames] : []),
-          ].join(", "),
-          payload: { format, qty, isSatin, express: ctx.expressMode },
-        });
+        ctx.cart.addItem(
+          {
+            id: `dyp-eko-${Date.now()}`,
+            category: "Dyplomy",
+            name: `Dyplomy Ekonomiczny ${format}`,
+            quantity: qty,
+            unit: "szt",
+            unitPrice: result.totalPrice / qty,
+            isExpress: ctx.expressMode,
+            totalPrice: result.totalPrice,
+            optionsHint: [
+              `${qty} szt`,
+              format,
+              paperLabel,
+              ...(ctx.expressMode ? ["EXPRESS (+20%)"] : []),
+              ...(surchargeNames ? [surchargeNames] : []),
+            ].join(", "),
+            payload: { format, qty, isSatin, express: ctx.expressMode },
+          },
+          { categoryId: "dyplomy-eko", servicePrice }
+        );
 
+        updatePriceMinimumNotice(ekoResultArea, ekoResultArea, null);
         ekoResultArea.style.display = "none";
         if (ekoBreakdownBox) ekoBreakdownBox.style.display = "none";
         setButtonGuarded(ekoAddToCartBtn, false);
@@ -554,7 +610,13 @@ export const DyplomyView: View = {
           flashFieldHints([qtyHint]);
           return;
         }
-        const { options, result } = calc;
+        // Klik przelicza od nowa (calculate() wyżej), więc stan przycisku jest świeży:
+        // blokada minimum (D-242) nie może zostać ominięta.
+        if (isButtonGuardDisabled(addToCartBtn)) {
+          flashFieldHints(blockedHints);
+          return;
+        }
+        const { options, result, servicePrice } = calc;
 
         const dpv = paperSel.value;
         const dPaperLabel =
@@ -568,25 +630,29 @@ export const DyplomyView: View = {
           options.checkedSurchargeIds ?? []
         );
 
-        ctx.cart.addItem({
-          id: `dyp-${Date.now()}`,
-          category: "Dyplomy",
-          name: `Dyplomy ${options.format}`,
-          quantity: options.qty,
-          unit: "szt",
-          unitPrice: result.totalPrice / options.qty,
-          isExpress: options.express,
-          totalPrice: result.totalPrice,
-          optionsHint: [
-            `${options.qty} szt`,
-            `${options.format}`,
-            dPaperLabel,
-            ...(options.express ? ["EXPRESS (+20%)"] : []),
-            ...(surchargeNames ? [surchargeNames] : []),
-          ].join(", "),
-          payload: options,
-        });
+        ctx.cart.addItem(
+          {
+            id: `dyp-${Date.now()}`,
+            category: "Dyplomy",
+            name: `Dyplomy ${options.format}`,
+            quantity: options.qty,
+            unit: "szt",
+            unitPrice: result.totalPrice / options.qty,
+            isExpress: options.express,
+            totalPrice: result.totalPrice,
+            optionsHint: [
+              `${options.qty} szt`,
+              `${options.format}`,
+              dPaperLabel,
+              ...(options.express ? ["EXPRESS (+20%)"] : []),
+              ...(surchargeNames ? [surchargeNames] : []),
+            ].join(", "),
+            payload: options,
+          },
+          { categoryId: "dyplomy", servicePrice }
+        );
 
+        updatePriceMinimumNotice(resultArea, resultArea, null);
         resultArea.style.display = "none";
         if (breakdownBox) breakdownBox.style.display = "none";
         setButtonGuarded(addToCartBtn, false);

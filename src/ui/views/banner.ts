@@ -18,6 +18,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -142,6 +144,7 @@ export const BannerView: View = {
 
     let currentResult: any = null;
     let currentOptions: any = null;
+    let currentServicePrice = 0;
     let blockedHints: (HTMLElement | null)[] = [];
 
     const parsePositive = (value: string): number | null => {
@@ -252,6 +255,7 @@ export const BannerView: View = {
         if (breakdownDisplay) breakdownDisplay.style.display = "none";
         setFieldHint(materialHint, null);
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [computedAreaInfo];
         return;
       }
@@ -275,14 +279,27 @@ export const BannerView: View = {
       renderBreakdown(result, currentOptions);
       resultDisplay.style.display = "block";
       const isValid = result.totalPrice > 0;
-      setButtonGuarded(addToCartBtn, isValid);
+      // D-242: cena usługi (z oczkowaniem) przed EXPRESS i dopłatami globalnymi.
+      currentServicePrice = calculateBanner({
+        ...currentOptions,
+        express: false,
+        checkedSurchargeIds: [],
+      }).totalPrice;
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "banner",
+        servicePrice: currentServicePrice,
+        valid: isValid,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
       setFieldHint(
         materialHint,
         isValid
           ? null
           : "Brak ceny dla tej kombinacji materiału i wymiarów — skontaktuj się z nami."
       );
-      blockedHints = isValid ? [] : [materialHint];
+      blockedHints = !isValid ? [materialHint] : minimum.blocked ? [minimum.notice] : [];
       updateSurchargeSummary(
         resultDisplay,
         resultDisplay,
@@ -319,24 +336,28 @@ export const BannerView: View = {
           .filter(Boolean)
           .join(", ");
 
-        ctx.cart.addItem({
-          id: `banner-${Date.now()}`,
-          category: "Bannery",
-          name: matName,
-          quantity: currentOptions.areaM2,
-          unit: "m2",
-          unitPrice: currentResult.tierPrice,
-          isExpress: currentOptions.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: opts,
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `banner-${Date.now()}`,
+            category: "Bannery",
+            name: matName,
+            quantity: currentOptions.areaM2,
+            unit: "m2",
+            unitPrice: currentResult.tierPrice,
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: opts,
+            payload: currentResult,
+          },
+          { categoryId: "banner", servicePrice: currentServicePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
         resultDisplay.style.display = "none";
         breakdownDisplay.style.display = "none";
         setFieldHint(materialHint, null);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [computedAreaInfo];
         container.dispatchEvent(new CustomEvent("view:reset"));

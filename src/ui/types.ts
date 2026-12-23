@@ -1,10 +1,15 @@
 import { CartItem } from "../core/types";
+import type { CartGate } from "../core/priceMinimum";
 
 export interface ViewContext {
   cart: {
-    addItem: (item: CartItem) => void;
+    /** D-242: drugi argument wymagany — bramka minimalnej ceny usługi (nie trafia do CartItem). */
+    addItem: (item: CartItem, gate: CartGate) => void;
   };
-  addToBasket: (item: { category: string; price: number; description: string }) => void;
+  addToBasket: (
+    item: { category: string; price: number; description: string },
+    gate: CartGate
+  ) => void;
   expressMode: boolean;
   updateLastCalculated: (price: number, hint?: string) => void;
   on?: (event: string, callback: (data?: any) => void) => void;

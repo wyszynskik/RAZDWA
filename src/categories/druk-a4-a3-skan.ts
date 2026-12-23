@@ -458,11 +458,15 @@ export const drukA4A3Category: CategoryModule = {
       }
       if (express) descParts.push("EXPRESS");
 
-      ctx.addToBasket({
-        category: "Druk A4/A3",
-        price: currentPrice,
-        description: descParts.join(", "),
-      });
+      // D-242: martwy kod (plik nie jest w routerze) — kontekst ceny tylko dla typecheck.
+      ctx.addToBasket(
+        {
+          category: "Druk A4/A3",
+          price: currentPrice,
+          description: descParts.join(", "),
+        },
+        { categoryId: "druk-a4-a3", servicePrice: currentPrice }
+      );
 
       alert(`✅ Dodano: ${currentPrice.toFixed(2)} zł`);
     });

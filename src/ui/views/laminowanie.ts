@@ -33,6 +33,8 @@ import {
   isButtonGuardDisabled,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -481,16 +483,29 @@ export const LaminowanieView: View = {
         // D-102 (LAM-03): pozycja bez uzupełnionej ceny (resolveStoredPrice → 0)
         // nie może trafić do koszyka — przycisk zablokowany z góry, nie dopiero
         // toast po kliknięciu. Brak pola ceny w tym widżecie → sama blokada.
-        setButtonGuarded(
-          addBtn,
-          Boolean(item) && (item?.price ?? 0) > 0 && Number.isFinite(qty) && qty > 0
-        );
+        const isValid = Boolean(item) && (item?.price ?? 0) > 0 && Number.isFinite(qty) && qty > 0;
+        // D-242: minimum liczone od ceny samej pozycji (cena × ilość), bez dopłat globalnych.
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "laminowanie",
+          servicePrice: isValid && item ? parseFloat((item.price * qty).toFixed(2)) : null,
+          valid: isValid,
+          scope: noticeHost,
+          host: noticeHost,
+          button: addBtn,
+        });
+        blockedHints = minimum.blocked ? [minimum.notice] : [];
       };
+
+      // Pusty host komunikatu minimum — nie zajmuje miejsca, dopóki nie ma komunikatu.
+      const noticeHost = document.createElement("div");
+      noticeHost.id = `${ids.groupId}-minimum`;
+      let blockedHints: (HTMLElement | null)[] = [];
 
       // D-243: pozycje płaskie (za sztukę) też przyjmują dopłaty kategorii „laminowanie".
       const surchargesBox = document.createElement("div");
       surchargesBox.id = `${ids.groupId}-surcharges`;
       addBtn.insertAdjacentElement("beforebegin", surchargesBox);
+      surchargesBox.insertAdjacentElement("afterend", noticeHost);
       const renderSurcharges = (): void => {
         surchargesBox.innerHTML = renderSurchargeCheckboxesHtml("laminowanie", `${ids.addBtnId}-`);
       };
@@ -515,7 +530,10 @@ export const LaminowanieView: View = {
       };
 
       addBtn.addEventListener("click", () => {
-        if (isButtonGuardDisabled(addBtn)) return;
+        if (isButtonGuardDisabled(addBtn)) {
+          flashFieldHints(blockedHints);
+          return;
+        }
         const items = getItems();
         const item = items.find((i) => i.id === select.value);
         const qty = Number.parseInt(qtyInput.value, 10);
@@ -530,20 +548,29 @@ export const LaminowanieView: View = {
           ).toFixed(2)
         );
         const surchargeNames = formatCheckedSurchargeNames("laminowanie", checkedIds);
-        ctx.cart.addItem({
-          id: `${prefix}${Date.now()}`,
-          category: cartCategoryLabel,
-          name: item.name,
-          quantity: qty,
-          unit: "szt",
-          unitPrice: checkedIds.length > 0 ? parseFloat((totalPrice / qty).toFixed(2)) : item.price,
-          isExpress: false,
-          totalPrice,
-          optionsHint: `${qty} szt.${surchargeNames ? `, ${surchargeNames}` : ""}`,
-          payload: { key: item.id, price: item.price, qty },
-        });
+        ctx.cart.addItem(
+          {
+            id: `${prefix}${Date.now()}`,
+            category: cartCategoryLabel,
+            name: item.name,
+            quantity: qty,
+            unit: "szt",
+            unitPrice:
+              checkedIds.length > 0 ? parseFloat((totalPrice / qty).toFixed(2)) : item.price,
+            isExpress: false,
+            totalPrice,
+            optionsHint: `${qty} szt.${surchargeNames ? `, ${surchargeNames}` : ""}`,
+            payload: { key: item.id, price: item.price, qty },
+          },
+          {
+            categoryId: "laminowanie",
+            servicePrice: parseFloat((item.price * qty).toFixed(2)),
+          }
+        );
 
         qtyInput.value = "";
+        updatePriceMinimumNotice(noticeHost, noticeHost, null);
+        blockedHints = [];
         setButtonGuarded(addBtn, false);
         ctx.updateLastCalculated(totalPrice, cartCategoryLabel);
         container.dispatchEvent(new CustomEvent("view:reset"));
@@ -872,6 +899,7 @@ export const LaminowanieView: View = {
         if (totalPriceSpan) totalPriceSpan.innerText = "0.00 zł";
         setFieldHint(lamQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         lamBlockedHints = [lamQtyHint];
         clearCalcBreakdown();
         return;
@@ -881,6 +909,7 @@ export const LaminowanieView: View = {
         if (totalPriceSpan) totalPriceSpan.innerText = "0.00 zł";
         setFieldHint(lamFormatHint, "Wybierz format, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         lamBlockedHints = [lamFormatHint];
         return;
       }
@@ -938,12 +967,24 @@ export const LaminowanieView: View = {
 
       if (resultDisplay) resultDisplay.style.display = "block";
       const lamIsValid = result.totalPrice > 0;
-      setButtonGuarded(addToCartBtn, lamIsValid);
+      // D-242: minimum liczone od ceny samej usługi (basePrice = próg × ilość, przed EXPRESS i dopłatami).
+      const lamMinimum = applyPriceMinimumGuard({
+        categoryId: "laminowanie",
+        servicePrice: result.basePrice,
+        valid: lamIsValid,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
       setFieldHint(
         lamFormatHint,
         lamIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      lamBlockedHints = lamIsValid ? [] : [lamFormatHint];
+      lamBlockedHints = !lamIsValid
+        ? [lamFormatHint]
+        : lamMinimum.blocked
+          ? [lamMinimum.notice]
+          : [];
       if (resultDisplay)
         updateSurchargeSummary(
           resultDisplay,
@@ -969,21 +1010,25 @@ export const LaminowanieView: View = {
         );
         const surchargeLabel = surchargeNames ? `, ${surchargeNames}` : "";
 
-        ctx.cart.addItem({
-          id: `laminowanie-${Date.now()}`,
-          category: "Introligatornia",
-          name: `Laminowanie ${currentOptions.formatLabel ?? currentOptions.format}`,
-          quantity: currentOptions.qty,
-          unit: "szt",
-          unitPrice: currentResult.totalPrice / currentOptions.qty,
-          isExpress: currentOptions.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: `${currentOptions.qty} szt, Format ${currentOptions.formatLabel ?? currentOptions.format}${expressLabel}${surchargeLabel}`,
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `laminowanie-${Date.now()}`,
+            category: "Introligatornia",
+            name: `Laminowanie ${currentOptions.formatLabel ?? currentOptions.format}`,
+            quantity: currentOptions.qty,
+            unit: "szt",
+            unitPrice: currentResult.totalPrice / currentOptions.qty,
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: `${currentOptions.qty} szt, Format ${currentOptions.formatLabel ?? currentOptions.format}${expressLabel}${surchargeLabel}`,
+            payload: currentResult,
+          },
+          { categoryId: "laminowanie", servicePrice: currentResult.basePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         if (resultDisplay) resultDisplay.style.display = "none";
         if (lamBreakdownBox) lamBreakdownBox.style.display = "none";
         setFieldHint(lamQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
@@ -1055,6 +1100,8 @@ export const LaminowanieView: View = {
       total: number;
     } | null = null;
     let bindBlockedHints: (HTMLElement | null)[] = [];
+    // Cena samej usługi (przed EXPRESS i dopłatami) zapamiętana z obliczenia — dla bramki minimum.
+    let bindServicePrice = 0;
 
     const recalcBind = () => {
       if (!bindQty || !bindPages) return;
@@ -1066,6 +1113,7 @@ export const LaminowanieView: View = {
         setFieldHint(bindTypeHint, selectedType ? null : "Wybierz typ bindowania.");
         setFieldHint(bindColorHint, selectedColor ? null : "Wybierz kolor.");
         if (bindAddBtn) setButtonGuarded(bindAddBtn, false);
+        updatePriceMinimumNotice(bindResult ?? bindQty, bindResult, null);
         bindBlockedHints = [bindTypeHint, bindColorHint];
         clearCalcBreakdown();
         return;
@@ -1076,6 +1124,7 @@ export const LaminowanieView: View = {
         if (bindResult) bindResult.style.display = "none";
         setFieldHint(bindQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         if (bindAddBtn) setButtonGuarded(bindAddBtn, false);
+        updatePriceMinimumNotice(bindResult ?? bindQty, bindResult, null);
         bindBlockedHints = [bindQtyHint];
         clearCalcBreakdown();
         return;
@@ -1108,12 +1157,25 @@ export const LaminowanieView: View = {
       if (bindResult) bindResult.style.display = "block";
       // D-102: brak ceny bazowej blokuje pozycję — dopłata nie może jej „uratować".
       const bindIsValid = bindBaseWithExpress > 0 && total > 0;
-      if (bindAddBtn) setButtonGuarded(bindAddBtn, bindIsValid);
+      // D-242: minimum od ceny samej usługi — bez EXPRESS i dopłat globalnych.
+      bindServicePrice = parseFloat((unitPrice * qty).toFixed(2));
+      const bindMinimum = applyPriceMinimumGuard({
+        categoryId: "laminowanie",
+        servicePrice: bindServicePrice,
+        valid: bindIsValid,
+        scope: bindResult ?? bindQty,
+        host: bindResult,
+        button: bindAddBtn,
+      });
       setFieldHint(
         bindQtyHint,
         bindIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      bindBlockedHints = bindIsValid ? [] : [bindQtyHint];
+      bindBlockedHints = !bindIsValid
+        ? [bindQtyHint]
+        : bindMinimum.blocked
+          ? [bindMinimum.notice]
+          : [];
 
       if (!bindIsValid) {
         // D-231: brak ceny — bez rozbicia z „0,00 zł".
@@ -1175,20 +1237,24 @@ export const LaminowanieView: View = {
       }
       if (!bindState) return;
 
-      ctx.cart.addItem({
-        id: `bindowanie-${Date.now()}`,
-        category: "Introligatornia",
-        name: `Bindowanie ${bindState.type === "plastik" ? "plastik" : "metal"} ${bindState.subtype}`,
-        quantity: bindState.qty,
-        unit: "szt",
-        unitPrice: bindState.total / bindState.qty,
-        isExpress: ctx.expressMode,
-        totalPrice: bindState.total,
-        optionsHint: `${bindState.qty} szt., ${bindState.pages} kartek, ${bindState.type}/${bindState.subtype}, kolor: ${bindState.color}${bindSurchargeNames ? `, ${bindSurchargeNames}` : ""}`,
-        payload: bindState,
-      });
+      ctx.cart.addItem(
+        {
+          id: `bindowanie-${Date.now()}`,
+          category: "Introligatornia",
+          name: `Bindowanie ${bindState.type === "plastik" ? "plastik" : "metal"} ${bindState.subtype}`,
+          quantity: bindState.qty,
+          unit: "szt",
+          unitPrice: bindState.total / bindState.qty,
+          isExpress: ctx.expressMode,
+          totalPrice: bindState.total,
+          optionsHint: `${bindState.qty} szt., ${bindState.pages} kartek, ${bindState.type}/${bindState.subtype}, kolor: ${bindState.color}${bindSurchargeNames ? `, ${bindSurchargeNames}` : ""}`,
+          payload: bindState,
+        },
+        { categoryId: "laminowanie", servicePrice: bindServicePrice }
+      );
 
       bindState = null;
+      updatePriceMinimumNotice(bindResult ?? container, bindResult, null);
       if (bindAddBtn) setButtonGuarded(bindAddBtn, false);
       setFieldHint(bindQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
       bindBlockedHints = [bindQtyHint];
@@ -1457,6 +1523,8 @@ export const LaminowanieView: View = {
     syncOprRows();
 
     let oprBlockedHints: (HTMLElement | null)[] = [];
+    // Cena pozycji przed EXPRESS i dopłatami globalnymi, zapamiętana z obliczenia — dla bramki minimum.
+    let oprServicePrice = 0;
 
     const recalcOpr = () => {
       if (!oprType || !oprFormat || !oprPages || !oprQty || !oprColor) return;
@@ -1464,6 +1532,7 @@ export const LaminowanieView: View = {
         if (oprResult) oprResult.style.display = "none";
         setFieldHint(oprTypeHint, "Wybierz typ oprawy, aby zobaczyć cenę.");
         if (oprAddBtn) setButtonGuarded(oprAddBtn, false);
+        updatePriceMinimumNotice(oprResult ?? oprQty, oprResult, null);
         oprBlockedHints = [oprTypeHint];
         clearCalcBreakdown();
         return;
@@ -1473,6 +1542,7 @@ export const LaminowanieView: View = {
         if (oprResult) oprResult.style.display = "none";
         setFieldHint(oprQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         if (oprAddBtn) setButtonGuarded(oprAddBtn, false);
+        updatePriceMinimumNotice(oprResult ?? oprQty, oprResult, null);
         oprBlockedHints = [oprQtyHint];
         clearCalcBreakdown();
         return;
@@ -1620,12 +1690,29 @@ export const LaminowanieView: View = {
       // Dopłata za grubość z ✕ stawki też blokuje całość (składnik obowiązkowy).
       const thicknessUnpriced = extraCmUnits > 0 && extraPerCm <= 0;
       const oprIsValid = oprBaseWithExpress > 0 && total > 0 && unitPrice > 0 && !thicknessUnpriced;
-      if (oprAddBtn) setButtonGuarded(oprAddBtn, oprIsValid);
+      // D-242: minimum od ceny całej pozycji z dodatkami, ale przed EXPRESS i dopłatami globalnymi.
+      oprServicePrice = parseFloat(
+        (
+          unitPrice * qty +
+          extraThicknessPrice +
+          hardUnbindPrice +
+          hardResewPrice +
+          cdPrice
+        ).toFixed(2)
+      );
+      const oprMinimum = applyPriceMinimumGuard({
+        categoryId: "laminowanie",
+        servicePrice: oprServicePrice,
+        valid: oprIsValid,
+        scope: oprResult ?? oprQty,
+        host: oprResult,
+        button: oprAddBtn,
+      });
       setFieldHint(
         oprQtyHint,
         oprIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      oprBlockedHints = oprIsValid ? [] : [oprQtyHint];
+      oprBlockedHints = !oprIsValid ? [oprQtyHint] : oprMinimum.blocked ? [oprMinimum.notice] : [];
       if (!oprIsValid) {
         // D-231: brak ceny pozycji głównej — bez rozbicia z „0,00 zł".
         clearCalcBreakdown();
@@ -1790,29 +1877,33 @@ export const LaminowanieView: View = {
         options.push(`nagrywanie płyty (+${formatPLN(oprState.cdPrice)})`);
       }
 
-      ctx.cart.addItem({
-        id: `oprawa-${Date.now()}`,
-        category: "Introligatornia",
-        name:
-          oprState.type === "thermo"
-            ? "Oprawa THERMO"
-            : oprState.type === "skoroszyt"
-              ? "Skoroszyt + zszywanie"
-              : oprState.type === "zbijana"
-                ? "Oprawa zbijana"
-                : oprState.type === "skrecana"
-                  ? "Oprawa skręcana"
-                  : `Oprawa ${oprState.type}`,
-        quantity: oprState.qty,
-        unit: "szt",
-        unitPrice: oprState.total / oprState.qty,
-        isExpress: ctx.expressMode,
-        totalPrice: oprState.total,
-        optionsHint: `${options.join(", ")}${oprSurchargeNames ? `, ${oprSurchargeNames}` : ""}`,
-        payload: oprState,
-      });
+      ctx.cart.addItem(
+        {
+          id: `oprawa-${Date.now()}`,
+          category: "Introligatornia",
+          name:
+            oprState.type === "thermo"
+              ? "Oprawa THERMO"
+              : oprState.type === "skoroszyt"
+                ? "Skoroszyt + zszywanie"
+                : oprState.type === "zbijana"
+                  ? "Oprawa zbijana"
+                  : oprState.type === "skrecana"
+                    ? "Oprawa skręcana"
+                    : `Oprawa ${oprState.type}`,
+          quantity: oprState.qty,
+          unit: "szt",
+          unitPrice: oprState.total / oprState.qty,
+          isExpress: ctx.expressMode,
+          totalPrice: oprState.total,
+          optionsHint: `${options.join(", ")}${oprSurchargeNames ? `, ${oprSurchargeNames}` : ""}`,
+          payload: oprState,
+        },
+        { categoryId: "laminowanie", servicePrice: oprServicePrice }
+      );
 
       oprState = null;
+      updatePriceMinimumNotice(oprResult ?? container, oprResult, null);
       if (oprResult) oprResult.style.display = "none";
       if (oprBreakdown) oprBreakdown.style.display = "none";
       if (oprTierHint) oprTierHint.innerText = "";
@@ -1909,6 +2000,8 @@ export const LaminowanieView: View = {
     let introState: ReturnType<typeof quoteIntroligatornia> | null = null;
     let introSurchargeNames = "";
     let introBlockedHints: (HTMLElement | null)[] = [];
+    // Cena usługi przed dopłatami globalnymi, zapamiętana z obliczenia — dla bramki minimum.
+    let introServicePrice = 0;
 
     const recalcIntro = () => {
       if (!introService || !introQty) return;
@@ -1916,6 +2009,7 @@ export const LaminowanieView: View = {
         if (introResult) introResult.style.display = "none";
         setFieldHint(introServiceHint, "Wybierz usługę, aby zobaczyć cenę.");
         if (introAddBtn) setButtonGuarded(introAddBtn, false);
+        updatePriceMinimumNotice(introResult ?? introQty, introResult, null);
         introBlockedHints = [introServiceHint];
         clearCalcBreakdown();
         return;
@@ -1925,6 +2019,7 @@ export const LaminowanieView: View = {
         if (introResult) introResult.style.display = "none";
         setFieldHint(introQtyHint, "Podaj ilość operacji, aby zobaczyć cenę.");
         if (introAddBtn) setButtonGuarded(introAddBtn, false);
+        updatePriceMinimumNotice(introResult ?? introQty, introResult, null);
         introBlockedHints = [introQtyHint];
         clearCalcBreakdown();
         return;
@@ -1948,12 +2043,25 @@ export const LaminowanieView: View = {
         introTierHint.innerText = `Liczone: ${result.qty} operacji × ${legendPLN(result.totalPrice / result.qty)}.`;
       if (introExpressHint) introExpressHint.style.display = "none";
       const introIsValid = result.totalPrice > 0;
-      if (introAddBtn) setButtonGuarded(introAddBtn, introIsValid);
+      // D-242: minimum od ceny samej usługi (jednostkowa × ilość), przed dopłatami globalnymi.
+      introServicePrice = parseFloat((result.unitPrice * result.qty).toFixed(2));
+      const introMinimum = applyPriceMinimumGuard({
+        categoryId: "laminowanie",
+        servicePrice: introServicePrice,
+        valid: introIsValid,
+        scope: introResult ?? introQty,
+        host: introResult,
+        button: introAddBtn,
+      });
       setFieldHint(
         introQtyHint,
         introIsValid ? null : "Brak ceny dla tej usługi — skontaktuj się z nami."
       );
-      introBlockedHints = introIsValid ? [] : [introQtyHint];
+      introBlockedHints = !introIsValid
+        ? [introQtyHint]
+        : introMinimum.blocked
+          ? [introMinimum.notice]
+          : [];
       if (introResult)
         updateSurchargeSummary(
           introResult,
@@ -1981,20 +2089,24 @@ export const LaminowanieView: View = {
         return;
       }
       if (!introState) return;
-      ctx.cart.addItem({
-        id: `intro-${Date.now()}`,
-        category: "Introligatornia",
-        name: `Introligatornia: ${introState.serviceName}`,
-        quantity: introState.qty,
-        unit: "szt",
-        unitPrice: introState.totalPrice / introState.qty,
-        isExpress: false,
-        totalPrice: introState.totalPrice,
-        optionsHint: `${introState.qty} operacji${introSurchargeNames ? `, ${introSurchargeNames}` : ""}`,
-        payload: introState,
-      });
+      ctx.cart.addItem(
+        {
+          id: `intro-${Date.now()}`,
+          category: "Introligatornia",
+          name: `Introligatornia: ${introState.serviceName}`,
+          quantity: introState.qty,
+          unit: "szt",
+          unitPrice: introState.totalPrice / introState.qty,
+          isExpress: false,
+          totalPrice: introState.totalPrice,
+          optionsHint: `${introState.qty} operacji${introSurchargeNames ? `, ${introSurchargeNames}` : ""}`,
+          payload: introState,
+        },
+        { categoryId: "laminowanie", servicePrice: introServicePrice }
+      );
 
       introState = null;
+      updatePriceMinimumNotice(introResult ?? container, introResult, null);
       if (introAddBtn) setButtonGuarded(introAddBtn, false);
       setFieldHint(introServiceHint, "Wybierz usługę, aby zobaczyć cenę.");
       introBlockedHints = [introServiceHint];
@@ -2032,10 +2144,13 @@ export const LaminowanieView: View = {
     let folStateQty = 0;
     let folSurchargeNames = "";
     let folBlockedHints: (HTMLElement | null)[] = [];
+    // Cena usługi przed dopłatami globalnymi, zapamiętana z obliczenia — dla bramki minimum.
+    let folServicePrice = 0;
 
     const resetFolResult = () => {
       folState = null;
       folStateQty = 0;
+      updatePriceMinimumNotice(folResult ?? folQty ?? container, folResult, null);
       if (folResult) folResult.style.display = "none";
       if (folBreakdown) folBreakdown.style.display = "none";
       if (folAddBtn) setButtonGuarded(folAddBtn, false);
@@ -2077,8 +2192,17 @@ export const LaminowanieView: View = {
       if (folUnitPrice) folUnitPrice.innerText = formatPLN(result.unitPrice);
       if (folTierHint)
         folTierHint.innerText = `Liczone: ${result.qty} szt. × ${formatPLN(result.unitPrice)}/szt (przedział do ${result.tierQty} szt.).`;
-      if (folAddBtn) setButtonGuarded(folAddBtn, true);
-      folBlockedHints = [];
+      // D-242: minimum od ceny samej usługi (basePrice = stawka × ilość), przed dopłatami globalnymi.
+      folServicePrice = result.basePrice;
+      const folMinimum = applyPriceMinimumGuard({
+        categoryId: "laminowanie",
+        servicePrice: folServicePrice,
+        valid: true,
+        scope: folResult ?? folQty,
+        host: folResult,
+        button: folAddBtn,
+      });
+      folBlockedHints = folMinimum.blocked ? [folMinimum.notice] : [];
       if (folResult)
         updateSurchargeSummary(
           folResult,
@@ -2107,18 +2231,21 @@ export const LaminowanieView: View = {
       }
       if (!folState) return;
 
-      ctx.cart.addItem({
-        id: `foliowanie-${Date.now()}`,
-        category: "Introligatornia",
-        name: "Foliowanie",
-        quantity: folStateQty,
-        unit: "szt",
-        unitPrice: folState.totalPrice / folStateQty,
-        isExpress: false,
-        totalPrice: folState.totalPrice,
-        optionsHint: `${folStateQty} szt.${folSurchargeNames ? `, ${folSurchargeNames}` : ""}`,
-        payload: folState,
-      });
+      ctx.cart.addItem(
+        {
+          id: `foliowanie-${Date.now()}`,
+          category: "Introligatornia",
+          name: "Foliowanie",
+          quantity: folStateQty,
+          unit: "szt",
+          unitPrice: folState.totalPrice / folStateQty,
+          isExpress: false,
+          totalPrice: folState.totalPrice,
+          optionsHint: `${folStateQty} szt.${folSurchargeNames ? `, ${folSurchargeNames}` : ""}`,
+          payload: folState,
+        },
+        { categoryId: "laminowanie", servicePrice: folServicePrice }
+      );
 
       resetFolResult();
       setFieldHint(folQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");

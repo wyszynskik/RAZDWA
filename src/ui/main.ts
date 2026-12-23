@@ -35,6 +35,7 @@ import {
 import { clearAdminSession } from "../core/adminSession";
 import { CartItem, CustomerData } from "../core/types";
 import { buildLegacyBasketCartItem } from "../core/legacyCartAdapter";
+import { checkPriceMinimumGate, type CartGate } from "../core/priceMinimum";
 import {
   buildOrderExportPayload,
   computeOrderRequestId,
@@ -1306,46 +1307,33 @@ document.addEventListener("DOMContentLoaded", () => {
     showToast(msg, "error");
   }
 
-  // Handle old razdwa:addToCart event from legacy JS categories
-  document.addEventListener("razdwa:addToCart", (e: Event) => {
-    const customEvent = e as CustomEvent;
-    const detail = customEvent.detail || {};
-    const category = detail.category || "Inne";
-    const totalPrice = detail.totalPrice || 0;
-    const isExpress = !!globalExpress?.checked;
-    const rate = isExpress ? getExpressRate() : undefined;
+  /**
+   * D-242: JEDNA bramka dla wejść do koszyka (ctx.cart.addItem, ctx.addToBasket).
+   * Czyta regułę minimum świeżo w chwili kliknięcia; fail-closed — brak kontekstu
+   * ceny, nieznana kategoria lub cena poniżej minimum = nic nie trafia do koszyka.
+   * Cofnięcie usunięcia (cart.insertItem) celowo omija bramkę: przywraca pozycję
+   * przyjętą wcześniej.
+   */
+  function passesCartGate(gate: CartGate | undefined, category?: string): boolean {
+    const result = checkPriceMinimumGate(gate);
+    if (result.ok) return true;
+    if (result.reason === "below-minimum") showToast(result.message, "error");
+    else if (result.reason === "invalid-price") rejectInvalidItemPrice(category);
+    else showToast("Nie można dodać pozycji — brak danych o cenie usługi.", "error");
+    return false;
+  }
 
-    const cartItem: CartItem = {
-      id: `${category.toLowerCase().replace(/[^\w]+/g, "-")}-${Date.now()}`,
-      category: category,
-      name: category,
-      quantity: 1,
-      unit: "szt",
-      unitPrice: rate != null ? parseFloat((totalPrice * (1 + rate)).toFixed(2)) : totalPrice,
-      isExpress,
-      ...(rate != null && { expressRate: rate }),
-      baseUnitPrice: totalPrice,
-      baseTotalPrice: totalPrice,
-      totalPrice: rate != null ? parseFloat((totalPrice * (1 + rate)).toFixed(2)) : totalPrice,
-      optionsHint: normalizeExpressHint(detail.description || "", isExpress),
-      payload: detail,
-    };
-
-    if (!isAcceptableItemPrice(cartItem.unitPrice, cartItem.totalPrice)) {
-      rejectInvalidItemPrice(cartItem.category);
-      return;
-    }
-
-    cart.addItem(cartItem);
-    updateCartUI();
-    showToast("Dodano do koszyka", "cart");
+  // Stare zdarzenie razdwa:addToCart nie ma kontekstu ceny usługi (D-242) i nikt go
+  // już nie wysyła (grep całego repo); odrzucamy je, zamiast omijać bramkę minimum.
+  document.addEventListener("razdwa:addToCart", () => {
+    showToast("Nie można dodać pozycji — brak danych o cenie usługi.", "error");
   });
 
   if (!viewContainer || !globalExpress) return;
 
   const getCtx = (): ViewContext => ({
     cart: {
-      addItem: (item) => {
+      addItem: (item, gate) => {
         const enriched =
           item.isExpress && item.expressRate == null
             ? {
@@ -1361,6 +1349,7 @@ document.addEventListener("DOMContentLoaded", () => {
                   optionsHint: normalizeExpressHint(item.optionsHint, false),
                 }
               : item;
+        if (!passesCartGate(gate, enriched.category)) return;
         if (!isAcceptableItemPrice(enriched.unitPrice, enriched.totalPrice)) {
           rejectInvalidItemPrice(enriched.category);
           return;
@@ -1370,8 +1359,9 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast("Dodano do koszyka", "cart");
       },
     },
-    addToBasket: (item) => {
+    addToBasket: (item, gate) => {
       const cartItem = buildLegacyBasketCartItem(item, globalExpress.checked, getExpressRate());
+      if (!passesCartGate(gate, cartItem.category)) return;
       if (!isAcceptableItemPrice(cartItem.unitPrice, cartItem.totalPrice)) {
         rejectInvalidItemPrice(cartItem.category);
         return;

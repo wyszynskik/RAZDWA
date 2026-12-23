@@ -158,11 +158,15 @@ export const wizytowkiCategory: CategoryModule = {
         alert("Wizytówki foliowane –g");
         return;
       }
-      ctx.addToBasket({
-        category: "Wizytówki",
-        price: currentPrice,
-        description: `${format} mm, ${quantity} szt, bez foliowania`,
-      });
+      // D-242: martwy kod (plik nie jest w routerze) — kontekst ceny tylko dla typecheck.
+      ctx.addToBasket(
+        {
+          category: "Wizytówki",
+          price: currentPrice,
+          description: `${format} mm, ${quantity} szt, bez foliowania`,
+        },
+        { categoryId: "wizytowki", servicePrice: currentPrice }
+      );
 
       alert(`✅ Dodano: ${currentPrice.toFixed(2)} zł`);
     });

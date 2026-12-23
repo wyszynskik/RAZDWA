@@ -32,6 +32,8 @@ import {
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -258,6 +260,7 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       breakdownDisplay.style.display = "none";
       setFieldHint(formatHint, null);
       setFieldHint(qtyHint, "Podaj nakład, aby zobaczyć cenę.");
+      updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
       setButtonGuarded(addToCartBtn, false);
       blockedHints = [qtyHint];
       return;
@@ -312,7 +315,16 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       unavailableHint: BROSZURY_UNAVAILABLE_HINT,
       placeholder: "—",
     });
-    blockedHints = isValid ? [] : [formatHint];
+    // D-242: quote.basePrice = cena z cennika PRZED dopłatami globalnymi i EXPRESS.
+    const minimum = applyPriceMinimumGuard({
+      categoryId: "broszury-katalogi",
+      servicePrice: quote.basePrice,
+      valid: isValid,
+      scope: resultDisplay,
+      host: resultDisplay,
+      button: addToCartBtn,
+    });
+    blockedHints = !isValid ? [formatHint] : minimum.blocked ? [minimum.notice] : [];
     updateSurchargeSummary(
       resultDisplay,
       resultDisplay,
@@ -341,10 +353,14 @@ function initBroszuryKatalogi(container: HTMLElement, ctx: ViewContext): void {
       return;
     }
     if (!currentResult || !currentOptions) return;
-    ctx.cart.addItem(buildBroszuryCartItem(currentOptions, currentResult, Date.now()));
+    ctx.cart.addItem(buildBroszuryCartItem(currentOptions, currentResult, Date.now()), {
+      categoryId: "broszury-katalogi",
+      servicePrice: currentResult.basePrice,
+    });
 
     currentResult = null;
     currentOptions = null;
+    updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
     resultDisplay.style.display = "none";
     breakdownDisplay.style.display = "none";
     setFieldHint(formatHint, null);

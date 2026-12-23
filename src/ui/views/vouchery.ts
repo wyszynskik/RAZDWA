@@ -21,6 +21,8 @@ import {
   isButtonGuardDisabled,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -126,6 +128,9 @@ export const VoucheryView: View = {
 
     let currentResult: any = null;
     let currentOptions: any = null;
+    // D-242: cena usługi przed dopłatami globalnymi i EXPRESS (zapamiętana razem z currentResult).
+    let currentServicePrice: number | null = null;
+    let blockedHints: (HTMLElement | null)[] = [qtyHint, fallbackHint];
 
     const getEnvelopeLabel = (key: string): string => `Koperta ${key.toUpperCase()}`;
 
@@ -267,6 +272,9 @@ export const VoucheryView: View = {
         breakdownDisplay.style.display = "none";
         setFieldHint(fallbackHint, null);
         setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+        blockedHints = [qtyHint, fallbackHint];
+        currentServicePrice = null;
         setButtonGuarded(addToCartBtn, false);
         return false;
       }
@@ -316,6 +324,9 @@ export const VoucheryView: View = {
           setFieldHint(fallbackHint, "Brak ceny w cenniku — uzupełnij w Ustawieniach");
           setButtonGuarded(addToCartBtn, false);
           updateSurchargeSummary(resultDisplay, resultDisplay, []);
+          updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+          blockedHints = [qtyHint, fallbackHint];
+          currentServicePrice = null;
           currentResult = null;
           currentOptions = null;
           return false;
@@ -375,7 +386,20 @@ export const VoucheryView: View = {
         renderBreakdown(currentResult, currentOptions);
         resultDisplay.style.display = "block";
         setFieldHint(fallbackHint, null);
-        setButtonGuarded(addToCartBtn, true);
+        // basePrice + dopłata materiałowa (satyna/Modigliani; 0 dla grupy) + koperty —
+        // przed dopłatami globalnymi i EXPRESS, które nie ratują ceny poniżej minimum.
+        currentServicePrice = parseFloat(
+          (result.basePrice + result.modifiersTotal + envelopeTotal).toFixed(2)
+        );
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "vouchery",
+          servicePrice: currentServicePrice,
+          valid: true,
+          scope: resultDisplay,
+          host: resultDisplay,
+          button: addToCartBtn,
+        });
+        blockedHints = minimum.blocked ? [minimum.notice] : [qtyHint, fallbackHint];
         updateSurchargeSummary(
           resultDisplay,
           resultDisplay,
@@ -388,6 +412,9 @@ export const VoucheryView: View = {
         return true;
       } catch (err) {
         resultDisplay.style.display = "none";
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+        blockedHints = [qtyHint, fallbackHint];
+        currentServicePrice = null;
         setButtonGuarded(addToCartBtn, false);
         const msg =
           err instanceof Error ? err.message : "Nie udało się obliczyć ceny dla wybranych opcji.";
@@ -413,7 +440,12 @@ export const VoucheryView: View = {
         flashFieldHints([qtyHint, fallbackHint]);
         return;
       }
-      if (currentResult && currentOptions) {
+      // Ponowne przeliczenie mogło zablokować przycisk minimum ceny (D-242).
+      if (isButtonGuardDisabled(addToCartBtn)) {
+        flashFieldHints(blockedHints);
+        return;
+      }
+      if (currentResult && currentOptions && currentServicePrice !== null) {
         const pv = currentOptions.paper;
         const paperLabel =
           pv === "modigliani"
@@ -441,21 +473,26 @@ export const VoucheryView: View = {
         );
         if (surchargeNames) parts.push(surchargeNames);
 
-        ctx.cart.addItem({
-          id: `vouchery-${Date.now()}`,
-          category: "Vouchery",
-          name: `Vouchery ${format}`,
-          quantity: currentOptions.qty,
-          unit: "szt",
-          unitPrice: currentResult.totalPrice / currentOptions.qty,
-          isExpress: currentOptions.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: parts.join(", "),
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `vouchery-${Date.now()}`,
+            category: "Vouchery",
+            name: `Vouchery ${format}`,
+            quantity: currentOptions.qty,
+            unit: "szt",
+            unitPrice: currentResult.totalPrice / currentOptions.qty,
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: parts.join(", "),
+            payload: currentResult,
+          },
+          { categoryId: "vouchery", servicePrice: currentServicePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
+        currentServicePrice = null;
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         resultDisplay.style.display = "none";
         breakdownDisplay.style.display = "none";
         setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
