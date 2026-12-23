@@ -552,8 +552,9 @@ const TARGETS: Record<string, Target> = {
   "dyplomy-eko-A4-qty-30": { kind: "interpolacja" },
   "plakaty-duzy-canon-a4-200-kreda-200-60": { kind: "interpolacja" },
   "vouchery-15-jed": { kind: "interpolacja" },
+  // D-249 pkt 4: Ulotki — interpolacja liniowa między sąsiednimi progami (było: schodkowo w górę).
+  "ulotki-jed-a6-60": { kind: "interpolacja" },
   // Schodkowo w górę do następnego progu.
-  "ulotki-jed-a6-60": { kind: "sąsiad", at: 70 },
   "wlepki-szt-papier-sra3-5": { kind: "sąsiad", at: 6 },
   // Zakresy: następny wyższy zakres, a gdy go brak — ostatni niższy (findSimpleTier).
   "druk-bw-a4-6-20": { kind: "sąsiad", at: 50 },

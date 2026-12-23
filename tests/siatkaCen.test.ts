@@ -28,18 +28,6 @@ const EXCEPTIONS: Exception[] = [
     why: "zamierzone: 15 szt. = 189 zł, 20 szt. = 169 zł (D-249 pkt 3)",
     temporary: false,
   },
-  {
-    rule: "interpolates",
-    idStartsWith: "ulotki|",
-    why: "pkt 4: ilość między progami = interpolacja liniowa",
-    temporary: true,
-  },
-  {
-    rule: "grows",
-    idStartsWith: "ulotki|",
-    why: "pkt 4: powyżej ostatniego progu cena sztuki × ilość",
-    temporary: true,
-  },
 ];
 
 /** Kategorie z rejestru bez kalkulatora w siatce — jawnie, z powodem. */
@@ -207,8 +195,7 @@ describe("Siatka cen D-249", () => {
   });
 
   // D-249 pkt 5: rabat 300 szt. obowiązuje też powyżej (bez górnego limitu).
-  // TYMCZASOWO it.fails — krok 4 naprawia i zamienia na zwykły it.
-  it.fails("Plakaty WF: 301 szt. ma ten sam rabat co 300 szt.", async () => {
+  it("Plakaty WF: 301 szt. ma ten sam rabat co 300 szt.", async () => {
     const pl = await import("../src/categories/plakaty");
     const at = (qty: number) =>
       pl.calculatePlakatyFormat({ materialId: "120g-formatowe", formatKey: "297x420", qty })

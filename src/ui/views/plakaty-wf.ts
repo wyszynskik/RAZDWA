@@ -136,10 +136,17 @@ export const PlakatyWFView: View = {
         })
         .join("");
 
-      const discountRows = (tableData.formatowe?.discounts?.[selectedMaterial.discountGroup] ?? [])
+      const discountTiers: PlakatyDiscountTier[] =
+        tableData.formatowe?.discounts?.[selectedMaterial.discountGroup] ?? [];
+      // D-249 pkt 5: najwyższy próg rabatu obowiązuje bez górnego limitu.
+      const lastDiscountMin = Math.max(...discountTiers.map((t) => t.min));
+      const discountRows = discountTiers
         .map((tier: PlakatyDiscountTier) => {
           const pct = Math.round((1 - Number(tier.factor)) * 100);
-          const label = tier.max == null ? `${tier.min}+ szt` : `${tier.min}-${tier.max} szt`;
+          const label =
+            tier.max == null || tier.min === lastDiscountMin
+              ? `${tier.min}+ szt`
+              : `${tier.min}-${tier.max} szt`;
           return `<tr><td>${label}</td><td>${pct > 0 ? `-${pct}%` : "brak"}</td></tr>`;
         })
         .join("");

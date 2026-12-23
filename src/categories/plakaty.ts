@@ -282,9 +282,14 @@ export function calculatePlakatyFormat(input: PlakatyFormatInput): PlakatyFormat
   // Find discount factor
   const discountGroup: string = selectedMaterial.discountGroup;
   const discountTiers: any[] = data.formatowe.discounts[discountGroup] ?? [];
-  const discountTier = discountTiers.find(
-    (d: any) => input.qty >= d.min && (d.max === null || input.qty <= d.max)
+  // D-249 pkt 5: powyżej najwyższego progu obowiązuje rabat tego progu (bez górnego limitu).
+  const lastDiscountTier = discountTiers.reduce(
+    (best: any, d: any) => (best === null || d.min > best.min ? d : best),
+    null
   );
+  const discountTier =
+    discountTiers.find((d: any) => input.qty >= d.min && (d.max === null || input.qty <= d.max)) ??
+    (lastDiscountTier && input.qty > lastDiscountTier.min ? lastDiscountTier : undefined);
   const discountFactor: number = discountTier ? discountTier.factor : 1.0;
   const pricePerPiece = parseFloat((effectiveUnitPrice * discountFactor).toFixed(2));
   const basePrice = parseFloat((pricePerPiece * input.qty).toFixed(2));
