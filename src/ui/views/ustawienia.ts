@@ -6,6 +6,7 @@ import { getVoucheryMaterial, detectMaterialToken } from "../../core/voucheryMat
 import { parseDyplomyPaperOption } from "../../core/dyplomyPaperTables";
 import {
   SUBGROUP_LIST_OTHER_VALUE,
+  describePaperTableHint,
   getSubgroupMaterialSizeLists,
   resolveListSelection,
   type SubgroupListOption,
@@ -6426,6 +6427,7 @@ export const UstawieniaView: View = {
                   <span id="new-subgroup-size-label" class="settings-action-label">Rozmiar — opcjonalnie</span>
                   <select id="new-subgroup-size-list" class="settings-input" aria-labelledby="new-subgroup-size-label" style="display:none"></select>
                   <input id="new-subgroup-size" type="text" class="settings-input" aria-labelledby="new-subgroup-size-label" placeholder="np. A4">
+                  <div id="new-subgroup-paper-hint" class="hint" role="status" style="display:none; margin-top:4px;"></div>
                 </div>
 
                 <div id="new-price-pages-wrapper" class="settings-field" style="display:none">
@@ -7377,7 +7379,39 @@ export const UstawieniaView: View = {
       }
     }
 
+    // Podpowiedź (D-241): czy cena trafi do głównego formularza Dyplomów/Voucherów,
+    // czy utworzy osobną kartę. Te same funkcje co kalkulator; tylko informacja.
+    function updatePaperTableHint(): void {
+      const hintEl = container.querySelector<HTMLElement>("#new-subgroup-paper-hint");
+      if (!hintEl) return;
+      const wrapper = container.querySelector<HTMLElement>("#new-subgroup-materialsize-wrapper");
+      const categoryId = addCategorySelect?.value ?? "";
+      const prefix = addPrefixSelect?.value ?? "";
+      let hint: ReturnType<typeof describePaperTableHint> = null;
+      if (wrapper && wrapper.style.display !== "none") {
+        const name =
+          prefix === CUSTOM_PREFIX_VALUE
+            ? (addSubgroupInput?.value ?? "")
+            : (customPriceSubgroups[categoryId]?.[prefix]?.label ?? "");
+        hint = describePaperTableHint({
+          categoryId,
+          scheme: resolveFormCalcScheme(
+            categoryId,
+            prefix,
+            addSchemeSelect?.value ?? "",
+            getVariantDefinitions()
+          ),
+          name,
+          material: addSubgroupMaterialInput?.value ?? "",
+          size: addSubgroupSizeInput?.value ?? "",
+        });
+      }
+      hintEl.textContent = hint?.text ?? "";
+      hintEl.style.display = hint ? "" : "none";
+    }
+
     function refreshWizardState(): void {
+      updatePaperTableHint();
       updateKeyPreview();
       updateAddButtonState();
       updatePriceFieldValidity();
