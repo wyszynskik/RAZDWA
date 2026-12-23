@@ -4,6 +4,12 @@ import { wizytowkiItemLabelFromKey, wizytowkiGroupLabelFromKey } from "../../cor
 import { groupContiguousBy } from "../../core/settingsGrouping";
 import { getVoucheryMaterial, detectMaterialToken } from "../../core/voucheryMaterial";
 import { parseDyplomyPaperOption } from "../../core/dyplomyPaperTables";
+import {
+  SUBGROUP_LIST_OTHER_VALUE,
+  getSubgroupMaterialSizeLists,
+  resolveListSelection,
+  type SubgroupListOption,
+} from "../../core/subgroupPaperLists";
 import { variantSchema } from "../../core/variantSchema";
 import { formatMaterialSizeOption } from "../dynamicSubgroups";
 import {
@@ -1718,6 +1724,76 @@ function readBroszuryPagesField(container: HTMLElement): number | null {
   const select = container.querySelector<HTMLSelectElement>("#new-price-pages-select");
   const custom = container.querySelector<HTMLInputElement>("#new-price-pages-custom");
   return parseBroszuryPagesField(select?.value ?? "", custom?.value ?? "");
+}
+
+/**
+ * Listy „Materiał"/„Rozmiar" kreatora podgrupy (D-241, tylko Dyplomy i
+ * Vouchery). <select> jedynie wypełnia istniejące inputy (te same id) przy
+ * ZMIANIE wyboru przez użytkownika; synchronizacja z inputu NIGDY go nie
+ * przepisuje — tekst zapisany inaczej („Kreda 250g", „a4") zostaje znak w znak
+ * i pokazuje „Inne". W pozostałych kategoriach selecty są ukryte, a pola
+ * tekstowe działają jak dotąd.
+ */
+const SUBGROUP_LIST_FIELDS = [
+  { selectId: "#new-subgroup-material-list", inputId: "#new-subgroup-material", kind: "materials" },
+  { selectId: "#new-subgroup-size-list", inputId: "#new-subgroup-size", kind: "sizes" },
+] as const;
+
+function syncSubgroupMaterialSizeLists(
+  container: HTMLElement,
+  categoryId: string,
+  visible: boolean
+): void {
+  const lists = visible ? getSubgroupMaterialSizeLists(categoryId) : null;
+  for (const field of SUBGROUP_LIST_FIELDS) {
+    const select = container.querySelector<HTMLSelectElement>(field.selectId);
+    const input = container.querySelector<HTMLInputElement>(field.inputId);
+    if (!select || !input) continue;
+    if (!lists) {
+      select.style.display = "none";
+      input.style.display = "";
+      select.dataset.listCategory = "";
+      continue;
+    }
+    const options: SubgroupListOption[] = lists[field.kind];
+    if (select.dataset.listCategory !== categoryId) {
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = "— nie podano —";
+      const other = document.createElement("option");
+      other.value = SUBGROUP_LIST_OTHER_VALUE;
+      other.textContent = "Inne (wpisz ręcznie)";
+      select.replaceChildren(
+        empty,
+        ...options.map((o) => {
+          const option = document.createElement("option");
+          option.value = o.value;
+          option.textContent = o.label;
+          return option;
+        }),
+        other
+      );
+      select.dataset.listCategory = categoryId;
+    }
+    const previous = select.value;
+    let resolved = resolveListSelection(options, input.value);
+    // „Inne" wybrane świadomie przy pustym polu zostaje, żeby użytkownik mógł wpisać tekst.
+    if (resolved === "" && previous === SUBGROUP_LIST_OTHER_VALUE) resolved = previous;
+    select.value = resolved;
+    select.style.display = "";
+    input.style.display = resolved === SUBGROUP_LIST_OTHER_VALUE ? "" : "none";
+  }
+}
+
+/** Zmiana wyboru z listy przez użytkownika: jedyne miejsce, które zapisuje do inputu. */
+function applySubgroupListChoice(select: HTMLSelectElement, input: HTMLInputElement): void {
+  if (select.value === SUBGROUP_LIST_OTHER_VALUE) {
+    input.style.display = "";
+    input.focus();
+    return;
+  }
+  input.value = select.value;
+  input.style.display = "none";
 }
 
 /**
@@ -4856,6 +4932,7 @@ export const UstawieniaView: View = {
           if (materialInput) materialInput.value = existingOption?.material ?? "";
           if (sizeInput) sizeInput.value = existingOption?.size ?? "";
         }
+        syncSubgroupMaterialSizeLists(container, chosenCatId, showMaterialSize);
       }
 
       const qtyWrapper = container.querySelector<HTMLElement>("#new-price-qty-wrapper");
@@ -6343,10 +6420,12 @@ export const UstawieniaView: View = {
                 </div>
 
                 <div id="new-subgroup-materialsize-wrapper" class="settings-field" style="display:none">
-                  <span class="settings-action-label">Materiał — opcjonalnie</span>
-                  <input id="new-subgroup-material" type="text" class="settings-input" placeholder="np. 130g">
-                  <span class="settings-action-label">Rozmiar — opcjonalnie</span>
-                  <input id="new-subgroup-size" type="text" class="settings-input" placeholder="np. A4">
+                  <span id="new-subgroup-material-label" class="settings-action-label">Materiał — opcjonalnie</span>
+                  <select id="new-subgroup-material-list" class="settings-input" aria-labelledby="new-subgroup-material-label" style="display:none"></select>
+                  <input id="new-subgroup-material" type="text" class="settings-input" aria-labelledby="new-subgroup-material-label" placeholder="np. 130g">
+                  <span id="new-subgroup-size-label" class="settings-action-label">Rozmiar — opcjonalnie</span>
+                  <select id="new-subgroup-size-list" class="settings-input" aria-labelledby="new-subgroup-size-label" style="display:none"></select>
+                  <input id="new-subgroup-size" type="text" class="settings-input" aria-labelledby="new-subgroup-size-label" placeholder="np. A4">
                 </div>
 
                 <div id="new-price-pages-wrapper" class="settings-field" style="display:none">
@@ -7340,6 +7419,15 @@ export const UstawieniaView: View = {
     });
 
     addSubgroupInput?.addEventListener("input", refreshWizardState);
+    for (const field of SUBGROUP_LIST_FIELDS) {
+      const listSelect = container.querySelector<HTMLSelectElement>(field.selectId);
+      const listInput = container.querySelector<HTMLInputElement>(field.inputId);
+      listSelect?.addEventListener("change", () => {
+        if (listInput) applySubgroupListChoice(listSelect, listInput);
+        refreshWizardState();
+      });
+      listInput?.addEventListener("input", refreshWizardState);
+    }
     addQtyInput?.addEventListener("input", refreshWizardState);
     container
       .querySelector<HTMLInputElement>("#new-price-max")
