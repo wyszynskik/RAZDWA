@@ -129,6 +129,7 @@ import {
   type SubgroupRegistry,
 } from "../../core/subgroupOptions";
 import { BINDOWANIE_PLASTIK_DEFAULT_LABELS } from "../../core/bindowanieLabels";
+import { changedPriceKeys, describeThresholdWarning } from "../../core/thresholdWarning";
 import {
   getPrice,
   getPriceLabels,
@@ -8262,8 +8263,13 @@ export const UstawieniaView: View = {
         timestamp: _now,
       });
 
+      // D-249 pkt 9: ostrzeżenie o właśnie dodanym progu (tańszy od mniejszej / droższy od większej ilości).
+      const addedThresholdWarning = describeThresholdWarning(
+        prices as Record<string, number | null | undefined>,
+        [newKey]
+      );
       showStatus(
-        isUpdate ? `✓ Zaktualizowano (niezapisane): ${newKey}` : `✓ Dodano (niezapisane): ${newKey}`
+        `${isUpdate ? `✓ Zaktualizowano (niezapisane): ${newKey}` : `✓ Dodano (niezapisane): ${newKey}`}${addedThresholdWarning ? ` ${addedThresholdWarning}` : ""}`
       );
       updateDraftIndicator();
 
@@ -10756,6 +10762,11 @@ export const UstawieniaView: View = {
           // Zapis lokalny. Od tego miejsca w dół (rewizja, GAS, sieć) nic już go nie
           // cofa — localStorage/IndexedDB mają nowe ceny, zanim padnie choć jedno
           // zapytanie sieciowe. Reszta handlera dotyczy WYŁĄCZNIE synchronizacji.
+          // D-249 pkt 9: klucze zmienione w TYM zapisie (do ostrzeżenia o progach).
+          const thresholdChangedKeys = changedPriceKeys(
+            (getPrice("defaultPrices") as Record<string, number | null | undefined>) ?? {},
+            persisted
+          );
           setPrice("defaultPrices", persisted);
           setPriceLabels(persistedLabels);
           setPriceSubgroups(customPriceSubgroups);
@@ -10954,8 +10965,12 @@ export const UstawieniaView: View = {
                 true
               );
             } else {
+              // D-249 pkt 9: bez blokady zapisu i bez okna; tylko dla właśnie zmienionych progów.
+              const thresholdWarning = describeThresholdWarning(persisted, thresholdChangedKeys);
               showStatus(
-                `✓ Cennik zapisany lokalnie i zsynchronizowany z arkuszem.${backfillNote}`,
+                thresholdWarning
+                  ? `Zapisano. ${thresholdWarning}${backfillNote}`
+                  : `✓ Cennik zapisany lokalnie i zsynchronizowany z arkuszem.${backfillNote}`,
                 "success",
                 true
               );
