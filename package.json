@@ -22,6 +22,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/run-vitest.mjs",
+    "siatka:odswiez": "node scripts/siatka-odswiez.mjs",
     "test:smoke": "playwright test",
     "package:client": "node scripts/package-client.mjs",
     "migrate:plakaty-ekonomiczne": "tsx scripts/migrate-plakaty-ekonomiczne-a2b.mts",
