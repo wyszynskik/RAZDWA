@@ -242,7 +242,7 @@ describe("orderExportService", () => {
     expect(parsedBody["Suma (PLN)"]).toBe(113);
     expect(parsedBody["Produkt"]).toContain("Wizytówki Standard");
     expect(parsedBody["Ilosc sztuk"]).toBe("100 | 200");
-    expect(parsedBody["Cena za sztukę"]).toBe("75.00 | 0.19");
+    expect(parsedBody["Cena za sztukę"]).toBe("0.75 | 0.19");
     expect(parsedBody["Materiał"]).toContain("Kreda 350g");
     expect(parsedBody["Uwagi"]).toBe("Do odbioru jutro");
     expect(parsedBody["Rabat/Doliczenie %"]).toBe(0);

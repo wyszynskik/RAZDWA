@@ -8,6 +8,7 @@ import {
   WycinanieFoliiOptions,
 } from "../../categories/wycinanie-folii";
 import { formatPLN } from "../../core/money";
+import { formatAreaM2 } from "../../core/areaFormat";
 import { getPrice } from "../../services/priceService";
 import { getCombinedMaterials, type MaterialDefinition } from "../../core/dynamicMaterials";
 import {
@@ -164,7 +165,7 @@ export const WycinanieFoliiView: View = {
       if (computedAreaInfo) {
         computedAreaInfo.textContent =
           width > 0 && height > 0
-            ? `Wyliczona powierzchnia: ${areaM2.toFixed(4)} m² (${width} mm × ${height} mm)`
+            ? `Wyliczona powierzchnia: ${formatAreaM2(areaM2)} m² (${width} mm × ${height} mm)`
             : "Wyliczona powierzchnia: -";
       }
     };
@@ -221,8 +222,8 @@ export const WycinanieFoliiView: View = {
       if (expressEl) expressEl.style.display = options.express ? "block" : "none";
       if (breakdownDisplay) {
         breakdownDisplay.textContent = isValid
-          ? `${areaM2.toFixed(2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? " × 1.20 (EXPRESS)" : ""}`
-          : `${areaM2.toFixed(2)} m² — brak ceny dla tego przedziału`;
+          ? `${formatAreaM2(areaM2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? " × 1.20 (EXPRESS)" : ""}`
+          : `${formatAreaM2(areaM2)} m² — brak ceny dla tego przedziału`;
       }
       if (resultEl) resultEl.style.display = "block";
       // D-236: minimum porównujemy z ceną SAMEJ usługi (basePrice: przed dopłatami i EXPRESS);
@@ -293,7 +294,7 @@ export const WycinanieFoliiView: View = {
         unitPrice: currentResult.tierPrice,
         isExpress: currentOptions.express,
         totalPrice: currentResult.totalPrice,
-        optionsHint: `${currentOptions.widthMm}x${currentOptions.heightMm} mm, ${areaM2.toFixed(2)} m2${colorHint}${currentOptions.express ? ", EXPRESS" : ""}${surchargeLabel}`,
+        optionsHint: `${currentOptions.widthMm}x${currentOptions.heightMm} mm, ${formatAreaM2(areaM2)} m²${colorHint}${currentOptions.express ? ", EXPRESS" : ""}${surchargeLabel}`,
         payload: {
           ...currentOptions,
           ...currentResult,

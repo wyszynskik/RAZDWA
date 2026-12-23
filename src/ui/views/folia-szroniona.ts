@@ -2,6 +2,7 @@ import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
 import { calculateFoliaSzroniona, resolveStaticFoliaTiers } from "../../categories/folia-szroniona";
 import { formatPLN } from "../../core/money";
+import { formatAreaM2 } from "../../core/areaFormat";
 import { escapeHtml } from "../../core/validation";
 import { resolveStoredPrice } from "../../core/compat";
 import { getCombinedMaterials } from "../../core/dynamicMaterials";
@@ -224,7 +225,7 @@ export const FoliaSzronionaView: View = {
         normalResult.style.display = "block";
         customQuote.style.display = "none";
         const areaM2 = (currentOptions.widthMm * currentOptions.heightMm) / 1000000;
-        const areaLabel = `${areaM2.toFixed(2)} m2${result.effectiveQuantity > areaM2 ? " (min. 1m2)" : ""}`;
+        const areaLabel = `${formatAreaM2(areaM2)} m²${result.effectiveQuantity > areaM2 ? " (min. 1m2)" : ""}`;
         if (areaValSpan) areaValSpan.innerText = areaLabel;
         if (unitPriceSpan) unitPriceSpan.innerText = formatPLN(result.tierPrice);
         if (totalPriceSpan) totalPriceSpan.innerText = formatPLN(result.totalPrice);
@@ -288,7 +289,7 @@ export const FoliaSzronionaView: View = {
         const areaM2 = (currentOptions.widthMm * currentOptions.heightMm) / 1000000;
         const opts = [
           `${currentOptions.widthMm}x${currentOptions.heightMm} mm`,
-          `${areaM2.toFixed(2)} m2`,
+          `${formatAreaM2(areaM2)} m²`,
           ctx.expressMode ? "EXPRESS" : "",
           formatCheckedSurchargeNames("folia", currentOptions.checkedSurchargeIds ?? []),
         ]
