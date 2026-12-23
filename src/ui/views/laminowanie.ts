@@ -27,6 +27,11 @@ import {
 } from "../../core/dynamicSurcharges";
 import { getPrice, getVariantDefinitions } from "../../services/priceService";
 import {
+  BINDOWANIE_PLASTIK_QTY_COLUMNS,
+  bindowaniePlastikColumnForQty,
+  bindowaniePlastikRowForPages,
+} from "../../core/bindowanieLabels";
+import {
   setFieldHint,
   flashFieldHints,
   setButtonGuarded,
@@ -342,21 +347,22 @@ export function getBindingUnitPrice(
   pages: number
 ): number {
   const prices = getBindowaniePrices();
-  const tier = qty >= 101 ? "101-200" : qty >= 51 ? "51-100" : "1-50";
 
   if (type === "plastik") {
-    const row = prices.plastik[tier];
-    if (pages <= 20) {
+    // D-249 pkt 6: wiersz = liczba KARTEK, kolumna = liczba SZTUK.
+    const row = prices.plastik[bindowaniePlastikRowForPages(pages)];
+    const column = bindowaniePlastikColumnForQty(qty);
+    if (column === "do20") {
       return typeof row.do20 === "number"
         ? row.do20
         : subtype === "listwa"
           ? row.do20.listwa
           : row.do20.spirala;
     }
-    if (pages <= 100) return row["21-100"];
-    return row["100+"];
+    return column === "21-100" ? row["21-100"] : row["100+"];
   }
 
+  const tier = qty >= 101 ? "101-200" : qty >= 51 ? "51-100" : "1-50";
   const row = prices.metal[tier === "101-200" ? "51-100" : tier];
   if (pages <= 40) return row.do40;
   if (pages <= 80) return row.do80;
@@ -698,21 +704,21 @@ export const LaminowanieView: View = {
         </div>
         <h5 style="margin:8px 0 6px;">Plastik (listwa zatrzaskowa / spirala plastik)</h5>
         <table>
-          <tr><th>Ilość kartek</th><th>do 20</th><th>21-100</th><th>powyżej 100</th></tr>
+          <tr><th>Kartek w egzemplarzu / sztuk</th><th>${BINDOWANIE_PLASTIK_QTY_COLUMNS[0].label}</th><th>${BINDOWANIE_PLASTIK_QTY_COLUMNS[1].label}</th><th>${BINDOWANIE_PLASTIK_QTY_COLUMNS[2].label}</th></tr>
           <tr>
-            <td>1-50 szt.</td>
+            <td>1-50 kartek</td>
             <td>${legendPLN(bindowaniePrices.plastik["1-50"].do20.listwa)} / ${legendPLN(bindowaniePrices.plastik["1-50"].do20.spirala)}</td>
             <td>${legendPLN(bindowaniePrices.plastik["1-50"]["21-100"])}</td>
             <td>${legendPLN(bindowaniePrices.plastik["1-50"]["100+"])}</td>
           </tr>
           <tr>
-            <td>51-100 szt.</td>
+            <td>51-100 kartek</td>
             <td>${legendPLN(bindowaniePrices.plastik["51-100"].do20)}</td>
             <td>${legendPLN(bindowaniePrices.plastik["51-100"]["21-100"])}</td>
             <td>${legendPLN(bindowaniePrices.plastik["51-100"]["100+"])}</td>
           </tr>
           <tr>
-            <td>101-200 szt.</td>
+            <td>101-200 kartek (i więcej)</td>
             <td>${legendPLN(bindowaniePrices.plastik["101-200"].do20)}</td>
             <td>${legendPLN(bindowaniePrices.plastik["101-200"]["21-100"])}</td>
             <td>${legendPLN(bindowaniePrices.plastik["101-200"]["100+"])}</td>

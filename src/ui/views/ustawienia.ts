@@ -128,6 +128,7 @@ import {
   type PrefixOption,
   type SubgroupRegistry,
 } from "../../core/subgroupOptions";
+import { BINDOWANIE_PLASTIK_DEFAULT_LABELS } from "../../core/bindowanieLabels";
 import {
   getPrice,
   getPriceLabels,
@@ -2197,24 +2198,9 @@ const PRICE_LABELS: Record<string, string> = {
   "laminowanie-oprawa-zaciskowa-miekka": "Zaciskowa miękka",
   "laminowanie-oprawa-zaciskowa-thermo-biala": "Biała – zszywka THERMO",
   "laminowanie-oprawa-zaciskowa-skoroszyt-zszywanie": "Skoroszyt + zszywanie",
-  // Bindowanie – grupowanie zgodne z tabelą cennika (kolumny i zakresy kartek)
-  "laminowanie-bindowanie-plastik-1-50-do20-listwa":
-    "BINDOWANIE PLASTIK • 1–50 szt. • do 20 kartek • listwa zatrzaskowa",
-  "laminowanie-bindowanie-plastik-1-50-do20-spirala":
-    "BINDOWANIE PLASTIK • 1–50 szt. • do 20 kartek • spirala plastikowa",
-  "laminowanie-bindowanie-plastik-1-50-21-100": "BINDOWANIE PLASTIK • 1–50 szt. • 21–100 kartek",
-  "laminowanie-bindowanie-plastik-1-50-100plus":
-    "BINDOWANIE PLASTIK • 1–50 szt. • powyżej 100 kartek",
-  "laminowanie-bindowanie-plastik-51-100-do20": "BINDOWANIE PLASTIK • 51–100 szt. • do 20 kartek",
-  "laminowanie-bindowanie-plastik-51-100-21-100":
-    "BINDOWANIE PLASTIK • 51–100 szt. • 21–100 kartek",
-  "laminowanie-bindowanie-plastik-51-100-100plus":
-    "BINDOWANIE PLASTIK • 51–100 szt. • powyżej 100 kartek",
-  "laminowanie-bindowanie-plastik-101-200-do20": "BINDOWANIE PLASTIK • 101–200 szt. • do 20 kartek",
-  "laminowanie-bindowanie-plastik-101-200-21-100":
-    "BINDOWANIE PLASTIK • 101–200 szt. • 21–100 kartek",
-  "laminowanie-bindowanie-plastik-101-200-100plus":
-    "BINDOWANIE PLASTIK • 101–200 szt. • powyżej 100 kartek",
+  // Bindowanie – grupowanie zgodne z tabelą cennika (kolumny = sztuki, wiersze = zakresy kartek)
+  // D-249 pkt 6: wiersz = liczba kartek, kolumna = liczba sztuk.
+  ...BINDOWANIE_PLASTIK_DEFAULT_LABELS,
   "laminowanie-bindowanie-metal-1-50-do40":
     "BINDOWANIE METAL (spirala metalowa) • 1–50 szt. • do 40 kartek",
   "laminowanie-bindowanie-metal-1-50-do80":
@@ -2853,7 +2839,7 @@ function getSeriesAutoLabel(key: string): string | null {
       : null;
   }
 
-  // Bindowanie plastik: {od}-{do}-{liczba kartek / rodzaj}; zmienia się tylko zakres sztuk.
+  // Bindowanie plastik: {od}-{do}-{kolumna sztuk / rodzaj}; zmienia się tylko zakres kartek (wiersz).
   const bind = key.match(/^(laminowanie-bindowanie-plastik)-(\d+-\d+|\d+\+)-(.+)$/);
   if (bind) {
     const tier = parseTierSuffix(bind[2]);
@@ -2862,7 +2848,7 @@ function getSeriesAutoLabel(key: string): string | null {
       `${bind[1]}-`,
       (t) => /^(?:\d+-\d+|\d+\+)-/.test(t) && t.endsWith(`-${bind[3]}`)
     );
-    const m = sibling?.match(/^(.*• )(\d[\d ]*(?:–\d[\d ]*|\+)?)( szt\. • .*)$/);
+    const m = sibling?.match(/^(.*• )(\d[\d ]*(?:–\d[\d ]*|\+)?)( kartek • .*)$/);
     return m ? `${m[1]}${formatSeriesRange(tier.min, tier.max)}${m[3]}` : null;
   }
 
@@ -3112,11 +3098,9 @@ export function isLaminowanieEmphasizedRow(key: string): boolean {
 
 export function getBindowanieSubgroupTitle(key: string): string {
   if (key.match(/^laminowanie-bindowanie-plastik-\d+-\d+-(do20(?:-listwa|-spirala)?)$/))
-    return "PLASTIK • DO 20 KARTEK";
-  if (key.match(/^laminowanie-bindowanie-plastik-\d+-\d+-21-100$/))
-    return "PLASTIK • 21–100 KARTEK";
-  if (key.match(/^laminowanie-bindowanie-plastik-\d+-\d+-100plus$/))
-    return "PLASTIK • POWYŻEJ 100 KARTEK";
+    return "PLASTIK • DO 50 SZT.";
+  if (key.match(/^laminowanie-bindowanie-plastik-\d+-\d+-21-100$/)) return "PLASTIK • 51–100 SZT.";
+  if (key.match(/^laminowanie-bindowanie-plastik-\d+-\d+-100plus$/)) return "PLASTIK • OD 101 SZT.";
   if (key.match(/^laminowanie-bindowanie-metal-\d+-\d+-do40$/))
     return "METAL (SPIRALA METALOWA) • DO 40 KARTEK";
   if (key.match(/^laminowanie-bindowanie-metal-\d+-\d+-do80$/))
@@ -3902,6 +3886,7 @@ export function sortLaminowanieCategoryKeys(keys: string[]): string[] {
     return 99;
   };
 
+  // Początek zakresu wiersza (dla plastiku: liczba kartek, dla metalu: liczba sztuk).
   const getBindowanieQtyStart = (key: string): number => {
     const m = key.match(/^laminowanie-bindowanie-(?:plastik|metal)-(\d+)-\d+-/);
     return m ? Number.parseInt(m[1], 10) : Number.POSITIVE_INFINITY;
