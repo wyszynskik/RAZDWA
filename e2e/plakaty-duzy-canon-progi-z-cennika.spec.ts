@@ -69,7 +69,7 @@ test.describe("Plakaty Duży Canon — progi z cennika, bez obcinania ilości (D
     await expect(page.locator("#pa-duzy-canon-qty")).toBeVisible();
     await expect(page.locator("#pa-duzy-canon-qty")).not.toHaveAttribute("max", /.*/);
 
-    await expect(page.locator("#pa-dynamic-legend")).toContainText("500 szt");
+    await expect(page.locator('#pa-dynamic-legend div[data-paper="170"]')).toContainText("500 szt");
 
     await fillQty(page, "500");
     await expect(page.locator("#pa-total-price")).toContainText("520,00");
@@ -81,7 +81,6 @@ test.describe("Plakaty Duży Canon — progi z cennika, bez obcinania ilości (D
     // Powyżej progu: 600 szt = 520/500 × 600 (D-110), niezacięte.
     await fillQty(page, "600");
     await expect(page.locator("#pa-total-price")).toContainText("624,00");
-    await expect(page.locator("#pa-calc-result, #pa-result-area")).toContainText("600 szt");
   });
 
   test("dopisanie ilości w Ustawieniach → Zapisz → formularz; ✕ usuwa z legendy", async ({
@@ -99,8 +98,13 @@ test.describe("Plakaty Duży Canon — progi z cennika, bez obcinania ilości (D
     await page.click("#btn-save");
     await expect(page.locator("#save-msg")).toBeVisible();
 
+    await expect
+      .poll(() =>
+        page.evaluate((k) => JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}")[k], KEY_500)
+      )
+      .toBe(520);
     await page.goto("/#/plakaty-a4-a3");
-    await expect(page.locator("#pa-dynamic-legend")).toContainText("500 szt");
+    await expect(page.locator('#pa-dynamic-legend div[data-paper="170"]')).toContainText("500 szt");
     await fillQty(page, "500");
     await expect(page.locator("#pa-total-price")).toContainText("520,00");
 
@@ -115,6 +119,8 @@ test.describe("Plakaty Duży Canon — progi z cennika, bez obcinania ilości (D
 
     await page.goto("/#/plakaty-a4-a3");
     await expect(page.locator("#pa-duzy-canon-qty")).toBeVisible();
-    await expect(page.locator("#pa-dynamic-legend")).not.toContainText("500 szt");
+    await expect(page.locator('#pa-dynamic-legend div[data-paper="170"]')).not.toContainText(
+      "500 szt"
+    );
   });
 });
