@@ -411,6 +411,7 @@ export const DrukCADView: View = {
           ? "—"
           : formatPLN(printTotal + breakdown.total + opsTotal);
       updateCadOpsSummary();
+      syncMinimum();
     };
 
     const updateGrandTotal = () => {
@@ -572,6 +573,33 @@ export const DrukCADView: View = {
     let blockedHints: (HTMLElement | null)[] = [];
     let currentServicePrice = 0;
 
+    // D-242: cena CAŁEJ pozycji przed EXPRESS i dopłatami globalnymi: druk (basePrice)
+    // + opcje (zadruk/skalowanie/e-mail liczone od basePrice) + usługi CAD z koszyka widoku.
+    const computeServicePrice = (): number =>
+      currentResult && currentResult.totalPrice > 0
+        ? parseFloat(
+            (
+              currentResult.basePrice +
+              getPrintOptionsBreakdown(currentResult.basePrice).total +
+              getCadOpsTotal()
+            ).toFixed(2)
+          )
+        : 0;
+    const syncMinimum = () => {
+      if (!currentResult) return;
+      const valid = currentResult.totalPrice > 0;
+      currentServicePrice = computeServicePrice();
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "druk-cad",
+        servicePrice: currentServicePrice,
+        valid,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
+      blockedHints = !valid ? [cadLengthHint] : minimum.blocked ? [minimum.notice] : [];
+    };
+
     const resetCadScanState = () => {
       if (foldStatusTimer != null) {
         window.clearTimeout(foldStatusTimer);
@@ -676,22 +704,11 @@ export const DrukCADView: View = {
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
       const cadIsValid = result.totalPrice > 0;
-      // D-242: minimum porównujemy z ceną SAMEGO druku (basePrice: przed EXPRESS i dopłatami
-      // globalnych); opcje (zadruk/skalowanie/e-mail) i usługi CAD nie podnoszą ceny usługi.
-      const minimum = applyPriceMinimumGuard({
-        categoryId: "druk-cad",
-        servicePrice: result.basePrice,
-        valid: cadIsValid,
-        scope: resultDisplay,
-        host: resultDisplay,
-        button: addToCartBtn,
-      });
-      currentServicePrice = result.basePrice;
       setFieldHint(
         cadLengthHint,
         cadIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      blockedHints = !cadIsValid ? [cadLengthHint] : minimum.blocked ? [minimum.notice] : [];
+      syncMinimum();
       updateSurchargeSummary(
         resultDisplay,
         resultDisplay,
@@ -812,7 +829,7 @@ export const DrukCADView: View = {
               ),
             },
           },
-          { categoryId: "druk-cad", servicePrice: currentServicePrice }
+          { categoryId: "druk-cad", servicePrice: computeServicePrice() }
         );
 
         cadOps.splice(0, cadOps.length);

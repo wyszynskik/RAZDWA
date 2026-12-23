@@ -1526,7 +1526,8 @@ export const CadUploadView: View = {
           cadUploadKlientSkladanieQty,
           cadUploadKlientSkladaniePriceLine,
           klientUnitPrice,
-          "szt"
+          "szt",
+          cadUploadKlientSkladanieAdd
         );
         renderFiles();
       });
@@ -1536,7 +1537,8 @@ export const CadUploadView: View = {
           cadUploadNieformatoweSkladanieQty,
           cadUploadNieformatoweSkladaniePriceLine,
           nieformatoweUnitPrice,
-          "m²"
+          "m²",
+          cadUploadNieformatoweSkladanieAdd
         );
         renderFiles();
       });
@@ -1546,7 +1548,8 @@ export const CadUploadView: View = {
           cadUploadPaskiWzmacniajaceQty,
           cadUploadPaskiWzmacniajacePriceLine,
           paskiUnitPrice,
-          "szt"
+          "szt",
+          cadUploadPaskiWzmacniajaceAdd
         );
         renderFiles();
       });
