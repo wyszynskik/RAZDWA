@@ -51,7 +51,7 @@ export function getInterpolatedPrice(
   if (qty <= sorted[0].qty) return sorted[0].price;
   const last = sorted[sorted.length - 1];
   if (qty >= last.qty) {
-    return aboveMax === "per-unit"
+    return aboveMax === "per-unit" && qty !== last.qty
       ? Math.round(qty * (last.price / last.qty) * 100) / 100
       : last.price;
   }

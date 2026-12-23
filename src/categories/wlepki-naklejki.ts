@@ -299,8 +299,18 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
     const chargedTier =
       sortedTiers.find((t) => requestedQty <= t.qty) ?? sortedTiers[sortedTiers.length - 1];
 
-    // D-224: wszystkie progi tabeli usunięte (✕) → brak ceny (null = "—", D-102).
-    if (chargedTier) {
+    const lastTier = sortedTiers[sortedTiers.length - 1];
+    // D-249 pkt 1 (D-110): powyżej ostatniego progu cena sztuki z ostatniego progu × ilość.
+    // Między progami dalej „w górę do progu" (D-224).
+    if (lastTier && requestedQty > lastTier.qty) {
+      const lastTotal = resolveStoredPrice(
+        `wlepki-szt-${input.tableId}-${lastTier.qty}`,
+        lastTier.price
+      );
+      chargedQty = requestedQty;
+      basePrice = parseFloat(((lastTotal / lastTier.qty) * requestedQty).toFixed(2));
+    } else if (chargedTier) {
+      // D-224: wszystkie progi tabeli usunięte (✕) → brak ceny (null = "—", D-102).
       chargedQty = chargedTier.qty;
       basePrice = resolveStoredPrice(
         `wlepki-szt-${input.tableId}-${chargedTier.qty}`,

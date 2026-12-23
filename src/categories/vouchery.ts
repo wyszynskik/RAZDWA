@@ -86,19 +86,13 @@ function getResolvedBaseTiers(): VoucherTier[] {
   }
 
   const tiers = [...tiersByQty.values()].sort((a, b) => a.qty - b.qty);
-  let previousSingle = 0;
-  let previousDouble = 0;
 
+  // D-249 pkt 7: próg dopisany dla jednej strony NIE tworzy progu drugiej —
+  // brakująca strona to 0 („brak punktu", odfiltrowane w getPriceForQuantity),
+  // a nie cena skopiowana z poprzedniego progu.
   for (const tier of tiers) {
-    if (!Number.isFinite(tier.single)) {
-      tier.single = previousSingle;
-    }
-    if (!Number.isFinite(tier.double)) {
-      tier.double = previousDouble;
-    }
-
-    previousSingle = tier.single;
-    previousDouble = tier.double;
+    if (!Number.isFinite(tier.single)) tier.single = 0;
+    if (!Number.isFinite(tier.double)) tier.double = 0;
   }
 
   return tiers;

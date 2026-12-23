@@ -29,18 +29,6 @@ const EXCEPTIONS: Exception[] = [
     temporary: false,
   },
   {
-    rule: "grows",
-    idStartsWith: "zaproszenia|stare|",
-    why: "pkt 1: powyżej ostatniego progu cena sztuki × ilość",
-    temporary: true,
-  },
-  {
-    rule: "grows",
-    idStartsWith: "wlepki|szt|",
-    why: "pkt 1: powyżej ostatniego progu cena sztuki × ilość",
-    temporary: true,
-  },
-  {
     rule: "interpolates",
     idStartsWith: "ulotki|",
     why: "pkt 4: ilość między progami = interpolacja liniowa",

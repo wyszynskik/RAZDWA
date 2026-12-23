@@ -156,6 +156,12 @@ export function resolveZaproszeniaPricing(
   const unitTier = resolvedTiersByQty.get(1);
   if (unitTier && !(unitTier.price > 0)) resolvedTiersByQty.delete(1);
 
+  // D-249 pkt 7: próg z ceną ≤ 0 (D-102: „brak ceny”, nie 0 zł) nie wchodzi do
+  // obliczeń na żadnej ilości — inaczej zaniżałby ceny sąsiednich progów.
+  for (const [tierQty, tier] of [...resolvedTiersByQty.entries()]) {
+    if (!Number.isFinite(tier.price) || !(tier.price > 0)) resolvedTiersByQty.delete(tierQty);
+  }
+
   const resolvedTiers = [...resolvedTiersByQty.values()].sort((a, b) => a.qty - b.qty);
 
   // Wszystkie progi wariantu usunięte → brak ceny (D-102). Kalkulator pokazuje
@@ -164,12 +170,18 @@ export function resolveZaproszeniaPricing(
 
   if (qty <= resolvedTiers[0].qty)
     return { mode: "tiers", price: resolvedTiers[0].price, interpolated: false };
-  if (qty >= resolvedTiers[resolvedTiers.length - 1].qty)
+  if (qty >= resolvedTiers[resolvedTiers.length - 1].qty) {
+    const lastTier = resolvedTiers[resolvedTiers.length - 1];
+    // D-249 pkt 1 (D-110): powyżej ostatniego progu cena sztuki z tego progu × ilość.
     return {
       mode: "tiers",
-      price: resolvedTiers[resolvedTiers.length - 1].price,
+      price:
+        qty === lastTier.qty
+          ? lastTier.price
+          : parseFloat(((lastTier.price / lastTier.qty) * qty).toFixed(2)),
       interpolated: false,
     };
+  }
 
   const upperIdx = resolvedTiers.findIndex((t) => t.qty > qty);
   const lower = resolvedTiers[upperIdx - 1];
