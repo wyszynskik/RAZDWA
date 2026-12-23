@@ -168,7 +168,7 @@ async function installGasMock(
   });
 }
 
-const MSG_DEFAULT = "Minimalna cena tej usługi to 30,00 zł, zwiększ rozmiar obszaru wycinania.";
+const MSG_DEFAULT = "Minimalna cena tej usługi to 30,00 zł. Zwiększ ilość lub rozmiar.";
 const norm = (t: string | null): string => (t ?? "").replace(/[\s ]+/g, " ").trim();
 
 async function addMinimumViaUi(page: Page, amount: string): Promise<void> {
@@ -225,7 +225,7 @@ test("minimum: dodaj → Zapisz (16 kolumn) → nowy kontekst: 300×20 blokada, 
   expect(stored).not.toHaveProperty("appliesToCategoryIds");
   expect(String(stored?.legend)).toContain("surcharge-cats:wycinanie-folii|minimum:");
   expect(decodeURIComponent(String(stored?.legend).split("|minimum:")[1] ?? "")).toBe(
-    "Minimalna cena tej usługi to {kwota}, zwiększ rozmiar obszaru wycinania."
+    "Minimalna cena tej usługi to {kwota}. Zwiększ ilość lub rozmiar."
   );
   expect(state.prices[`modifier-dyn-${RULE_ID}`]).toBe(30);
   await admin.context.close();
@@ -272,10 +272,20 @@ test("minimum: edycja 30→40 blokuje 500×300; ✕ wraca do podnoszenia do 30,0
 
   await pmRow(admin.page).locator('[data-action="edit-pm"]').click();
   await admin.page.fill(".pm-edit-amount", "40");
-  await admin.page.fill(".pm-edit-message", "Min. {kwota}; zwiększ „obszar”");
+  await admin.page.fill(".pm-edit-message", "Zwiększ „obszar”");
+  // D-242: podgląd w edycji = zdanie z nową kwotą (po zmianie 30 → 40).
+  await expect(admin.page.locator(".pm-edit-preview")).toHaveText(
+    "Minimalna cena tej usługi to 40,00 zł. Zwiększ „obszar”"
+  );
+  // Klamry w podpowiedzi: komunikat przy polu i brak zapisu.
+  await admin.page.fill(".pm-edit-message", "Dopisz {30}");
+  await expect(admin.page.locator(".pm-edit-brace-hint")).toHaveText(
+    "Wpisz sam tekst. Kwotę dodamy za Ciebie."
+  );
+  await admin.page.fill(".pm-edit-message", "Zwiększ „obszar”");
   await admin.page.click('[data-action="save-pm-edit"]');
   await expect(pmRow(admin.page)).toContainText("40,00");
-  await expect(pmRow(admin.page)).toContainText("zwiększ „obszar”");
+  await expect(pmRow(admin.page)).toContainText("Zwiększ „obszar”");
   await admin.page.click("#btn-save");
   await expect.poll(() => state.prices[`modifier-dyn-${RULE_ID}`]).toBe(40);
 
@@ -284,7 +294,9 @@ test("minimum: edycja 30→40 blokuje 500×300; ✕ wraca do podnoszenia do 30,0
   const page = await fresh.newPage();
   await openWf(page, "500", "300");
   const notice = page.locator("#wfResult .price-minimum-notice");
-  expect(norm(await notice.textContent())).toBe("⚠ Min. 40,00 zł; zwiększ „obszar”");
+  expect(norm(await notice.textContent())).toBe(
+    "⚠ Minimalna cena tej usługi to 40,00 zł. Zwiększ „obszar”"
+  );
   await expect(page.locator("#wf-add-to-cart")).toHaveAttribute("aria-disabled", "true");
   await fresh.close();
 

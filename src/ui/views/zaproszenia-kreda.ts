@@ -31,8 +31,11 @@ import {
   setFieldHint,
   flashFieldHints,
   setButtonGuarded,
+  isButtonGuardDisabled,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 
 export const ZaproszeniaKredaView: View = {
@@ -298,6 +301,8 @@ export const ZaproszeniaKredaView: View = {
       applyWinietkaConstraints();
       updateEnvelopeVisibility();
 
+      // Elementy do mignięcia, gdy kliknięcie zablokowane (brak danych / minimum D-242).
+      let blockedHints: (HTMLElement | null)[] = [formatHint, qtyHint, fallbackHint];
       const calculate = () => {
         const qtyRaw = (qtyInput.value || "").trim();
         const qty = parseInt(qtyRaw, 10);
@@ -325,6 +330,8 @@ export const ZaproszeniaKredaView: View = {
               ? "Uzupełnij pozostałe wymagane pola, aby zobaczyć cenę."
               : null
           );
+          updatePriceMinimumNotice(resultArea, resultArea, null);
+          blockedHints = [formatHint, qtyHint, fallbackHint];
           setButtonGuarded(addToCartBtn, false);
           return null;
         }
@@ -370,6 +377,8 @@ export const ZaproszeniaKredaView: View = {
                   ? "Brak ceny dla tego papieru w tym formacie."
                   : "Brak ceny za sztukę dla tego wariantu — uzupełnij cennik w Ustawieniach."
           );
+          updatePriceMinimumNotice(resultArea, resultArea, null);
+          blockedHints = [formatHint, qtyHint, fallbackHint];
           setButtonGuarded(addToCartBtn, false);
           ctx.updateLastCalculated(0, "Zaproszenia");
           return null;
@@ -467,7 +476,27 @@ export const ZaproszeniaKredaView: View = {
 
         resultArea.style.display = "block";
         // Minimum (tylko cena za sztukę): cena widoczna, koszyk zablokowany.
-        setButtonGuarded(addToCartBtn, !minimumMessage);
+        // D-242: minimum ceny usługi liczymy od ceny pozycji PRZED EXPRESS i dopłatami
+        // globalnymi: po rabacie (ścieżka za sztukę) albo baza × (1 + Modigliani) (stara
+        // ścieżka, gdzie EXPRESS jest dodawany do tego samego mnożnika), plus koperty.
+        const servicePrice = parseFloat(
+          (
+            (isSzt && typeof result.discountedBasePrice === "number"
+              ? result.discountedBasePrice
+              : parseFloat(
+                  (result.basePrice * (options.isModigliani ? 1 + modiglianiRate : 1)).toFixed(2)
+                )) + envelopeTotal
+          ).toFixed(2)
+        );
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "zaproszenia",
+          servicePrice,
+          valid: !minimumMessage,
+          scope: resultArea,
+          host: resultArea,
+          button: addToCartBtn,
+        });
+        blockedHints = minimum.blocked ? [minimum.notice] : [formatHint, qtyHint, fallbackHint];
         setFieldHint(fallbackHint, minimumMessage);
         (container.querySelector("#resUnitPrice") as HTMLElement).textContent = formatPLN(
           totalPrice / options.qty
@@ -523,6 +552,7 @@ export const ZaproszeniaKredaView: View = {
             envelopeTotal,
             withEnvelopes,
           },
+          servicePrice,
         };
       };
 
@@ -540,47 +570,56 @@ export const ZaproszeniaKredaView: View = {
           flashFieldHints([formatHint, qtyHint, fallbackHint]);
           return;
         }
-        const { options, result } = calc;
+        // Klik przelicza od nowa, więc blokada minimum (D-242) jest aktualna.
+        if (isButtonGuardDisabled(addToCartBtn)) {
+          flashFieldHints(blockedHints);
+          return;
+        }
+        const { options, result, servicePrice } = calc;
 
         const zPaperLabel = materialLabel(paperSel.value);
 
-        ctx.cart.addItem({
-          id: `zap-${Date.now()}`,
-          category: "Zaproszenia Kreda",
-          name: `Zaproszenia ${options.format} ${options.sides === 1 ? "1-str" : "2-str"}${options.isFolded ? " składane" : ""}`,
-          quantity: options.qty,
-          unit: "szt",
-          unitPrice: result.totalPrice / options.qty,
-          isExpress: options.express,
-          totalPrice: result.totalPrice,
-          optionsHint: [
-            `${options.qty} szt`,
-            zPaperLabel,
-            ...(result.priceSource === "szt" && (result.discountAmount ?? 0) > 0
-              ? [formatZaproszeniaSztDiscountLabel(result.discountRate ?? 0)]
-              : []),
-            ...(result.withEnvelopes
-              ? [
-                  `${result.envelopeLabel}: ${result.envelopeQty} szt (+${formatPLN(result.envelopeTotal)})`,
-                ]
-              : []),
-            ...(options.express ? ["EXPRESS (+20%)"] : []),
-            ...(() => {
-              const surchargeNames = formatCheckedSurchargeNames(
-                "zaproszenia",
-                options.checkedSurchargeIds ?? []
-              );
-              return surchargeNames ? [surchargeNames] : [];
-            })(),
-          ].join(", "),
-          payload: {
-            ...options,
-            envelope: result.withEnvelopes
-              ? { type: result.envelopeType, qty: result.envelopeQty }
-              : null,
+        ctx.cart.addItem(
+          {
+            id: `zap-${Date.now()}`,
+            category: "Zaproszenia Kreda",
+            name: `Zaproszenia ${options.format} ${options.sides === 1 ? "1-str" : "2-str"}${options.isFolded ? " składane" : ""}`,
+            quantity: options.qty,
+            unit: "szt",
+            unitPrice: result.totalPrice / options.qty,
+            isExpress: options.express,
+            totalPrice: result.totalPrice,
+            optionsHint: [
+              `${options.qty} szt`,
+              zPaperLabel,
+              ...(result.priceSource === "szt" && (result.discountAmount ?? 0) > 0
+                ? [formatZaproszeniaSztDiscountLabel(result.discountRate ?? 0)]
+                : []),
+              ...(result.withEnvelopes
+                ? [
+                    `${result.envelopeLabel}: ${result.envelopeQty} szt (+${formatPLN(result.envelopeTotal)})`,
+                  ]
+                : []),
+              ...(options.express ? ["EXPRESS (+20%)"] : []),
+              ...(() => {
+                const surchargeNames = formatCheckedSurchargeNames(
+                  "zaproszenia",
+                  options.checkedSurchargeIds ?? []
+                );
+                return surchargeNames ? [surchargeNames] : [];
+              })(),
+            ].join(", "),
+            payload: {
+              ...options,
+              envelope: result.withEnvelopes
+                ? { type: result.envelopeType, qty: result.envelopeQty }
+                : null,
+            },
           },
-        });
+          { categoryId: "zaproszenia", servicePrice }
+        );
 
+        updatePriceMinimumNotice(resultArea, resultArea, null);
         resultArea.style.display = "none";
         if (breakdownBox) breakdownBox.style.display = "none";
         setFieldHint(formatHint, "Wybierz format, aby zobaczyć cenę.");

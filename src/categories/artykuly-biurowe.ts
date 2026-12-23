@@ -331,11 +331,15 @@ export const artykulyBiuroweCategory: CategoryModule = {
         details: result,
       });
 
-      ctx.addToBasket({
-        category: "Artykuły biurowe",
-        price: result.totalPrice,
-        description: `${itemName} × ${quantity}`,
-      });
+      ctx.addToBasket(
+        {
+          category: "Artykuły biurowe",
+          price: result.totalPrice,
+          description: `${itemName} × ${quantity}`,
+        },
+        // D-242: gotowa pozycja z cennika, bez kalkulatora — nie podlega minimum.
+        { exempt: "Artykuły biurowe: gotowe pozycje z cennika", categoryId: "artykuly" }
+      );
 
       if (qtyInput) qtyInput.value = "1";
     };

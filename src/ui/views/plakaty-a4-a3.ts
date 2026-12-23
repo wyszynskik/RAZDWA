@@ -20,6 +20,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -378,6 +380,7 @@ export const PlakatyA4A3View: View = {
 
     let currentResult: any = null;
     let currentOptions: any = null;
+    let currentServicePrice = 0;
     let blockedHints: (HTMLElement | null)[] = [];
 
     const clearResult = (reason: string | null = "Podaj ilość sztuk w Duży Canon.") => {
@@ -385,6 +388,7 @@ export const PlakatyA4A3View: View = {
       const paBreakdownBox = container.querySelector<HTMLElement>("#pa-breakdown-display");
       if (paBreakdownBox) paBreakdownBox.style.display = "none";
       setButtonGuarded(addBtn, false);
+      updatePriceMinimumNotice(resultBox, resultBox, null);
       setFieldHint(duzyQtyHint, reason);
       blockedHints = reason ? [duzyQtyHint] : [];
     };
@@ -423,6 +427,8 @@ export const PlakatyA4A3View: View = {
       const trimSurcharge = getDuzyCanonTrimSurcharge();
       const totalWithTrim = parseFloat((res.totalPrice + trimSurcharge).toFixed(2));
 
+      // D-242: usługa = cena bazowa + trymer (opcja kalkulatora), bez EXPRESS i dopłat globalnych.
+      currentServicePrice = parseFloat((res.basePrice + trimSurcharge).toFixed(2));
       currentResult = {
         ...res,
         totalPrice: totalWithTrim,
@@ -504,9 +510,16 @@ export const PlakatyA4A3View: View = {
 
       if (expressHint) expressHint.style.display = "none";
       resultBox.style.display = "block";
-      setButtonGuarded(addBtn, true);
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "plakaty-a4-a3",
+        servicePrice: currentServicePrice,
+        valid: true,
+        scope: resultBox,
+        host: resultBox,
+        button: addBtn,
+      });
       setFieldHint(duzyQtyHint, null);
-      blockedHints = [];
+      blockedHints = minimum.blocked ? [minimum.notice] : [];
       updateSurchargeSummary(
         resultBox,
         resultBox,
@@ -649,18 +662,21 @@ export const PlakatyA4A3View: View = {
       );
       const surchargeLabel = surchargeNames ? `, ${surchargeNames}` : "";
       const hint = `${currentOptions.qty} szt, ${currentOptions.paperLabel}, ${currentOptions.finish}${trimHint}${surchargeLabel}`;
-      ctx.cart.addItem({
-        id: `plakaty-a4-a3-${Date.now()}`,
-        category: "Plakaty A4-A3",
-        name: `${currentOptions.paperLabel} (${currentOptions.finish}, duży Canon)`,
-        quantity: currentOptions.qty,
-        unit: "szt",
-        unitPrice: currentResult.tierPrice,
-        isExpress: ctx.expressMode,
-        totalPrice: currentResult.totalPrice,
-        optionsHint: hint,
-        payload: currentResult,
-      });
+      ctx.cart.addItem(
+        {
+          id: `plakaty-a4-a3-${Date.now()}`,
+          category: "Plakaty A4-A3",
+          name: `${currentOptions.paperLabel} (${currentOptions.finish}, duży Canon)`,
+          quantity: currentOptions.qty,
+          unit: "szt",
+          unitPrice: currentResult.tierPrice,
+          isExpress: ctx.expressMode,
+          totalPrice: currentResult.totalPrice,
+          optionsHint: hint,
+          payload: currentResult,
+        },
+        { categoryId: "plakaty-a4-a3", servicePrice: currentServicePrice }
+      );
 
       clearResult();
       currentResult = null;

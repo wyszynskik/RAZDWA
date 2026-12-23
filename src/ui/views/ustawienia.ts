@@ -103,13 +103,18 @@ import {
   isChargeableSurcharge,
   normalizePriceMinimumMessage,
   priceMinimumRuleId,
-  PRICE_MINIMUM_MESSAGE_MAX,
 } from "../../core/dynamicSurcharges";
 import {
-  PRICE_MINIMUM_DEFAULT_MESSAGE,
+  PRICE_MINIMUM_DEFAULT_HINT,
   PRICE_MINIMUM_ENFORCING_CATEGORY_IDS,
+  composePriceMinimumMessage,
   formatPriceMinimumMessage,
+  isPriceMinimumRateKey,
   parsePriceMinimumAmount,
+  previewPriceMinimumSentence,
+  priceMinimumHintHasBraces,
+  priceMinimumHintMax,
+  splitPriceMinimumMessage,
 } from "../../core/priceMinimum";
 import { formatRateFixed } from "../../core/rateLabels";
 import {
@@ -435,7 +440,12 @@ export function planPriceFlush(rows: PriceFlushRow[]): PriceFlushPlan {
     if (row.disabled || !row.key) continue;
     if (row.raw.trim() === row.orig.trim()) continue;
     const parsed = parsePriceInput(row.raw);
-    if (parsed.state === "blad") {
+    // D-242: wiersz reguły minimum przyjmuje tylko kwotę > 0 (max 2 miejsca, ≤ 99 999);
+    // usunięcie reguły wyłącznie przez ✕, a nie wyzerowanie pola.
+    if (
+      parsed.state === "blad" ||
+      (isPriceMinimumRateKey(row.key) && parsePriceMinimumAmount(row.raw) === null)
+    ) {
       errors.push({ key: row.key, label: row.label });
       continue;
     }
@@ -6746,9 +6756,9 @@ export const UstawieniaView: View = {
                 <summary class="settings-wizard-header settings-wizard-header--collapsible"><span class="settings-wizard-title">Minimalna cena usługi (blokada koszyka)</span></summary>
                 <div class="hint" style="margin-bottom:8px;">
                   Gdy cena samej usługi (przed dopłatami i EXPRESS) jest niższa niż minimum, kalkulator
-                  pokazuje komunikat, NIE podnosi ceny i blokuje „Dodaj do koszyka”. Jedna reguła na kategorię;
-                  kategorii nie zmienia się w edycji (usuń ✕ i dodaj od nowa). Widoczne tylko kategorie, które
-                  tę regułę czytają.
+                  pokazuje komunikat, NIE podnosi ceny i blokuje „Dodaj do koszyka”. Jedna reguła na kategorię
+                  obejmuje wszystkie jej formularze; kategorii nie zmienia się w edycji (usuń ✕ i dodaj od nowa).
+                  Wpisujesz tylko kwotę i — jeśli chcesz — podpowiedź dla klienta; resztę zdania ułoży program.
                 </div>
 
                 <label class="settings-field">
@@ -6770,10 +6780,11 @@ export const UstawieniaView: View = {
                 </label>
 
                 <label class="settings-field">
-                  <span class="settings-action-label">Komunikat dla klienta</span>
-                  <textarea id="new-pm-message" class="settings-input" rows="3" maxlength="${PRICE_MINIMUM_MESSAGE_MAX}" aria-describedby="new-pm-message-hint">${escapeHtml(PRICE_MINIMUM_DEFAULT_MESSAGE)}</textarea>
-                  <span id="new-pm-message-hint" class="hint">„{kwota}” wstawi kwotę minimum; pusta treść = „Minimalna cena tej usługi to {kwota}.” (max ${PRICE_MINIMUM_MESSAGE_MAX} znaków)</span>
+                  <span class="settings-action-label">Podpowiedź dla sprzedawcy (opcjonalnie)</span>
+                  <textarea id="new-pm-message" class="settings-input" rows="2" maxlength="${priceMinimumHintMax()}" aria-describedby="new-pm-message-hint">${escapeHtml(PRICE_MINIMUM_DEFAULT_HINT)}</textarea>
+                  <span id="new-pm-message-hint" class="hint" role="status"></span>
                 </label>
+                <div class="hint" style="margin:4px 0 8px;">Tak zobaczy to klient: <strong id="new-pm-preview"></strong></div>
 
                 <button id="btn-add-price-minimum" type="button" class="btn-success settings-action-btn">+ Dodaj minimalną cenę</button>
 
@@ -10090,8 +10101,10 @@ export const UstawieniaView: View = {
         `<div class="surcharge-list-row surcharge-list-row--editing" data-pm-edit="${idAttr}" role="group" aria-label="${escapeHtml(`Edycja minimalnej ceny: ${categoryLabelById(r.categoryIds[0] ?? "")}`)}">` +
         `<label class="settings-field"><span class="settings-action-label">Minimalna cena (zł)</span>` +
         `<input type="text" inputmode="decimal" class="settings-input pm-edit-amount" value="${escapeHtml(formatRateFixed(r.amount))}"></label>` +
-        `<label class="settings-field"><span class="settings-action-label">Komunikat dla klienta</span>` +
-        `<textarea class="settings-input pm-edit-message" rows="3" maxlength="${PRICE_MINIMUM_MESSAGE_MAX}">${escapeHtml(r.message ?? "")}</textarea></label>` +
+        `<label class="settings-field"><span class="settings-action-label">Podpowiedź dla sprzedawcy (opcjonalnie)</span>` +
+        `<textarea class="settings-input pm-edit-message" rows="2" maxlength="${priceMinimumHintMax()}">${escapeHtml(splitPriceMinimumMessage(r.message ?? "", r.amount))}</textarea>` +
+        `<span class="hint pm-edit-brace-hint" role="status"></span></label>` +
+        `<div class="hint" style="margin:4px 0 8px;">Tak zobaczy to klient: <strong class="pm-edit-preview">${escapeHtml(previewPriceMinimumSentence(splitPriceMinimumMessage(r.message ?? "", r.amount), r.amount))}</strong></div>` +
         `<div class="surcharge-edit-actions">` +
         `<button type="button" data-action="save-pm-edit" data-surcharge-id="${idAttr}" class="btn-success settings-action-btn">Zapisz zmiany</button> ` +
         `<button type="button" data-action="cancel-pm-edit" data-surcharge-id="${idAttr}" class="btn-secondary settings-action-btn">Anuluj</button>` +
@@ -10157,7 +10170,9 @@ export const UstawieniaView: View = {
       if (!hintEl) return;
       hintEl.textContent = "";
       hintEl.hidden = true;
+      // Podpowiedź dotyczy tylko starego wiersza Wycinania (tekst w komunikacie niżej).
       for (const catId of PRICE_MINIMUM_ENFORCING_CATEGORY_IDS) {
+        if (catId !== "wycinanie-folii") continue;
         if (priceMinimumRows().some((r) => r.categoryIds.includes(catId))) continue;
         const legacyKey =
           getVariantDefinitions().find(
@@ -10190,6 +10205,38 @@ export const UstawieniaView: View = {
       }
     }
 
+    // D-242: podgląd na żywo = zdanie, które zobaczy klient w kalkulatorze; klamry w
+    // podpowiedzi nie są zapisywane (program sam wstawia kwotę).
+    const BRACES_HINT = "Wpisz sam tekst. Kwotę dodamy za Ciebie.";
+    function renderPriceMinimumPreview(
+      amountRaw: string,
+      hint: string,
+      previewEl: HTMLElement | null,
+      hintEl: HTMLElement | null
+    ): void {
+      const amount = parsePriceMinimumAmount(amountRaw);
+      const braces = priceMinimumHintHasBraces(hint);
+      if (hintEl) hintEl.textContent = braces ? BRACES_HINT : "";
+      if (!previewEl) return;
+      previewEl.textContent = braces
+        ? ""
+        : amount === null
+          ? previewPriceMinimumSentence(hint, 0).replace(/0,00\s*zł/, "… zł")
+          : previewPriceMinimumSentence(hint, amount);
+    }
+    function refreshPriceMinimumPreview(): void {
+      renderPriceMinimumPreview(
+        container.querySelector<HTMLInputElement>("#new-pm-amount")?.value ?? "",
+        container.querySelector<HTMLTextAreaElement>("#new-pm-message")?.value ?? "",
+        container.querySelector<HTMLElement>("#new-pm-preview"),
+        container.querySelector<HTMLElement>("#new-pm-message-hint")
+      );
+    }
+    for (const sel of ["#new-pm-amount", "#new-pm-message"]) {
+      container.querySelector(sel)?.addEventListener("input", refreshPriceMinimumPreview);
+    }
+    refreshPriceMinimumPreview();
+
     container.querySelector("#btn-add-price-minimum")?.addEventListener("click", () => {
       if (!flushOrReport()) return;
       const catEl = container.querySelector<HTMLSelectElement>("#new-pm-category");
@@ -10217,7 +10264,13 @@ export const UstawieniaView: View = {
         showAddErrorModal("⚠️ Ta kategoria ma już minimalną cenę — edytuj ją na liście.", catEl);
         return;
       }
-      const message = normalizePriceMinimumMessage(messageEl?.value);
+      const hint = messageEl?.value ?? "";
+      if (priceMinimumHintHasBraces(hint)) {
+        refreshPriceMinimumPreview();
+        messageEl?.focus();
+        return;
+      }
+      const message = composePriceMinimumMessage(hint);
       const variantDef = buildPriceMinimumVariant(
         categoryId,
         message,
@@ -10242,7 +10295,8 @@ export const UstawieniaView: View = {
       renderTable();
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
       if (amountEl) amountEl.value = "";
-      if (messageEl) messageEl.value = PRICE_MINIMUM_DEFAULT_MESSAGE;
+      if (messageEl) messageEl.value = PRICE_MINIMUM_DEFAULT_HINT;
+      refreshPriceMinimumPreview();
       refreshDeleteSurchargeSelect();
       refreshSurchargeMismatchWarning();
       refreshSurchargeList();
@@ -10260,6 +10314,15 @@ export const UstawieniaView: View = {
       }
     }
 
+    function renderPriceMinimumEditPreview(form: HTMLElement): void {
+      renderPriceMinimumPreview(
+        form.querySelector<HTMLInputElement>(".pm-edit-amount")?.value ?? "",
+        form.querySelector<HTMLTextAreaElement>(".pm-edit-message")?.value ?? "",
+        form.querySelector<HTMLElement>(".pm-edit-preview"),
+        form.querySelector<HTMLElement>(".pm-edit-brace-hint")
+      );
+    }
+
     async function submitPriceMinimumEdit(ruleId: string): Promise<void> {
       const form = container.querySelector<HTMLElement>("#price-minimum-list [data-pm-edit]");
       if (!form || surchargeEditBusy) return;
@@ -10270,6 +10333,11 @@ export const UstawieniaView: View = {
         return;
       }
       const amountEl = form.querySelector<HTMLInputElement>(".pm-edit-amount");
+      const hintRaw = form.querySelector<HTMLTextAreaElement>(".pm-edit-message")?.value ?? "";
+      if (priceMinimumHintHasBraces(hintRaw)) {
+        renderPriceMinimumEditPreview(form);
+        return;
+      }
       const row = priceMinimumRows().find((r) => r.id === ruleId);
       surchargeEditBusy = true;
       try {
@@ -10277,7 +10345,7 @@ export const UstawieniaView: View = {
           label: row?.label ?? "",
           percent: 0,
           amountRaw: amountEl?.value,
-          message: form.querySelector<HTMLTextAreaElement>(".pm-edit-message")?.value,
+          message: composePriceMinimumMessage(hintRaw),
           categoryIds: row?.categoryIds ?? [],
         });
         if (error === "") return;
@@ -10324,6 +10392,10 @@ export const UstawieniaView: View = {
           void submitPriceMinimumEdit(id);
           break;
       }
+    });
+    priceMinimumListHost?.addEventListener("input", (event) => {
+      const form = (event.target as HTMLElement).closest<HTMLElement>("[data-pm-edit]");
+      if (form) renderPriceMinimumEditPreview(form);
     });
     priceMinimumListHost?.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || editingPriceMinimumId === null) return;

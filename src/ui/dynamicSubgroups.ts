@@ -33,7 +33,14 @@ import {
   formatCheckedSurchargeNames,
   formatCheckedSurchargeSummary,
 } from "../core/dynamicSurcharges";
-import { renderPriceResult, updateSurchargeSummary } from "./viewHelpers";
+import {
+  renderPriceResult,
+  updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
+  isButtonGuardDisabled,
+  flashFieldHints,
+} from "./viewHelpers";
 import { formatPLN } from "../core/money";
 import { escapeHtml } from "../core/validation";
 import {
@@ -667,6 +674,7 @@ export function mountDynamicSubgroupContainers(
       };
 
       let currentComputation: CartComputation | null = null;
+      let currentMinimumNotice: HTMLElement | null = null;
 
       const recalc = () => {
         const requestedQty = qtyInput ? Number.parseInt(qtyInput.value, 10) : 1;
@@ -681,6 +689,7 @@ export function mountDynamicSubgroupContainers(
         ) {
           currentComputation = null;
           resultBox.style.display = "none";
+          updatePriceMinimumNotice(resultBox, resultBox, null);
           noPriceEl.style.display = "block";
           addBtn.disabled = true;
           return;
@@ -691,6 +700,7 @@ export function mountDynamicSubgroupContainers(
 
         if (!currentComputation) {
           resultBox.style.display = "none";
+          updatePriceMinimumNotice(resultBox, resultBox, null);
           addBtn.disabled = true;
           return;
         }
@@ -719,6 +729,22 @@ export function mountDynamicSubgroupContainers(
           unitEl,
           button: addBtn,
         });
+        // D-242: minimum porównujemy z ceną SAMEJ usługi — progi bez EXPRESS i bez dopłat
+        // globalnych (te liczą się wyżej, na totalPrice). Blokada przez aria-disabled, nie
+        // natywne disabled, żeby klik mógł błysnąć komunikatem.
+        const minimum = applyPriceMinimumGuard({
+          categoryId,
+          servicePrice: computeSubgroupPrice(
+            product.calcType,
+            currentComputation.quantity,
+            product.tiers
+          ),
+          valid,
+          scope: resultBox,
+          host: resultBox,
+          button: addBtn,
+        });
+        currentMinimumNotice = minimum.notice;
         expressHintEl.style.display = ctx.expressMode ? "block" : "none";
         updateSurchargeSummary(
           resultBox,
@@ -744,6 +770,10 @@ export function mountDynamicSubgroupContainers(
         .forEach((field) => field.addEventListener("input", recalc));
 
       addBtn.addEventListener("click", () => {
+        if (isButtonGuardDisabled(addBtn)) {
+          flashFieldHints([currentMinimumNotice]);
+          return;
+        }
         const requestedQty = qtyInput ? Number.parseInt(qtyInput.value, 10) : 1;
         const cartItem = buildCartItem(
           product,
@@ -773,13 +803,21 @@ export function mountDynamicSubgroupContainers(
           }
         }
 
-        ctx.cart.addItem(cartItem);
+        const servicePrice = computeSubgroupPrice(
+          product.calcType,
+          cartItem.quantity,
+          product.tiers
+        );
+        // D-102: bez ceny usługi nie ma pozycji (bramka i tak odrzuciłaby null).
+        if (servicePrice === null) return;
+        ctx.cart.addItem(cartItem, { categoryId, servicePrice });
 
         if (qtyInput) {
           // interpolated / flat-per-unit: qty was consumed, force a fresh
           // entry before the next add.
           qtyInput.value = "";
           resultBox.style.display = "none";
+          updatePriceMinimumNotice(resultBox, resultBox, null);
           addBtn.disabled = true;
         }
         // flat-rate: no input to clear and the price never changes, so the

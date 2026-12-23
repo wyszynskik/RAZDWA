@@ -355,11 +355,15 @@ export const drukCADCategory: CategoryModule = {
           "/mb)";
       }
 
-      ctx.addToBasket({
-        category: "Druk CAD",
-        price: currentPrice,
-        description: description,
-      });
+      // D-242: martwy kod (plik nie jest w routerze) — kontekst ceny tylko dla typecheck.
+      ctx.addToBasket(
+        {
+          category: "Druk CAD",
+          price: currentPrice,
+          description: description,
+        },
+        { categoryId: "druk-cad", servicePrice: currentPrice }
+      );
 
       alert("✅ Dodano: " + formatPLN(currentPrice));
     });

@@ -28,6 +28,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -409,6 +411,7 @@ export const DrukCADView: View = {
           ? "—"
           : formatPLN(printTotal + breakdown.total + opsTotal);
       updateCadOpsSummary();
+      syncMinimum();
     };
 
     const updateGrandTotal = () => {
@@ -568,6 +571,34 @@ export const DrukCADView: View = {
     let currentResult: any = null;
     let currentOptions: any = null;
     let blockedHints: (HTMLElement | null)[] = [];
+    let currentServicePrice = 0;
+
+    // D-242: cena CAŁEJ pozycji przed EXPRESS i dopłatami globalnymi: druk (basePrice)
+    // + opcje (zadruk/skalowanie/e-mail liczone od basePrice) + usługi CAD z koszyka widoku.
+    const computeServicePrice = (): number =>
+      currentResult && currentResult.totalPrice > 0
+        ? parseFloat(
+            (
+              currentResult.basePrice +
+              getPrintOptionsBreakdown(currentResult.basePrice).total +
+              getCadOpsTotal()
+            ).toFixed(2)
+          )
+        : 0;
+    const syncMinimum = () => {
+      if (!currentResult) return;
+      const valid = currentResult.totalPrice > 0;
+      currentServicePrice = computeServicePrice();
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "druk-cad",
+        servicePrice: currentServicePrice,
+        valid,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
+      blockedHints = !valid ? [cadLengthHint] : minimum.blocked ? [minimum.notice] : [];
+    };
 
     const resetCadScanState = () => {
       if (foldStatusTimer != null) {
@@ -598,6 +629,7 @@ export const DrukCADView: View = {
       setFieldHint(qtySheetsHint, "Podaj ilość arkuszy, aby zobaczyć cenę.");
       setFieldHint(cadLengthHint, null);
       setButtonGuarded(addToCartBtn, false);
+      updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
       blockedHints = [qtySheetsHint];
       updateOptionsSummary();
       updateGrandTotal();
@@ -610,6 +642,7 @@ export const DrukCADView: View = {
         resultDisplay.style.display = "none";
         setFieldHint(qtySheetsHint, "Podaj ilość arkuszy, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [qtySheetsHint];
         currentResult = null;
         updateOptionsSummary();
@@ -621,6 +654,7 @@ export const DrukCADView: View = {
         resultDisplay.style.display = "none";
         setFieldHint(qtySheetsHint, "Podaj poprawną ilość arkuszy, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [qtySheetsHint];
         currentResult = null;
         updateOptionsSummary();
@@ -633,6 +667,7 @@ export const DrukCADView: View = {
         resultDisplay.style.display = "none";
         setFieldHint(cadLengthHint, "Podaj długość, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [cadLengthHint];
         currentResult = null;
         updateOptionsSummary();
@@ -669,12 +704,11 @@ export const DrukCADView: View = {
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
       const cadIsValid = result.totalPrice > 0;
-      setButtonGuarded(addToCartBtn, cadIsValid);
       setFieldHint(
         cadLengthHint,
         cadIsValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      blockedHints = cadIsValid ? [] : [cadLengthHint];
+      syncMinimum();
       updateSurchargeSummary(
         resultDisplay,
         resultDisplay,
@@ -759,39 +793,44 @@ export const DrukCADView: View = {
           .filter(Boolean)
           .join(", ");
 
-        ctx.cart.addItem({
-          id: `cad-${Date.now()}`,
-          category: "Druk CAD wielkoformatowy",
-          name: `${displayCadFormat(currentOptions.format)} ${currentOptions.mode === "bw" ? "CZ-B" : "KOLOR"}`,
-          quantity: currentOptions.lengthMm,
-          unit: "mm",
-          unitPrice: printTotalWithOptions / currentOptions.lengthMm,
-          isExpress: ctx.expressMode,
-          totalPrice: parseFloat((printTotalWithOptions + opsTotalBeforeClear).toFixed(2)),
-          optionsHint: [
-            opts,
-            ...effectiveOps.map(
-              (op) => `${op.name}: ${op.optionsHint} = ${formatPLN(op.totalPrice)}`
-            ),
-          ]
-            .filter(Boolean)
-            .join(" | "),
-          payload: {
-            ...currentResult,
-            options: {
-              zadruk25: optZadruk25?.checked || false,
-              scale: optScale?.checked || false,
-              email: optEmail?.checked || false,
-              zadruk25Price: printOptions.zadruk25,
-              scalePrice: printOptions.scale,
-              emailPrice: printOptions.email,
-              optionsTotal: printOptions.total,
+        ctx.cart.addItem(
+          {
+            id: `cad-${Date.now()}`,
+            category: "Druk CAD wielkoformatowy",
+            name: `${displayCadFormat(currentOptions.format)} ${currentOptions.mode === "bw" ? "CZ-B" : "KOLOR"}`,
+            quantity: currentOptions.lengthMm,
+            unit: "mm",
+            unitPrice: printTotalWithOptions / currentOptions.lengthMm,
+            isExpress: ctx.expressMode,
+            totalPrice: parseFloat((printTotalWithOptions + opsTotalBeforeClear).toFixed(2)),
+            optionsHint: [
+              opts,
+              ...effectiveOps.map(
+                (op) => `${op.name}: ${op.optionsHint} = ${formatPLN(op.totalPrice)}`
+              ),
+            ]
+              .filter(Boolean)
+              .join(" | "),
+            payload: {
+              ...currentResult,
+              options: {
+                zadruk25: optZadruk25?.checked || false,
+                scale: optScale?.checked || false,
+                email: optEmail?.checked || false,
+                zadruk25Price: printOptions.zadruk25,
+                scalePrice: printOptions.scale,
+                emailPrice: printOptions.email,
+                optionsTotal: printOptions.total,
+              },
+              ops: effectiveOps,
+              opsTotal: opsTotalBeforeClear,
+              totalWithOptions: parseFloat(
+                (printTotalWithOptions + opsTotalBeforeClear).toFixed(2)
+              ),
             },
-            ops: effectiveOps,
-            opsTotal: opsTotalBeforeClear,
-            totalWithOptions: parseFloat((printTotalWithOptions + opsTotalBeforeClear).toFixed(2)),
           },
-        });
+          { categoryId: "druk-cad", servicePrice: computeServicePrice() }
+        );
 
         cadOps.splice(0, cadOps.length);
         if (wfScanCmInput) wfScanCmInput.value = "";
@@ -806,6 +845,7 @@ export const DrukCADView: View = {
         resultDisplay.style.display = "none";
         setFieldHint(qtySheetsHint, "Podaj ilość arkuszy, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [qtySheetsHint];
         container.dispatchEvent(new CustomEvent("view:reset"));
       }

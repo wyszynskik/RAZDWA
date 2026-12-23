@@ -21,6 +21,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
   mountInOptionsRegion,
   renderPriceResult,
   updateSurchargeSummary,
@@ -277,6 +279,7 @@ export const DrukA4A3SkanView: View = {
         setFieldHint(printQtyHint, "Podaj ilość druku lub skanowania, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [printQtyHint];
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         if (breakdownDisplay) breakdownDisplay.style.display = "none";
         return;
       }
@@ -332,6 +335,7 @@ export const DrukA4A3SkanView: View = {
           placeholder: "—",
         });
         updateSurchargeSummary(resultDisplay, resultDisplay, []);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [printQtyHint];
         return;
       }
@@ -420,8 +424,16 @@ export const DrukA4A3SkanView: View = {
       setHiddenState(expressHint, !ctx.expressMode);
       resultDisplay.style.display = "block";
       setFieldHint(printQtyHint, null);
-      setButtonGuarded(addToCartBtn, true);
-      blockedHints = [];
+      // D-242: minimum porównujemy z baseTotal (druk+skan+opcje, przed EXPRESS i dopłatami globalnymi).
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "druk-a4-a3",
+        servicePrice: result.baseTotal,
+        valid: true,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
+      blockedHints = minimum.blocked ? [minimum.notice] : [];
       updateSurchargeSummary(
         resultDisplay,
         resultDisplay,
@@ -491,44 +503,48 @@ export const DrukA4A3SkanView: View = {
       if (hasPrint) itemNameParts.push(`${currentOptions.format.toUpperCase()} ${modeLabel}`);
       if (hasScan) itemNameParts.push(`Skan ${scanLabel}`);
 
-      ctx.cart.addItem({
-        id: `druk-a4-a3-${Date.now()}`,
-        category: "Druk A4/A3 + skan",
-        name: itemNameParts.join(" + ") || "Druk A4/A3 + skan",
-        quantity,
-        unit: hasPrint ? "str." : "skan",
-        unitPrice: quantity > 0 ? parseFloat((totalPrice / quantity).toFixed(2)) : totalPrice,
-        isExpress: ctx.expressMode,
-        totalPrice,
-        optionsHint: details.join(", "),
-        payload: {
-          mode: currentOptions.mode,
-          format: currentOptions.format,
-          printQty,
-          scanType: currentOptions.scanType,
-          scanQty,
-          surcharge: !!currentOptions.surcharge,
-          surchargeQty: Number(currentOptions.surchargeQty) || 0,
-          email: !!currentOptions.email,
-          labelSticker: !!currentOptions.labelSticker,
-          sleeve: !!currentOptions.sleeve,
-          sleeveQty: Number(currentOptions.sleeveQty) || 0,
-          express: !!ctx.expressMode,
-          breakdown: {
-            totalPrintPrice: currentResult.totalPrintPrice,
-            totalScanPrice: currentResult.totalScanPrice,
-            surchargePrice: currentResult.surchargePrice,
-            emailPrice: currentResult.emailPrice,
-            stickerPrice: currentResult.stickerPrice,
-            sleevePrice: currentResult.sleevePrice,
-            totalPrice,
+      ctx.cart.addItem(
+        {
+          id: `druk-a4-a3-${Date.now()}`,
+          category: "Druk A4/A3 + skan",
+          name: itemNameParts.join(" + ") || "Druk A4/A3 + skan",
+          quantity,
+          unit: hasPrint ? "str." : "skan",
+          unitPrice: quantity > 0 ? parseFloat((totalPrice / quantity).toFixed(2)) : totalPrice,
+          isExpress: ctx.expressMode,
+          totalPrice,
+          optionsHint: details.join(", "),
+          payload: {
+            mode: currentOptions.mode,
+            format: currentOptions.format,
+            printQty,
+            scanType: currentOptions.scanType,
+            scanQty,
+            surcharge: !!currentOptions.surcharge,
+            surchargeQty: Number(currentOptions.surchargeQty) || 0,
+            email: !!currentOptions.email,
+            labelSticker: !!currentOptions.labelSticker,
+            sleeve: !!currentOptions.sleeve,
+            sleeveQty: Number(currentOptions.sleeveQty) || 0,
+            express: !!ctx.expressMode,
+            breakdown: {
+              totalPrintPrice: currentResult.totalPrintPrice,
+              totalScanPrice: currentResult.totalScanPrice,
+              surchargePrice: currentResult.surchargePrice,
+              emailPrice: currentResult.emailPrice,
+              stickerPrice: currentResult.stickerPrice,
+              sleevePrice: currentResult.sleevePrice,
+              totalPrice,
+            },
           },
         },
-      });
+        { categoryId: "druk-a4-a3", servicePrice: Number(currentResult.baseTotal) }
+      );
 
       currentResult = null;
       currentOptions = null;
       resultDisplay.style.display = "none";
+      updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
       if (breakdownDisplay) breakdownDisplay.style.display = "none";
       setFieldHint(printQtyHint, "Podaj ilość druku lub skanowania, aby zobaczyć cenę.");
       setButtonGuarded(addToCartBtn, false);

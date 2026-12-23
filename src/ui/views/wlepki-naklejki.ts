@@ -33,6 +33,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
   updateSurchargeSummary,
   renderPriceResult,
 } from "../viewHelpers";
@@ -252,6 +254,7 @@ export const WlepkiView: View = {
         }
       | null = null;
     let blockedHints: (HTMLElement | null)[] = [];
+    let currentServicePrice: number | null = null;
 
     const syncMode = () => {
       const mode = modeSelect.value === "szt" ? "szt" : "m2";
@@ -351,6 +354,7 @@ export const WlepkiView: View = {
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
         setFieldHint(pieceTableHint, "Wybierz rozmiar naklejki, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultDiv, resultDiv, null);
         blockedHints = [pieceTableHint];
         return;
       }
@@ -359,6 +363,7 @@ export const WlepkiView: View = {
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
         setFieldHint(groupHint, "Wybierz rodzaj folii/materiału, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultDiv, resultDiv, null);
         blockedHints = [groupHint];
         return;
       }
@@ -402,6 +407,7 @@ export const WlepkiView: View = {
             if (resultDiv) resultDiv.style.display = "none";
             setFieldHint(pieceQtyHint, "Podaj ilość sztuk (min. 1), aby zobaczyć cenę.");
             setButtonGuarded(addBtn, false);
+            updatePriceMinimumNotice(resultDiv, resultDiv, null);
             blockedHints = [pieceQtyHint];
             return;
           }
@@ -431,6 +437,7 @@ export const WlepkiView: View = {
             if (resultDiv) resultDiv.style.display = "none";
             if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
             setButtonGuarded(addBtn, false);
+            updatePriceMinimumNotice(resultDiv, resultDiv, null);
             setFieldHint(
               pieceQtyHint,
               "Brak ceny dla podanej ilości — poza zakresem zdefiniowanych progów tej tabeli."
@@ -438,6 +445,7 @@ export const WlepkiView: View = {
             blockedHints = [pieceQtyHint];
             return;
           }
+          currentServicePrice = result.basePrice;
 
           const technicalDetails: string[] = [];
           if (input.paperFinish)
@@ -525,6 +533,7 @@ export const WlepkiView: View = {
             if (resultDiv) resultDiv.style.display = "none";
             setFieldHint(areaHint, "Podaj powierzchnię większą niż 0, aby zobaczyć cenę.");
             setButtonGuarded(addBtn, false);
+            updatePriceMinimumNotice(resultDiv, resultDiv, null);
             blockedHints = [areaHint];
             return;
           }
@@ -557,6 +566,7 @@ export const WlepkiView: View = {
             if (resultDiv) resultDiv.style.display = "none";
             if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
             setButtonGuarded(addBtn, false);
+            updatePriceMinimumNotice(resultDiv, resultDiv, null);
             setFieldHint(
               areaHint,
               "Brak ceny dla podanej powierzchni — poza zakresem zdefiniowanych progów tej grupy."
@@ -564,6 +574,13 @@ export const WlepkiView: View = {
             blockedHints = [areaHint];
             return;
           }
+          // D-242: cena usługi przed EXPRESS i dopłatami globalnymi (opcje kalkulatora zostają) —
+          // ten sam kalkulator, bez EXPRESS i bez dopłat; wyniki widoku bez zmian.
+          currentServicePrice = calculateWlepki({
+            ...input,
+            express: false,
+            checkedSurchargeIds: [],
+          }).totalPrice;
 
           const activeModifierIds = [...input.modifiers];
           if (input.express) activeModifierIds.push("express");
@@ -672,6 +689,14 @@ export const WlepkiView: View = {
           button: addBtn,
           hintEl: fallbackHint,
         });
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "wlepki",
+          servicePrice: currentServicePrice,
+          valid: priceValid,
+          scope: resultDiv,
+          host: resultDiv,
+          button: addBtn,
+        });
         updateSurchargeSummary(
           container,
           resultDiv,
@@ -679,7 +704,7 @@ export const WlepkiView: View = {
         );
         if (resultDiv) resultDiv.style.display = "block";
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "block";
-        blockedHints = priceValid ? [] : [fallbackHint];
+        blockedHints = !priceValid ? [fallbackHint] : minimum.blocked ? [minimum.notice] : [];
 
         // updateLastCalculated to dziś no-op (patrz main.ts), ale sygnatura
         // oczekuje liczby — przy braku ceny (D-102, luka m² poza zakresem)
@@ -691,6 +716,7 @@ export const WlepkiView: View = {
         if (resultDiv) resultDiv.style.display = "none";
         if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultDiv, resultDiv, null);
         if (lastThrownHint) {
           blockedHints = [lastThrownHint];
         } else {
@@ -741,23 +767,26 @@ export const WlepkiView: View = {
           technical.push(`Papier: ${currentInput.paperFinish === "mat" ? "mat" : "błysk"}`);
         if (currentInput.foilType)
           technical.push(`Folia: ${currentInput.foilType === "biala" ? "biała" : "transparentna"}`);
-        ctx.cart.addItem({
-          id: `wlepki-${Date.now()}`,
-          category: "Wlepki / Naklejki",
-          name: getDisplayTitle(currentInput.tableId, selectedTitle),
-          quantity: currentInput.qty,
-          unit: "szt",
-          unitPrice: currentResult.unitPrice,
-          isExpress: !!currentInput.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: `${currentResult.requestedQty} szt (próg ${currentResult.chargedQty} szt)${technical.length ? `, ${technical.join(", ")}` : ""}${currentInput.express ? ", EXPRESS" : ""}${surchargeLabel}`,
-          payload: {
-            ...currentResult,
-            pieceTableId: currentInput.tableId,
-            paperFinish: currentInput.paperFinish,
-            foilType: currentInput.foilType,
+        ctx.cart.addItem(
+          {
+            id: `wlepki-${Date.now()}`,
+            category: "Wlepki / Naklejki",
+            name: getDisplayTitle(currentInput.tableId, selectedTitle),
+            quantity: currentInput.qty,
+            unit: "szt",
+            unitPrice: currentResult.unitPrice,
+            isExpress: !!currentInput.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: `${currentResult.requestedQty} szt (próg ${currentResult.chargedQty} szt)${technical.length ? `, ${technical.join(", ")}` : ""}${currentInput.express ? ", EXPRESS" : ""}${surchargeLabel}`,
+            payload: {
+              ...currentResult,
+              pieceTableId: currentInput.tableId,
+              paperFinish: currentInput.paperFinish,
+              foilType: currentInput.foilType,
+            },
           },
-        });
+          { categoryId: "wlepki", servicePrice: currentServicePrice ?? 0 }
+        );
       } else {
         if (isSztResult(currentResult)) return;
         // D-102: brak ceny (luka m² dynamicznej grupy poza zakresem progów) —
@@ -784,27 +813,30 @@ export const WlepkiView: View = {
 
         if (currentInputM2.express) modsLabel.unshift("EXPRESS (+20%)");
 
-        ctx.cart.addItem({
-          id: `wlepki-${Date.now()}`,
-          category: "Wlepki / Naklejki",
-          name: getDisplayTitle(group?.id, group?.name || "Wlepki"),
-          quantity: currentInputM2.area,
-          unit: "m2",
-          unitPrice: currentResult.tierPrice,
-          isExpress: !!currentInputM2.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: [
-            `${currentInputM2.area} m²`,
-            ...(modsLabel.length ? modsLabel : ["Standard"]),
-            ...(surchargeNames ? [surchargeNames] : []),
-          ].join(", "),
-          payload: {
-            ...currentResult,
-            groupId: currentInputM2.groupId,
-            foilType: currentInputM2.foilType,
-            foilFinish: currentInputM2.foilFinish,
+        ctx.cart.addItem(
+          {
+            id: `wlepki-${Date.now()}`,
+            category: "Wlepki / Naklejki",
+            name: getDisplayTitle(group?.id, group?.name || "Wlepki"),
+            quantity: currentInputM2.area,
+            unit: "m2",
+            unitPrice: currentResult.tierPrice,
+            isExpress: !!currentInputM2.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: [
+              `${currentInputM2.area} m²`,
+              ...(modsLabel.length ? modsLabel : ["Standard"]),
+              ...(surchargeNames ? [surchargeNames] : []),
+            ].join(", "),
+            payload: {
+              ...currentResult,
+              groupId: currentInputM2.groupId,
+              foilType: currentInputM2.foilType,
+              foilFinish: currentInputM2.foilFinish,
+            },
           },
-        });
+          { categoryId: "wlepki", servicePrice: currentServicePrice ?? 0 }
+        );
       }
 
       currentResult = null;
@@ -812,6 +844,7 @@ export const WlepkiView: View = {
       if (resultDiv) resultDiv.style.display = "none";
       if (detailedBreakdownDisplay) detailedBreakdownDisplay.style.display = "none";
       setButtonGuarded(addBtn, false);
+      updatePriceMinimumNotice(resultDiv, resultDiv, null);
       setFieldHint(fallbackHint, "Wybierz opcje, aby zobaczyć cenę.");
       blockedHints = [fallbackHint];
       container.dispatchEvent(new CustomEvent("view:reset"));

@@ -15,6 +15,13 @@ import { resolveOptionalRate, resolveZadruk25Rate } from "../../core/compat";
 import { formatRateOrDash } from "../../core/rateLabels";
 import { calculateSimplePrint } from "../../core/compat-logic";
 import { getPrice } from "../../services/priceService";
+import {
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
+  isButtonGuardDisabled,
+  flashFieldHints,
+  setButtonGuarded,
+} from "../viewHelpers";
 
 type ParseResult =
   | { ok: true; entries: CadUploadFileEntry[] }
@@ -276,6 +283,25 @@ export const CadUploadView: View = {
       let grandTotalBwVariant = 0;
       let colorUnavailable = false;
       let bwUnavailable = false;
+      // D-242: cena usługi (druk+składanie+skan+e-mail+usługi) PRZED EXPRESS; CAD Upload nie ma
+      // dopłat globalnych. Komunikat minimum osobno dla każdego wariantu (Kolor / CZ-B).
+      let servicePriceColorVariant = 0;
+      let servicePriceBwVariant = 0;
+      let colorMinimumNotice: HTMLElement | null = null;
+      let bwMinimumNotice: HTMLElement | null = null;
+      const noticeHosts = new Map<HTMLElement, HTMLElement>();
+      const getNoticeHostAfter = (anchor: HTMLElement | null): HTMLElement | null => {
+        if (!anchor) return null;
+        let host = noticeHosts.get(anchor);
+        if (!host) {
+          host = document.createElement("div");
+          host.className = "cad-minimum-host";
+          host.style.padding = "0 16px";
+          anchor.insertAdjacentElement("afterend", host);
+          noticeHosts.set(anchor, host);
+        }
+        return host;
+      };
       const cadPricing: any = getPrice("drukCAD");
 
       const renderLegend = () => {
@@ -427,25 +453,29 @@ export const CadUploadView: View = {
         if (qty <= 0) return;
 
         const totalPrice = parseFloat((params.unitPrice * qty).toFixed(2));
-        ctx.cart.addItem({
-          id: `cad-upload-extra-${params.id}-${Date.now()}`,
-          category: "CAD Upload",
-          name: params.name,
-          quantity: qty,
-          unit: params.unit,
-          unitPrice: params.unitPrice,
-          isExpress: false,
-          totalPrice,
-          optionsHint: `${qty} ${params.unit}`,
-          payload: {
-            type: "cad-upload-extra-service",
-            serviceId: params.id,
+        ctx.cart.addItem(
+          {
+            id: `cad-upload-extra-${params.id}-${Date.now()}`,
+            category: "CAD Upload",
+            name: params.name,
             quantity: qty,
             unit: params.unit,
             unitPrice: params.unitPrice,
+            isExpress: false,
             totalPrice,
+            optionsHint: `${qty} ${params.unit}`,
+            payload: {
+              type: "cad-upload-extra-service",
+              serviceId: params.id,
+              quantity: qty,
+              unit: params.unit,
+              unitPrice: params.unitPrice,
+              totalPrice,
+            },
           },
-        });
+          // D-242: dodatek do wydruku, nie osobna usługa — nie podlega minimum druk-cad.
+          { exempt: "dodatek do usługi", categoryId: "druk-cad", addonId: params.id }
+        );
 
         ctx.updateLastCalculated(totalPrice, `CAD Upload - ${params.name}`);
 
@@ -995,22 +1025,20 @@ export const CadUploadView: View = {
         // EXPRESS doliczany jako warstwa od ceny bazowej (CAD Upload nie ma
         // dopłat globalnych). Gdy tryb wyłączony — cena bez zmian. isExpress
         // pozycji koszyka jest teraz zgodny z ceną (CU-02).
-        grandTotalColorVariant = applyCadUploadExpress(
+        servicePriceColorVariant =
           totalPrintColorVariant +
-            totalFoldingColorVariant +
-            emailFee +
-            extraServicesTotal +
-            totalScanColorVariant,
-          ctx.expressMode
-        );
-        grandTotalBwVariant = applyCadUploadExpress(
+          totalFoldingColorVariant +
+          emailFee +
+          extraServicesTotal +
+          totalScanColorVariant;
+        servicePriceBwVariant =
           totalPrintBwVariant +
-            totalFoldingBwVariant +
-            emailFee +
-            extraServicesTotal +
-            totalScanColorVariant,
-          ctx.expressMode
-        );
+          totalFoldingBwVariant +
+          emailFee +
+          extraServicesTotal +
+          totalScanColorVariant;
+        grandTotalColorVariant = applyCadUploadExpress(servicePriceColorVariant, ctx.expressMode);
+        grandTotalBwVariant = applyCadUploadExpress(servicePriceBwVariant, ctx.expressMode);
 
         const totalColorEl = container.querySelector<HTMLElement>("#results-total-color");
         const totalBwEl = container.querySelector<HTMLElement>("#results-total-bw");
@@ -1040,6 +1068,26 @@ export const CadUploadView: View = {
         if (selectBwBtn) selectBwBtn.style.display = files.length > 0 ? "" : "none";
         if (selectColorBtn) selectColorBtn.disabled = colorUnavailable;
         if (selectBwBtn) selectBwBtn.disabled = bwUnavailable;
+
+        // D-242: minimum osobno dla Kolor i CZ-B; komunikat w osobnym wierszu pod rzędem przycisków.
+        const colorHost = getNoticeHostAfter(selectColorBtn?.parentElement ?? null);
+        const bwHost = getNoticeHostAfter(colorHost);
+        colorMinimumNotice = applyPriceMinimumGuard({
+          categoryId: "druk-cad",
+          servicePrice: servicePriceColorVariant,
+          valid: files.length > 0 && !colorUnavailable,
+          scope: colorHost ?? container,
+          host: colorHost,
+          button: selectColorBtn,
+        }).notice;
+        bwMinimumNotice = applyPriceMinimumGuard({
+          categoryId: "druk-cad",
+          servicePrice: servicePriceBwVariant,
+          valid: files.length > 0 && !bwUnavailable,
+          scope: bwHost ?? container,
+          host: bwHost,
+          button: selectBwBtn,
+        }).notice;
 
         // Update skan/skladanie monitor
         const cadExtrasMonitor = container.querySelector<HTMLElement>("#cadExtrasMonitor");
@@ -1548,6 +1596,11 @@ export const CadUploadView: View = {
 
           // D-102: wariant bez ceny A4 (✕ wszystkich zakresów) nie trafia do koszyka.
           if (mode === "color" ? colorUnavailable : bwUnavailable) return;
+          // D-242: poniżej minimum — błysk komunikatu zamiast dodania (bramka koszyka i tak odrzuci).
+          if (isButtonGuardDisabled(btn)) {
+            flashFieldHints([mode === "color" ? colorMinimumNotice : bwMinimumNotice]);
+            return;
+          }
           const grandTotalPrice = mode === "color" ? grandTotalColorVariant : grandTotalBwVariant;
           const totalFolding = files.reduce((sum, f) => sum + f.foldingPrice, 0);
           const totalScan = files.reduce((sum, f) => sum + f.scanPrice, 0);
@@ -1582,18 +1635,24 @@ export const CadUploadView: View = {
 
           const snapshotFiles = files.map((f) => ({ ...f }));
 
-          ctx.cart.addItem({
-            id: `cad-upload-${mode}-${Date.now()}`,
-            category: "CAD Upload",
-            name: `Wydruk CAD (${formatPlikCount(files.length)}) - ${modeLabel}`,
-            quantity: files.length,
-            unit: "plik",
-            unitPrice: grandTotalPrice / files.length,
-            isExpress: ctx.expressMode,
-            totalPrice: grandTotalPrice,
-            optionsHint: opts,
-            payload: { files: snapshotFiles, mode, price: grandTotalPrice },
-          });
+          ctx.cart.addItem(
+            {
+              id: `cad-upload-${mode}-${Date.now()}`,
+              category: "CAD Upload",
+              name: `Wydruk CAD (${formatPlikCount(files.length)}) - ${modeLabel}`,
+              quantity: files.length,
+              unit: "plik",
+              unitPrice: grandTotalPrice / files.length,
+              isExpress: ctx.expressMode,
+              totalPrice: grandTotalPrice,
+              optionsHint: opts,
+              payload: { files: snapshotFiles, mode, price: grandTotalPrice },
+            },
+            {
+              categoryId: "druk-cad",
+              servicePrice: mode === "color" ? servicePriceColorVariant : servicePriceBwVariant,
+            }
+          );
 
           ctx.updateLastCalculated(grandTotalPrice, "CAD Upload");
 

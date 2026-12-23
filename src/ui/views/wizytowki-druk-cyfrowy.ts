@@ -30,6 +30,8 @@ import {
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -417,6 +419,15 @@ export const WizytowkiView: View = {
     let currentResult: any = null;
     let currentOptions: any = null;
     let blockedHints: (HTMLElement | null)[] = [familyHint];
+    // D-242: cena usługi (baza z papierem) przed dopłatami globalnymi i EXPRESS,
+    // zapamiętana razem z currentResult.
+    let currentServicePrice: number | null = null;
+
+    // Baza × satyna, jak w finalizeSatynaPrice, ale PRZED dopłatami i EXPRESS.
+    const computeServicePrice = (basePrice: unknown, isSatin: boolean): number | null =>
+      typeof basePrice === "number" && Number.isFinite(basePrice)
+        ? parseFloat((isSatin ? basePrice * (1 + readSatinRate()) : basePrice).toFixed(2))
+        : null;
 
     const renderBreakdown = (result: any, options: any, isSatin: boolean) => {
       const lines = buildWizytowkiBreakdownRows({
@@ -438,6 +449,8 @@ export const WizytowkiView: View = {
     const hideResult = () => {
       if (resultDisplay) resultDisplay.style.display = "none";
       if (breakdownDisplay) breakdownDisplay.style.display = "none";
+      if (resultDisplay) updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+      currentServicePrice = null;
       if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
     };
 
@@ -460,7 +473,9 @@ export const WizytowkiView: View = {
       if (resultDisplay) {
         resultDisplay.style.display = "block";
         updateSurchargeSummary(resultDisplay, resultDisplay, []);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
       }
+      currentServicePrice = null;
       currentResult = null;
       currentOptions = null;
       blockedHints = [hintEl];
@@ -519,7 +534,16 @@ export const WizytowkiView: View = {
         if (satinHint) satinHint.style.display = "none";
         renderBreakdown(currentResult, currentOptions, false);
         if (resultDisplay) resultDisplay.style.display = "block";
-        blockedHints = priceValid ? [] : [hint];
+        currentServicePrice = computeServicePrice(result.basePrice, false);
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "wizytowki",
+          servicePrice: currentServicePrice,
+          valid: priceValid,
+          scope: resultDisplay,
+          host: resultDisplay,
+          button: addToCartBtn ?? null,
+        });
+        blockedHints = !priceValid ? [hint] : minimum.blocked ? [minimum.notice] : [];
         if (resultDisplay)
           updateSurchargeSummary(
             resultDisplay,
@@ -607,7 +631,16 @@ export const WizytowkiView: View = {
         if (satinHint) satinHint.style.display = isSatin ? "block" : "none";
         renderBreakdown(currentResult, currentOptions, isSatin);
         if (resultDisplay) resultDisplay.style.display = "block";
-        blockedHints = priceValid ? [] : [qtyHint];
+        currentServicePrice = computeServicePrice(result.basePrice, isSatin);
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "wizytowki",
+          servicePrice: currentServicePrice,
+          valid: priceValid,
+          scope: resultDisplay,
+          host: resultDisplay,
+          button: addToCartBtn ?? null,
+        });
+        blockedHints = !priceValid ? [qtyHint] : minimum.blocked ? [minimum.notice] : [];
         // Brak ceny (D-102) ma pierwszeństwo; przy poprawnej cenie Foliowane bez folii nie idą do koszyka.
         if (priceValid && familySelect.value === "foliowane" && !readFolia()) {
           if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
@@ -727,7 +760,7 @@ export const WizytowkiView: View = {
           flashFieldHints(blockedHints);
           return;
         }
-        if (!currentResult || !currentOptions) return;
+        if (!currentResult || !currentOptions || currentServicePrice === null) return;
         // Własne sprawdzenie: calculate jest z debounce, więc stan przycisku bywa nieaktualny.
         if (familySelect.value === "foliowane" && !readFolia()) {
           setFieldHint(foliaHint, FOLIA_MISSING_HINT);
@@ -743,24 +776,27 @@ export const WizytowkiView: View = {
             currentOptions.checkedSurchargeIds ?? []
           );
 
-          ctx.cart.addItem({
-            id: `wizytowki-${Date.now()}`,
-            category: "Wizytówki",
-            name: `Wizytówki DELUXE – ${DELUXE_CART_LABELS[opt]}`,
-            quantity: currentOptions.qty,
-            unit: "szt",
-            unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
-            isExpress: currentOptions.express,
-            totalPrice: currentResult.totalPrice,
-            optionsHint: buildDeluxeOptionsHint({
-              qty: currentOptions.qty,
-              size: currentOptions.size ?? "85x55",
-              express: currentOptions.express,
-              expressRate: readExpressRate(),
-              surchargeNames,
-            }),
-            payload: currentResult,
-          });
+          ctx.cart.addItem(
+            {
+              id: `wizytowki-${Date.now()}`,
+              category: "Wizytówki",
+              name: `Wizytówki DELUXE – ${DELUXE_CART_LABELS[opt]}`,
+              quantity: currentOptions.qty,
+              unit: "szt",
+              unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
+              isExpress: currentOptions.express,
+              totalPrice: currentResult.totalPrice,
+              optionsHint: buildDeluxeOptionsHint({
+                qty: currentOptions.qty,
+                size: currentOptions.size ?? "85x55",
+                express: currentOptions.express,
+                expressRate: readExpressRate(),
+                surchargeNames,
+              }),
+              payload: currentResult,
+            },
+            { categoryId: "wizytowki", servicePrice: currentServicePrice }
+          );
         } else {
           const pv = paperSelect.value;
           const paperLabel = pv.startsWith("satyna_")
@@ -771,31 +807,34 @@ export const WizytowkiView: View = {
             currentOptions.checkedSurchargeIds ?? []
           );
 
-          ctx.cart.addItem({
-            id: `wizytowki-${Date.now()}`,
-            category: "Wizytówki",
-            name:
-              familySelect.value === "foliowane"
-                ? "Wizytówki Foliowane"
-                : familySelect.value === "softtouch"
-                  ? "Wizytówki SoftTouch"
-                  : "Wizytówki Standard",
-            quantity: currentOptions.qty,
-            unit: "szt",
-            unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
-            isExpress: currentOptions.express,
-            totalPrice: currentResult.totalPrice,
-            optionsHint: buildStandardOptionsHint({
-              qty: currentOptions.qty,
-              size: sizeSelect.value,
-              paperLabel,
-              express: currentOptions.express,
-              expressRate: readExpressRate(),
-              surchargeNames,
-              folia: readFolia(),
-            }),
-            payload: currentResult,
-          });
+          ctx.cart.addItem(
+            {
+              id: `wizytowki-${Date.now()}`,
+              category: "Wizytówki",
+              name:
+                familySelect.value === "foliowane"
+                  ? "Wizytówki Foliowane"
+                  : familySelect.value === "softtouch"
+                    ? "Wizytówki SoftTouch"
+                    : "Wizytówki Standard",
+              quantity: currentOptions.qty,
+              unit: "szt",
+              unitPrice: parseFloat((currentResult.totalPrice / currentOptions.qty).toFixed(2)),
+              isExpress: currentOptions.express,
+              totalPrice: currentResult.totalPrice,
+              optionsHint: buildStandardOptionsHint({
+                qty: currentOptions.qty,
+                size: sizeSelect.value,
+                paperLabel,
+                express: currentOptions.express,
+                expressRate: readExpressRate(),
+                surchargeNames,
+                folia: readFolia(),
+              }),
+              payload: currentResult,
+            },
+            { categoryId: "wizytowki", servicePrice: currentServicePrice }
+          );
         }
 
         if (foliaSelect) foliaSelect.value = "";

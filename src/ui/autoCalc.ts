@@ -40,13 +40,25 @@ export function autoCalc({ root, calc, delay = 120, cancelOn }: AutoCalcOptions)
   root.addEventListener("input", run, true);
   root.addEventListener("change", run, true);
 
+  // D-242: kliknięcie przycisku nie może dodać POPRZEDNIEGO wyniku — oczekujące
+  // przeliczenie jest domykane synchronicznie (a nie kasowane) przed obsługą kliknięcia.
+  const flush = () => {
+    if (!timer) return;
+    cancel();
+    try {
+      calc();
+    } catch (_) {
+      /* ignore */
+    }
+  };
+
   const cancelTargets = (cancelOn ?? []).filter((el): el is HTMLElement => el != null);
-  cancelTargets.forEach((el) => el.addEventListener("click", cancel));
+  cancelTargets.forEach((el) => el.addEventListener("click", flush, true));
 
   return () => {
     cancel();
     root.removeEventListener("input", run, true);
     root.removeEventListener("change", run, true);
-    cancelTargets.forEach((el) => el.removeEventListener("click", cancel));
+    cancelTargets.forEach((el) => el.removeEventListener("click", flush, true));
   };
 }

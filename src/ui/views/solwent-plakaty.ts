@@ -20,6 +20,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -142,6 +144,7 @@ export const SolwentPlakatyView: View = {
         setFieldHint(materialHint, "Wybierz materiał, aby zobaczyć cenę.");
         setFieldHint(areaHint, null);
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [materialHint];
         return;
       }
@@ -151,6 +154,7 @@ export const SolwentPlakatyView: View = {
         resultDisplay.style.display = "none";
         setFieldHint(areaHint, "Podaj powierzchnię większą niż 0, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         blockedHints = [areaHint];
         return;
       }
@@ -173,13 +177,21 @@ export const SolwentPlakatyView: View = {
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
       const isValid = result.totalPrice > 0;
-      setButtonGuarded(addToCartBtn, isValid);
+      // D-242: minimum liczone od basePrice (przed EXPRESS i dopłatami globalnymi).
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "solwent",
+        servicePrice: result.basePrice,
+        valid: isValid,
+        scope: resultDisplay,
+        host: resultDisplay,
+        button: addToCartBtn,
+      });
       setFieldHint(areaHint, null);
       setFieldHint(
         materialHint,
         isValid ? null : "Brak ceny dla tego materiału — skontaktuj się z nami."
       );
-      blockedHints = isValid ? [] : [materialHint];
+      blockedHints = !isValid ? [materialHint] : minimum.blocked ? [minimum.notice] : [];
       updateSurchargeSummary(
         resultDisplay,
         resultDisplay,
@@ -206,22 +218,26 @@ export const SolwentPlakatyView: View = {
         return;
       }
       if (currentResult) {
-        ctx.cart.addItem({
-          id: `solwent-${Date.now()}`,
-          category: "Solwent - Plakaty",
-          name: materialSelect.value,
-          quantity: parseFloat(areaInput.value),
-          unit: "m2",
-          unitPrice: currentResult.tierPrice,
-          isExpress: ctx.expressMode,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: `${areaInput.value}m2${ctx.expressMode ? ", EXPRESS" : ""}${currentSurchargeNames ? `, ${currentSurchargeNames}` : ""}`,
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `solwent-${Date.now()}`,
+            category: "Solwent - Plakaty",
+            name: materialSelect.value,
+            quantity: parseFloat(areaInput.value),
+            unit: "m2",
+            unitPrice: currentResult.tierPrice,
+            isExpress: ctx.expressMode,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: `${areaInput.value}m2${ctx.expressMode ? ", EXPRESS" : ""}${currentSurchargeNames ? `, ${currentSurchargeNames}` : ""}`,
+            payload: currentResult,
+          },
+          { categoryId: "solwent", servicePrice: currentResult.basePrice }
+        );
 
         currentResult = null;
         resultDisplay.style.display = "none";
         setFieldHint(materialHint, "Wybierz materiał, aby zobaczyć cenę.");
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [materialHint];
         container.dispatchEvent(new CustomEvent("view:reset"));

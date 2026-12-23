@@ -17,6 +17,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -197,6 +199,7 @@ export const FoliaSzronionaView: View = {
         );
         setFieldHint(dimsHint, hasDimensions ? null : "Podaj wymiary, aby zobaczyć cenę.");
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(normalResult, normalResult, null);
         blockedHints = [serviceHint, dimsHint];
         currentResult = null;
         return;
@@ -219,6 +222,7 @@ export const FoliaSzronionaView: View = {
         setFieldHint(serviceHint, "Ta usługa wymaga indywidualnej wyceny — skontaktuj się z nami.");
         setFieldHint(dimsHint, null);
         setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(normalResult, normalResult, null);
         blockedHints = [serviceHint];
         ctx.updateLastCalculated(0, "Folia szroniona / OWV (wycena ind.)");
       } else {
@@ -248,10 +252,18 @@ export const FoliaSzronionaView: View = {
         });
         if (breakdownDisplay) renderBreakdownRows(breakdownDisplay, lines);
         const isValid = result.tierPrice > 0;
-        setButtonGuarded(addToCartBtn, isValid);
+        // D-242: minimum liczone od basePrice (przed EXPRESS i dopłatami globalnymi).
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "folia",
+          servicePrice: result.basePrice,
+          valid: isValid,
+          scope: normalResult,
+          host: normalResult,
+          button: addToCartBtn,
+        });
         setFieldHint(dimsHint, null);
         setFieldHint(serviceHint, isValid ? null : "Brak ceny — skontaktuj się z nami.");
-        blockedHints = isValid ? [] : [serviceHint];
+        blockedHints = !isValid ? [serviceHint] : minimum.blocked ? [minimum.notice] : [];
         ctx.updateLastCalculated(result.totalPrice, "Folia szroniona / OWV");
       }
 
@@ -296,18 +308,21 @@ export const FoliaSzronionaView: View = {
           .filter(Boolean)
           .join(", ");
 
-        ctx.cart.addItem({
-          id: `fs-${Date.now()}`,
-          category: isOWV ? "Folia OWV" : "Folia szroniona",
-          name: serviceName,
-          quantity: areaM2,
-          unit: "m2",
-          unitPrice: currentResult.tierPrice,
-          isExpress: ctx.expressMode,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: opts,
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `fs-${Date.now()}`,
+            category: isOWV ? "Folia OWV" : "Folia szroniona",
+            name: serviceName,
+            quantity: areaM2,
+            unit: "m2",
+            unitPrice: currentResult.tierPrice,
+            isExpress: ctx.expressMode,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: opts,
+            payload: currentResult,
+          },
+          { categoryId: "folia", servicePrice: currentResult.basePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
@@ -315,6 +330,7 @@ export const FoliaSzronionaView: View = {
         if (breakdownDisplay) breakdownDisplay.style.display = "none";
         setFieldHint(serviceHint, "Wybierz usługę, aby zobaczyć cenę.");
         setFieldHint(dimsHint, "Podaj wymiary, aby zobaczyć cenę.");
+        updatePriceMinimumNotice(normalResult, normalResult, null);
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [serviceHint, dimsHint];
         container.dispatchEvent(new CustomEvent("view:reset"));

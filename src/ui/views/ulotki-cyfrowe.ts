@@ -23,6 +23,8 @@ import {
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  applyPriceMinimumGuard,
+  updatePriceMinimumNotice,
 } from "../viewHelpers";
 import { resolveStoredPrice } from "../../core/compat";
 
@@ -123,6 +125,8 @@ export const UlotkiCyfroweView: View = {
 
     let currentResult: any = null;
     let currentOptions: any = null;
+    // D-242: cena usługi przed dopłatami globalnymi i EXPRESS (razem z currentResult).
+    let currentServicePrice: number | null = null;
     let blockedHints: (HTMLElement | null)[] = [];
 
     const renderBreakdown = (result: any, options: any) => {
@@ -242,6 +246,8 @@ export const UlotkiCyfroweView: View = {
         if (breakdownDisplay) breakdownDisplay.style.display = "none";
         setFieldHint(formatHint, "Wybierz format, aby zobaczyć cenę.");
         setFieldHint(qtyHint, null);
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+        currentServicePrice = null;
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [formatHint];
         return;
@@ -251,6 +257,8 @@ export const UlotkiCyfroweView: View = {
         resultDisplay.style.display = "none";
         if (breakdownDisplay) breakdownDisplay.style.display = "none";
         setFieldHint(qtyHint, "Wybierz nakład, aby zobaczyć cenę.");
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+        currentServicePrice = null;
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [qtyHint];
         return;
@@ -292,7 +300,26 @@ export const UlotkiCyfroweView: View = {
         if (satinHint) satinHint.style.display = isSatin ? "block" : "none";
         renderBreakdown(currentResult, currentOptions);
         resultDisplay.style.display = "block";
-        blockedHints = priceValid ? [] : [formatHint];
+        // Cena usługi z papierem (baza × satyna), jak w finalizeSatynaPrice, ale
+        // PRZED dopłatami globalnymi i EXPRESS — te nie ratują ceny poniżej minimum.
+        currentServicePrice =
+          typeof result.basePrice === "number"
+            ? parseFloat(
+                (isSatin
+                  ? result.basePrice * (1 + resolveStoredPrice("modifier-satyna", 0.12))
+                  : result.basePrice
+                ).toFixed(2)
+              )
+            : null;
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "ulotki",
+          servicePrice: currentServicePrice,
+          valid: priceValid,
+          scope: resultDisplay,
+          host: resultDisplay,
+          button: addToCartBtn,
+        });
+        blockedHints = !priceValid ? [formatHint] : minimum.blocked ? [minimum.notice] : [];
         updateSurchargeSummary(
           resultDisplay,
           resultDisplay,
@@ -305,6 +332,8 @@ export const UlotkiCyfroweView: View = {
       } catch (err) {
         setButtonGuarded(addToCartBtn, false);
         resultDisplay.style.display = "none";
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
+        currentServicePrice = null;
         const msg =
           err instanceof Error ? err.message : "Nie udało się obliczyć ceny dla wybranych opcji.";
         setFieldHint(fallbackHint, msg);
@@ -328,7 +357,7 @@ export const UlotkiCyfroweView: View = {
         flashFieldHints(blockedHints);
         return;
       }
-      if (currentResult && currentOptions) {
+      if (currentResult && currentOptions && currentServicePrice !== null) {
         const pv = paperSelect.value;
         const paperLabel = pv.startsWith("satyna_")
           ? `Satyna ${pv.slice(7)}g`
@@ -347,21 +376,26 @@ export const UlotkiCyfroweView: View = {
         );
         if (surchargeNames) parts.push(surchargeNames);
 
-        ctx.cart.addItem({
-          id: `ulotki-${Date.now()}`,
-          category: "Ulotki",
-          name: `Ulotki ${currentOptions.format}`,
-          quantity: currentOptions.qty,
-          unit: "szt",
-          unitPrice: currentResult.totalPrice / currentOptions.qty,
-          isExpress: currentOptions.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: parts.join(", "),
-          payload: currentResult,
-        });
+        ctx.cart.addItem(
+          {
+            id: `ulotki-${Date.now()}`,
+            category: "Ulotki",
+            name: `Ulotki ${currentOptions.format}`,
+            quantity: currentOptions.qty,
+            unit: "szt",
+            unitPrice: currentResult.totalPrice / currentOptions.qty,
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: parts.join(", "),
+            payload: currentResult,
+          },
+          { categoryId: "ulotki", servicePrice: currentServicePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
+        currentServicePrice = null;
+        updatePriceMinimumNotice(resultDisplay, resultDisplay, null);
         resultDisplay.style.display = "none";
         breakdownDisplay.style.display = "none";
         setFieldHint(formatHint, "Wybierz format, aby zobaczyć cenę.");

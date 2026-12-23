@@ -346,12 +346,18 @@ export const uslugiCategory: CategoryModule = {
         details: result,
       });
 
-      ctx.addToBasket({
-        category: "Usługi",
-        price: result.totalPrice,
-        description:
-          hours !== 1 ? `${serviceName} × ${quantity} (${hours}h)` : `${serviceName} × ${quantity}`,
-      });
+      ctx.addToBasket(
+        {
+          category: "Usługi",
+          price: result.totalPrice,
+          description:
+            hours !== 1
+              ? `${serviceName} × ${quantity} (${hours}h)`
+              : `${serviceName} × ${quantity}`,
+        },
+        // D-242: gotowa usługa z cennika, bez kalkulatora — nie podlega minimum.
+        { exempt: "Usługi: gotowe pozycje z cennika", categoryId: "uslugi" }
+      );
 
       if (qtyInput) qtyInput.value = "1";
       if (hoursInput) hoursInput.value = "1";

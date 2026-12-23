@@ -22,6 +22,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
@@ -188,6 +190,7 @@ export const RollUpView: View = {
           setFieldHint(formatHint, formatSel.value ? null : "Wybierz format, aby zobaczyć cenę.");
           setFieldHint(qtyHint, null);
           setButtonGuarded(addToCartBtn, false);
+          updatePriceMinimumNotice(resultArea, resultArea, null);
           blockedHints = [typeHint, formatHint];
           return;
         }
@@ -202,6 +205,7 @@ export const RollUpView: View = {
             "Wymiana wkładu jest dostępna tylko dla formatów fabrycznych — wybierz inny format lub tryb „Komplet”."
           );
           setButtonGuarded(addToCartBtn, false);
+          updatePriceMinimumNotice(resultArea, resultArea, null);
           blockedHints = [formatHint];
           return;
         }
@@ -212,6 +216,7 @@ export const RollUpView: View = {
           breakdownBox.style.display = "none";
           setFieldHint(qtyHint, "Podaj ilość, aby zobaczyć cenę.");
           setButtonGuarded(addToCartBtn, false);
+          updatePriceMinimumNotice(resultArea, resultArea, null);
           blockedHints = [qtyHint];
           return;
         }
@@ -282,7 +287,16 @@ export const RollUpView: View = {
           button: addToCartBtn,
           hintEl: qtyHint,
         });
-        blockedHints = priceValid ? [] : [qtyHint];
+        // D-242: minimum liczone od basePrice (przed EXPRESS i dopłatami globalnymi).
+        const minimum = applyPriceMinimumGuard({
+          categoryId: "rollup",
+          servicePrice: result.basePrice,
+          valid: priceValid,
+          scope: resultArea,
+          host: resultArea,
+          button: addToCartBtn,
+        });
+        blockedHints = !priceValid ? [qtyHint] : minimum.blocked ? [minimum.notice] : [];
         updateSurchargeSummary(
           resultArea,
           resultArea,
@@ -318,18 +332,21 @@ export const RollUpView: View = {
         );
         const surchargeLabel = surchargeNames ? `, ${surchargeNames}` : "";
 
-        ctx.cart.addItem({
-          id: `rollup-${Date.now()}`,
-          category: "Roll-up",
-          name: `${currentOptions.isReplacement ? "Wymiana wkładu" : "Roll-up Komplet"} ${formatLabel}`,
-          quantity: currentOptions.qty,
-          unit: "szt",
-          unitPrice: currentResult.totalPrice / currentOptions.qty,
-          isExpress: currentOptions.express,
-          totalPrice: currentResult.totalPrice,
-          optionsHint: `${formatLabel}, ${currentOptions.qty} szt${surchargeLabel}`,
-          payload: currentOptions,
-        });
+        ctx.cart.addItem(
+          {
+            id: `rollup-${Date.now()}`,
+            category: "Roll-up",
+            name: `${currentOptions.isReplacement ? "Wymiana wkładu" : "Roll-up Komplet"} ${formatLabel}`,
+            quantity: currentOptions.qty,
+            unit: "szt",
+            unitPrice: currentResult.totalPrice / currentOptions.qty,
+            isExpress: currentOptions.express,
+            totalPrice: currentResult.totalPrice,
+            optionsHint: `${formatLabel}, ${currentOptions.qty} szt${surchargeLabel}`,
+            payload: currentOptions,
+          },
+          { categoryId: "rollup", servicePrice: currentResult.basePrice }
+        );
 
         currentResult = null;
         currentOptions = null;
@@ -337,6 +354,7 @@ export const RollUpView: View = {
         breakdownBox.style.display = "none";
         setFieldHint(typeHint, "Wybierz rodzaj, aby zobaczyć cenę.");
         setFieldHint(formatHint, "Wybierz format, aby zobaczyć cenę.");
+        updatePriceMinimumNotice(resultArea, resultArea, null);
         setButtonGuarded(addToCartBtn, false);
         blockedHints = [typeHint, formatHint];
         container.dispatchEvent(new CustomEvent("view:reset"));

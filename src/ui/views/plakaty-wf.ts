@@ -23,6 +23,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -262,6 +264,7 @@ export const PlakatyWFView: View = {
 
     let currentResult: PlakatyFormatResult | null = null;
     let currentOptions: PlakatyWfCalcOptions | null = null;
+    let currentServicePrice = 0;
     let blockedHints: (HTMLElement | null)[] = [];
 
     const getTrimSurcharge = (): number => {
@@ -288,6 +291,7 @@ export const PlakatyWFView: View = {
         setFieldHint(materialHint, null);
         setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultBox, resultBox, null);
         blockedHints = [qtyHint];
         return;
       }
@@ -372,13 +376,22 @@ export const PlakatyWFView: View = {
 
       resultBox.style.display = "block";
       const isValid = currentResult.totalPrice > 0;
-      setButtonGuarded(addBtn, isValid);
+      // D-242: usługa = cena bazowa + trymer (opcja kalkulatora), bez EXPRESS i dopłat globalnych.
+      currentServicePrice = parseFloat((res.basePrice + trimSurcharge).toFixed(2));
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "plakaty-wf",
+        servicePrice: currentServicePrice,
+        valid: isValid,
+        scope: resultBox,
+        host: resultBox,
+        button: addBtn,
+      });
       setFieldHint(qtyHint, null);
       setFieldHint(
         materialHint,
         isValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      blockedHints = isValid ? [] : [materialHint];
+      blockedHints = !isValid ? [materialHint] : minimum.blocked ? [minimum.notice] : [];
       updateSurchargeSummary(
         resultBox,
         resultBox,
@@ -462,18 +475,21 @@ export const PlakatyWFView: View = {
         (currentResult.totalPrice + currentOptions.trimSurcharge).toFixed(2)
       );
 
-      ctx.cart.addItem({
-        id: `plakaty-${Date.now()}`,
-        category: "Plakaty wielkoformatowe",
-        name: matName,
-        quantity: currentOptions.qty,
-        unit: "szt",
-        unitPrice: currentResult.pricePerPiece,
-        isExpress: ctx.expressMode,
-        totalPrice: totalPrice,
-        optionsHint: hint,
-        payload: currentResult,
-      });
+      ctx.cart.addItem(
+        {
+          id: `plakaty-${Date.now()}`,
+          category: "Plakaty wielkoformatowe",
+          name: matName,
+          quantity: currentOptions.qty,
+          unit: "szt",
+          unitPrice: currentResult.pricePerPiece,
+          isExpress: ctx.expressMode,
+          totalPrice: totalPrice,
+          optionsHint: hint,
+          payload: currentResult,
+        },
+        { categoryId: "plakaty-wf", servicePrice: currentServicePrice }
+      );
 
       currentResult = null;
       currentOptions = null;
@@ -481,6 +497,7 @@ export const PlakatyWFView: View = {
       if (breakdownBox) breakdownBox.style.display = "none";
       setFieldHint(materialHint, null);
       setFieldHint(qtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
+      updatePriceMinimumNotice(resultBox, resultBox, null);
       setButtonGuarded(addBtn, false);
       blockedHints = [qtyHint];
       container.dispatchEvent(new CustomEvent("view:reset"));

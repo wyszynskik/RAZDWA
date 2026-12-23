@@ -84,12 +84,16 @@ export const plakatyCategory: CategoryModule = {
       const mods = expressCheck.checked ? ["EXPRESS"] : [];
       const res = calculatePrice(qty, table, mods);
 
-      ctx.cart.addItem({
-        categoryId: table.id,
-        categoryName: table.title,
-        details: { qty: `${qty} m2`, express: expressCheck.checked },
-        price: res.totalPrice,
-      });
+      // D-242: martwy kod (plik nie jest w routerze) — kontekst ceny tylko dla typecheck.
+      ctx.cart.addItem(
+        {
+          categoryId: table.id,
+          categoryName: table.title,
+          details: { qty: `${qty} m2`, express: expressCheck.checked },
+          price: res.totalPrice,
+        },
+        { categoryId: "plakaty-a4-a3", servicePrice: res.totalPrice }
+      );
     });
 
     update();

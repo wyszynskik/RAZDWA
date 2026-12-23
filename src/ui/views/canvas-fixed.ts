@@ -27,6 +27,8 @@ import {
   flashFieldHints,
   setButtonGuarded,
   isButtonGuardDisabled,
+  updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
@@ -220,6 +222,7 @@ export const CanvasView: View = {
         if (resultEl) resultEl.style.display = "none";
         setFieldHint(modeHint, "Wybierz tryb, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         blockedHints = [modeHint];
         return;
       }
@@ -227,6 +230,7 @@ export const CanvasView: View = {
         if (resultEl) resultEl.style.display = "none";
         setFieldHint(qtyHint, "Podaj ilość, aby zobaczyć cenę.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         blockedHints = [qtyHint];
         return;
       }
@@ -238,6 +242,7 @@ export const CanvasView: View = {
           noSizes ? "Brak dostępnych rozmiarów." : "Wybierz format, aby zobaczyć cenę."
         );
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         blockedHints = [formatHint];
         return;
       }
@@ -257,6 +262,7 @@ export const CanvasView: View = {
         if (resultEl) resultEl.style.display = "none";
         setFieldHint(qtyHint, "Brak ceny dla tej kombinacji — skontaktuj się z nami.");
         setButtonGuarded(addBtn, false);
+        updatePriceMinimumNotice(resultEl, resultEl, null);
         blockedHints = [qtyHint];
         return;
       }
@@ -286,8 +292,16 @@ export const CanvasView: View = {
         breakdownLinesEl.innerHTML = lines.join("");
       }
 
-      setButtonGuarded(addBtn, true);
-      blockedHints = [];
+      // D-242: minimum liczone od basePrice (przed EXPRESS i dopłatami globalnymi).
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "canvas",
+        servicePrice: result.basePrice,
+        valid: true,
+        scope: resultEl,
+        host: resultEl,
+        button: addBtn,
+      });
+      blockedHints = minimum.blocked ? [minimum.notice] : [];
       if (resultEl)
         updateSurchargeSummary(
           resultEl,
@@ -329,27 +343,31 @@ export const CanvasView: View = {
         formatCheckedSurchargeNames("canvas", currentOptions.checkedSurchargeIds ?? []),
       ].filter(Boolean);
 
-      ctx.cart.addItem({
-        id: `canvas-${Date.now()}`,
-        category: "Canvas / P\u0142\u00F3tno",
-        name: `${currentResult.modeLabel} \u2014 ${currentResult.formatLabel}`,
-        quantity: Math.max(1, currentOptions.quantity),
-        unit: "szt",
-        unitPrice: currentResult.totalPrice / Math.max(1, currentOptions.quantity),
-        isExpress: currentOptions.express,
-        totalPrice: currentResult.totalPrice,
-        optionsHint: optionsHintParts.join(", "),
-        payload: {
-          ...currentOptions,
-          ...currentResult,
+      ctx.cart.addItem(
+        {
+          id: `canvas-${Date.now()}`,
+          category: "Canvas / P\u0142\u00F3tno",
+          name: `${currentResult.modeLabel} \u2014 ${currentResult.formatLabel}`,
+          quantity: Math.max(1, currentOptions.quantity),
+          unit: "szt",
+          unitPrice: currentResult.totalPrice / Math.max(1, currentOptions.quantity),
+          isExpress: currentOptions.express,
+          totalPrice: currentResult.totalPrice,
+          optionsHint: optionsHintParts.join(", "),
+          payload: {
+            ...currentOptions,
+            ...currentResult,
+          },
         },
-      });
+        { categoryId: "canvas", servicePrice: currentResult.basePrice }
+      );
 
       currentResult = null;
       currentOptions = null;
       if (resultEl) resultEl.style.display = "none";
       if (breakdownEl) breakdownEl.style.display = "none";
       setFieldHint(modeHint, "Wybierz tryb, aby zobaczyć cenę.");
+      updatePriceMinimumNotice(resultEl, resultEl, null);
       setButtonGuarded(addBtn, false);
       blockedHints = [modeHint];
       container.dispatchEvent(new CustomEvent("view:reset"));

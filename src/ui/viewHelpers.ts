@@ -1,4 +1,5 @@
 import { formatPLN } from "../core/money";
+import { evaluatePriceMinimum } from "../core/priceMinimum";
 
 export function setFieldHint(hintEl: HTMLElement | null, reason: string | null): void {
   if (!hintEl) return;
@@ -176,4 +177,29 @@ export function updatePriceMinimumNotice(
   }
   notice.textContent = `⚠ ${text}`;
   return notice;
+}
+
+/**
+ * D-242: jedno wywołanie dla formularza z kalkulatorem — porównuje cenę SAMEJ
+ * usługi (przed dopłatami globalnymi i bez EXPRESS) z regułą minimum kategorii,
+ * pokazuje/ukrywa komunikat pod wynikiem i ustawia stan przycisku koszyka.
+ * `valid` = cena istnieje (nie „—”); `servicePrice` null/NaN = brak ceny, bez
+ * komunikatu o minimum. Zwraca komunikat (do blockedHints → błysk po kliknięciu).
+ */
+export function applyPriceMinimumGuard(opts: {
+  categoryId: string;
+  servicePrice: number | null | undefined;
+  valid: boolean;
+  scope: ParentNode;
+  host: Element | null;
+  button: HTMLButtonElement | null;
+}): { blocked: boolean; notice: HTMLElement | null } {
+  const price = opts.servicePrice;
+  const violation =
+    opts.valid && typeof price === "number" && Number.isFinite(price)
+      ? evaluatePriceMinimum(opts.categoryId, price)
+      : null;
+  const notice = updatePriceMinimumNotice(opts.scope, opts.host, violation?.message ?? null);
+  if (opts.button) setButtonGuarded(opts.button, opts.valid && !violation);
+  return { blocked: !!violation, notice };
 }

@@ -26,8 +26,9 @@ import {
   mountInOptionsRegion,
   updateSurchargeSummary,
   updatePriceMinimumNotice,
+  applyPriceMinimumGuard,
 } from "../viewHelpers";
-import { evaluatePriceMinimum, getPriceMinimumRule } from "../../core/priceMinimum";
+import { getPriceMinimumRule } from "../../core/priceMinimum";
 
 export const WycinanieFoliiView: View = {
   id: "wycinanie-folii",
@@ -228,20 +229,19 @@ export const WycinanieFoliiView: View = {
       if (resultEl) resultEl.style.display = "block";
       // D-236: minimum porównujemy z ceną SAMEJ usługi (basePrice: przed dopłatami i EXPRESS);
       // cena „—” (D-102/D-224) nie dostaje komunikatu minimum. Cena nie jest podnoszona.
-      const minimumViolation = isValid
-        ? evaluatePriceMinimum("wycinanie-folii", result.basePrice)
-        : null;
-      const minimumNotice = updatePriceMinimumNotice(
-        resultEl,
-        resultEl,
-        minimumViolation?.message ?? null
-      );
-      setButtonGuarded(addBtn, isValid && !minimumViolation);
+      const minimum = applyPriceMinimumGuard({
+        categoryId: "wycinanie-folii",
+        servicePrice: result.basePrice,
+        valid: isValid,
+        scope: resultEl,
+        host: resultEl,
+        button: addBtn,
+      });
       setFieldHint(
         colorHintEl,
         isValid ? null : "Brak ceny dla tej kombinacji — skontaktuj się z nami."
       );
-      blockedHints = !isValid ? [colorHintEl] : minimumViolation ? [minimumNotice] : [];
+      blockedHints = !isValid ? [colorHintEl] : minimum.blocked ? [minimum.notice] : [];
       if (resultEl)
         updateSurchargeSummary(
           resultEl,
@@ -285,21 +285,24 @@ export const WycinanieFoliiView: View = {
       );
       const surchargeLabel = surchargeNames ? `, ${surchargeNames}` : "";
 
-      ctx.cart.addItem({
-        id: `wycinanie-${Date.now()}`,
-        category: "Wycinanie z folii",
-        name: foilName,
-        quantity: areaM2,
-        unit: "m2",
-        unitPrice: currentResult.tierPrice,
-        isExpress: currentOptions.express,
-        totalPrice: currentResult.totalPrice,
-        optionsHint: `${currentOptions.widthMm}x${currentOptions.heightMm} mm, ${formatAreaM2(areaM2)} m²${colorHint}${currentOptions.express ? ", EXPRESS" : ""}${surchargeLabel}`,
-        payload: {
-          ...currentOptions,
-          ...currentResult,
+      ctx.cart.addItem(
+        {
+          id: `wycinanie-${Date.now()}`,
+          category: "Wycinanie z folii",
+          name: foilName,
+          quantity: areaM2,
+          unit: "m2",
+          unitPrice: currentResult.tierPrice,
+          isExpress: currentOptions.express,
+          totalPrice: currentResult.totalPrice,
+          optionsHint: `${currentOptions.widthMm}x${currentOptions.heightMm} mm, ${formatAreaM2(areaM2)} m²${colorHint}${currentOptions.express ? ", EXPRESS" : ""}${surchargeLabel}`,
+          payload: {
+            ...currentOptions,
+            ...currentResult,
+          },
         },
-      });
+        { categoryId: "wycinanie-folii", servicePrice: currentResult.basePrice }
+      );
 
       currentResult = null;
       currentOptions = null;

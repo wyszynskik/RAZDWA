@@ -591,11 +591,15 @@ export const dyplomyCategory: CategoryModule = {
       const quantity = (container.querySelector("#quantity") as HTMLInputElement).value;
       const paper = (container.querySelector("#paper") as HTMLSelectElement).value;
 
-      ctx.addToBasket({
-        category: "Dyplomy",
-        price: currentPrice,
-        description: `DL dwustronny, ${quantity} szt, ${paper === "satin" ? "satyna" : "standard"}`,
-      });
+      // D-242: martwy kod (plik nie jest w routerze) — kontekst ceny tylko dla typecheck.
+      ctx.addToBasket(
+        {
+          category: "Dyplomy",
+          price: currentPrice,
+          description: `DL dwustronny, ${quantity} szt, ${paper === "satin" ? "satyna" : "standard"}`,
+        },
+        { categoryId: "dyplomy", servicePrice: currentPrice }
+      );
 
       alert(`✅ Dodano: ${currentPrice.toFixed(2)} zł`);
     });
