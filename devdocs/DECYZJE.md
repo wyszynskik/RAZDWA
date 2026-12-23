@@ -17,6 +17,14 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-247 Wizytówki foliowane: wybór folii mat / błysk w opisie zamówienia
+
+- **Data:** 2026-12-23 (prompt 36, Karol).
+- **Decyzja:** dla rodzaju Foliowane pojawia się pole „Folia” („— wybierz —”, „Mat”, „Błysk”) pod „Rozmiar”. Bez wyboru cena jest widoczna, ale przycisk koszyka jest zablokowany, a pod polem stoi „Wybierz folię: mat albo błysk.”; brak ceny (D-102) ma pierwszeństwo. Wybór trafia do opisu pozycji („100 szt, 85x55 mm, Kreda 350g, folia mat, EXPRESS…”), do rozbicia ceny („Folia: mat”), a stąd do koszyka, PDF i zamówienia. Zmiana rodzaju i dodanie do koszyka przywracają „— wybierz —”.
+- **Cena:** bez zmian — mat i błysk mają jeden klucz `wizytowki-{rozmiar}-matt_gloss-{n}szt`; wybór nie wchodzi do `finish` ani do wyceny. Standard, SoftTouch i DELUXE bez zmian i bez pola.
+- **Poza zakresem:** osobne ceny mat i błysk; folia jedno/dwustronna; kolumny arkusza; GAS.
+- **Status:** OBOWIĄZUJE. Rozszerza D-204.
+
 ### D-245 Plakaty Duży Canon: progi kredy z cennika i brak obcinania ilości
 
 - **Data:** 2026-12-23 (prompt 34, Karol).
@@ -536,8 +544,8 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 - **Data:** 2026-11-14
 - **Decyzja:** rodzaje: Standard / Foliowane / SoftTouch / DELUXE. Foliowane dostają wybór mat / błysk. Ceny foliowanych i SoftTouch wprowadza klientka; bez ceny kalkulator blokuje koszyk. Wprowadzanie tych cen ma być proste.
-- **Status:** rodzaje i blokada OBOWIĄZUJĄ; wybór mat / błysk do zrobienia.
-- **Założenie do potwierdzenia:** mat i błysk mają jedną cenę, różnią się tylko opisem pozycji.
+- **Status:** rodzaje i blokada OBOWIĄZUJĄ; wybór mat / błysk WDROŻONY (D-247).
+- **Założenie (potwierdzone przez Karola 2026-12-23):** mat i błysk mają jedną cenę, różnią się tylko opisem pozycji.
 
 ### D-205 Plakaty A4-A3: Mały Canon i rabaty
 
