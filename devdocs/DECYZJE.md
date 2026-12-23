@@ -17,6 +17,16 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-244 Zamówienia do arkusza: cena za sztukę z dopłatami, powierzchnia poniżej 1 m² jako 1 usługa
+
+- **Data:** 2026-12-23 (prompt 33, Karol).
+- **Decyzja:** w kolumnie „Cena za sztukę” jest odtąd cena pozycji z dopłatami i EXPRESS (cena pozycji ÷ ilość), a nie sama stawka — serwer sprawdza Σ(ilość × cena) z sumą zamówienia. Pozycja z ilością powyżej 0 i poniżej 1 (np. 0,235 m²) idzie jako ilość 1 = jedna usługa za całą cenę pozycji, a dokładna powierzchnia stoi na początku Materiału („0,235 m², 470x500 mm, …”, przecinek, bez zer na końcu, do 6 miejsc). Ilości od 1 (także 1,5) bez zmian w kolumnie ilości. Pozycji poniżej 1 m² nie grupujemy.
+- **Limity:** Materiał do 500 i Produkt do 1000 znaków łącznie. Przy przekroczeniu skracamy reszty opisów („…”), potem pomijamy wymiary; powierzchnie zostają. „|” w nazwie produktu zamieniamy na „/”. Pola klienta w formularzu mają limity serwera (Firma 120, E-mail 120, Kto dodał 80, Uwagi 900, imię i nazwisko po 80); dłuższy tekst dostaje komunikat przy polu.
+- **Panel błędu:** odmowa serwera pokazuje „Serwer odrzucił zamówienie: {powód}”; bez powodu tekst jak dotąd.
+- **Kwoty:** w kalkulatorach, koszyku, PDF i sumie zamówienia bez zmian (zmienia się tylko to, co trafia do arkusza).
+- **Poza zakresem:** gas/Code.gs i arkusz; minimalna cena; `lastSendRequestId`.
+- **Status:** OBOWIĄZUJE.
+
 ### D-247 Wizytówki foliowane: wybór folii mat / błysk w opisie zamówienia
 
 - **Data:** 2026-12-23 (prompt 36, Karol).

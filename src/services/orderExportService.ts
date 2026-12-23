@@ -1,3 +1,4 @@
+import { formatAreaM2 } from "../core/areaFormat";
 import { z } from "zod";
 import { CartItem, CustomerData } from "../core/types";
 import type { VariantDefinition } from "./priceService";
@@ -127,10 +128,11 @@ function splitCustomerName(fullName: string): { firstName: string; lastName: str
 }
 
 function stripQuantityPrefix(hint: string): string {
-  // Usuwa np. "100 szt, " / "10.5 m2, " / "50 str., " z początku
+  // Usuwa np. "100 szt, " / "10.5 m2, " / "0,235 m², " / "50 str., " z początku.
+  // Lookahead: jednostka nie może być początkiem dłuższego słowa ("470 mm" to nie "m").
   return hint
     .trim()
-    .replace(/^\d[\d\s,.]*\s*(szt\.?|str\.?|m2?|mb)\s*[,;]?\s*/i, "")
+    .replace(/^\d[\d\s,.]*\s*(?:szt\.?|str\.?|mb|m(?:2|²)?)(?![a-z0-9²ąćęłńóśźż])\s*[,;]?\s*/i, "")
     .trim();
 }
 
@@ -177,7 +179,86 @@ function buildOrderExportProductLabel(item: OrderExportPayload["items"][number])
     return [base, format].filter(Boolean).join(" ").trim();
   }
 
-  return name || category || "Produkt";
+  // "|" jest separatorem pozycji po stronie serwera — w nazwie rozjeżdża ich liczbę (D-244).
+  return (name || category || "Produkt").replace(/\|/g, "/").trim() || "Produkt";
+}
+
+// --- D-244: powierzchnia < 1 m², limity długości Materiał/Produkt ---------------------
+const ORDER_MATERIAL_MAX = 500;
+const ORDER_PRODUCT_MAX = 1000;
+const ORDER_PART_SEPARATOR = " | ";
+const AREA_PART_RE = /^\d[\d.,]*\s*m(?:2|²)$/i;
+const AREA_PAREN_RE = /\s*\(\s*\d[\d.,]*\s*m(?:2|²)\s*\)/gi;
+const DIMS_PART_RE = /^\d+(?:[.,]\d+)?\s*(?:cm|mm)?\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:cm|mm)$/i;
+
+interface DescriptionPart {
+  /** Dokładna powierzchnia (np. "0,235 m²") — nigdy nie jest ucinana. */
+  area: string;
+  /** Wymiary (np. "470x500 mm") — pomijane dopiero przy bardzo dużym koszyku. */
+  dims: string;
+  /** Reszta opisu — jedyna część, którą wolno skracać. */
+  tail: string;
+}
+
+function composePart(p: DescriptionPart, tailCap: number, withDims: boolean): string {
+  const tail =
+    p.tail.length <= tailCap
+      ? p.tail
+      : tailCap <= 0
+        ? ""
+        : `${p.tail.slice(0, tailCap - 1).trimEnd()}…`;
+  const out = [p.area, withDims ? p.dims : "", tail].filter(Boolean).join(", ");
+  return out || "…";
+}
+
+/**
+ * Skleja opisy pozycji separatorem " | " tak, by całość nie przekroczyła limitu serwera.
+ * Liczba pozycji i separator zostają; skracana jest tylko reszta opisu ("…"), potem
+ * pomijane są wymiary, powierzchnie zostają. Poniżej limitu tekst bez zmian.
+ */
+function fitDescriptionParts(parts: DescriptionPart[], limit: number): string {
+  const join = (cap: number, withDims: boolean) =>
+    parts.map((p) => composePart(p, cap, withDims)).join(ORDER_PART_SEPARATOR);
+  const maxTail = parts.reduce((m, p) => Math.max(m, p.tail.length), 0);
+  const full = join(maxTail, true);
+  if (full.length <= limit) return full;
+  for (let cap = maxTail - 1; cap >= 0; cap--) {
+    const candidate = join(cap, true);
+    if (candidate.length <= limit) return candidate;
+  }
+  const noDims = join(0, false);
+  if (noDims.length <= limit) return noDims;
+  // Ostateczność (setki pozycji): twarde cięcie, by zamówienie nie przepadło przez długość.
+  return `${noDims.slice(0, limit - 1)}…`;
+}
+
+function buildMaterialPart(
+  item: OrderExportPayload["items"][number],
+  isSubOneUnit: boolean
+): DescriptionPart {
+  const material = extractMaterialFromItem(item);
+  if (!isSubOneUnit) return { area: "", dims: "", tail: material };
+
+  const unitRaw = String(item.unit ?? "").trim();
+  const unitLabel = /^m(?:2|²)$/i.test(unitRaw) ? "m²" : unitRaw;
+  const area = `${formatAreaM2(Number(item.quantity))}${unitLabel ? ` ${unitLabel}` : ""}`;
+  const pieces = material
+    .replace(AREA_PAREN_RE, "")
+    .split(/,\s+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  let dims = "";
+  const rest: string[] = [];
+  for (const piece of pieces) {
+    if (AREA_PART_RE.test(piece)) continue;
+    if (!dims && DIMS_PART_RE.test(piece)) {
+      dims = piece;
+      continue;
+    }
+    rest.push(piece);
+  }
+  const tail = rest.join(", ");
+  return { area, dims, tail: tail === "-" && (area || dims) ? "" : tail };
 }
 
 function buildAppsScriptCompactRow(payload: OrderExportPayload): AppsScriptCompactRowPayload {
@@ -200,21 +281,31 @@ function buildAppsScriptCompactRow(payload: OrderExportPayload): AppsScriptCompa
 
   type ExportLine = {
     product: string;
-    material: string;
+    material: DescriptionPart;
     sides: string;
     quantity: number;
     unitPrice: number;
   };
   const grouped = new Map<string, ExportLine>();
 
-  payload.items.forEach((item) => {
+  payload.items.forEach((item, index) => {
     const product = buildOrderExportProductLabel(item);
-    const material = extractMaterialFromItem(item);
     const sides = extractSidesFromItem(item);
-    const quantity = Math.max(0, Number(item.quantity || 0));
-    const unitPrice = Number(item.unitPrice || 0);
+    const rawQuantity = Math.max(0, Number(item.quantity || 0));
+    const totalPrice = Number(item.totalPrice || 0);
+    // D-244: serwer sprawdza Σ(ilość × cena) z sumą zamówienia, a suma zawiera dopłaty i
+    // EXPRESS — cena za sztukę to więc cena pozycji z dopłatami, nie sama stawka.
+    const pricePerUnit =
+      rawQuantity > 0 && totalPrice > 0 ? totalPrice / rawQuantity : Number(item.unitPrice || 0);
+    // Serwer wymaga ilości >= 1: pozycja < 1 (np. 0,235 m²) idzie jako 1 usługa za całą cenę,
+    // a dokładna powierzchnia stoi na początku Materiału.
+    const isSubOneUnit = rawQuantity > 0 && rawQuantity < 1;
+    const quantity = isSubOneUnit ? 1 : rawQuantity;
+    const unitPrice = isSubOneUnit && totalPrice > 0 ? totalPrice : pricePerUnit;
+    const material = buildMaterialPart(item, isSubOneUnit);
 
-    const key = `${product}|${material}|${unitPrice.toFixed(2)}`;
+    // Pozycje < 1 m² nie są grupowane: każda niesie własną powierzchnię w opisie.
+    const key = isSubOneUnit ? `#${index}` : `${product}|${material.tail}|${unitPrice.toFixed(2)}`;
     const existing = grouped.get(key);
     if (existing) {
       existing.quantity += quantity;
@@ -227,8 +318,14 @@ function buildAppsScriptCompactRow(payload: OrderExportPayload): AppsScriptCompa
   const packedLines = Array.from(grouped.values());
   const totalSum = parseFloat(Number(payload.summary.total || 0).toFixed(2));
 
-  const products = packedLines.map((line) => line.product).join(" | ");
-  const materials = packedLines.map((line) => line.material).join(" | ");
+  const products = fitDescriptionParts(
+    packedLines.map((line) => ({ area: "", dims: "", tail: line.product })),
+    ORDER_PRODUCT_MAX
+  );
+  const materials = fitDescriptionParts(
+    packedLines.map((line) => line.material),
+    ORDER_MATERIAL_MAX
+  );
 
   // jedno/dwustronne: unikalne, niepuste wartości
   const uniqueSides = [...new Set(packedLines.map((l) => l.sides).filter(Boolean))];
@@ -474,11 +571,13 @@ function evaluateGasResult(
   const bodyMessage =
     body && typeof body === "object" && "message" in body ? String(body.message ?? "") : "";
 
+  // D-244: tekst sukcesu (fallbackMessage) nigdy nie trafia do odmowy — bez powodu z serwera
+  // message zostaje puste, a UI pokazuje swój domyślny komunikat.
   if (!httpOk) {
     return {
       ok: false,
       status: httpStatus,
-      message: bodyMessage || fallbackMessage,
+      message: bodyMessage || undefined,
       data: body,
       verified: false,
       errorType: "gas_error",
@@ -492,7 +591,7 @@ function evaluateGasResult(
       return {
         ok: false,
         status: httpStatus,
-        message: bodyMessage || fallbackMessage,
+        message: bodyMessage || undefined,
         data: body,
         verified: true,
         retryable,

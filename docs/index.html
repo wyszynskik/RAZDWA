@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 202612231646 -->
+<!-- APP_VERSION: 202612231748 -->
 <!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -37,13 +37,13 @@
   <link rel="icon" type="image/png" href="profilowe/icon-16x16.png" sizes="16x16">
   <link rel="apple-touch-icon" href="profilowe/icon-192x192.png">
   <link rel="manifest" href="manifest.json">
-  <link rel="preload" href="assets/styles.css?v=202612231646" as="style">
-  <link rel="modulepreload" href="assets/app.js?v=202612231646">
-  <link rel="stylesheet" href="assets/styles.css?v=202612231646">
+  <link rel="preload" href="assets/styles.css?v=202612231748" as="style">
+  <link rel="modulepreload" href="assets/app.js?v=202612231748">
+  <link rel="stylesheet" href="assets/styles.css?v=202612231748">
 
-  <meta name="app-version" content="202612231646">
-  <script src="cache-buster.js?v=202612231646"></script>
-  <script src="init.js?v=202612231646" defer></script>
+  <meta name="app-version" content="202612231748">
+  <script src="cache-buster.js?v=202612231748"></script>
+  <script src="init.js?v=202612231748" defer></script>
 </head>
 <body>
 <script>(function(){var h=window.location.hash||'#/';if(!h||h==='#/'||h==='#'||h.trim()==='')document.body.classList.add('home-compact-layout');}());</script>
@@ -224,7 +224,7 @@
             </div>
             <div class="order-row">
               <label for="custCompany">Nazwa firmy</label>
-              <input id="custCompany" type="text" placeholder="Firma Sp. z o.o. (opcjonalnie)" autocomplete="organization" maxlength="200">
+              <input id="custCompany" type="text" placeholder="Firma Sp. z o.o. (opcjonalnie)" autocomplete="organization" maxlength="120">
             </div>
             <div class="order-row">
               <label for="custNip">NIP</label>
@@ -236,7 +236,7 @@
             </div>
             <div class="order-row">
               <label for="custEmail">E-mail <span class="req-mark" aria-hidden="true">*</span></label>
-              <input id="custEmail" type="email" placeholder="jan@przyklad.pl" autocomplete="email" required aria-required="true" maxlength="254">
+              <input id="custEmail" type="email" placeholder="jan@przyklad.pl" autocomplete="email" required aria-required="true" maxlength="120">
             </div>
             <div class="order-row order-row--paired">
               <div class="order-row-half">
@@ -249,13 +249,13 @@
               </div>
               <div class="order-row-half">
                 <label for="custAddedBy">Kto doda&#x142; <span class="req-mark" aria-hidden="true">*</span></label>
-                <input id="custAddedBy" type="text" placeholder="Np. Adam / Biuro" autocomplete="off" required aria-required="true" minlength="2" maxlength="100" list="addedByOptions">
+                <input id="custAddedBy" type="text" placeholder="Np. Adam / Biuro" autocomplete="off" required aria-required="true" minlength="2" maxlength="80" list="addedByOptions">
                 <datalist id="addedByOptions"></datalist>
               </div>
             </div>
             <div class="order-row order-row--full">
               <label for="custNotes">Uwagi do zam&#xF3;wienia</label>
-              <textarea id="custNotes" rows="2" placeholder="Dodatkowe informacje, instrukcje, termin&#x2026;"></textarea>
+              <textarea id="custNotes" rows="2" maxlength="900" placeholder="Dodatkowe informacje, instrukcje, termin&#x2026;"></textarea>
             </div>
           </form>
 
@@ -315,8 +315,8 @@
     </div>
   </div>
 
- <script src="assets/app.js?v=202612231646" type="module"></script>
- <script src="ui.js?v=202612231646" defer></script>
+ <script src="assets/app.js?v=202612231748" type="module"></script>
+ <script src="ui.js?v=202612231748" defer></script>
  <script>
    document.getElementById('scrollToFormBtn')?.addEventListener('click', function() {
      var el = document.getElementById('custName');

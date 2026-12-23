@@ -35,3 +35,53 @@ export function validateCustomerForm(data: CustomerFormData): string | null {
   }
   return null;
 }
+
+// D-244: limity serwera (gas/Code.gs, _validateOrderPayload) dla pól klienta. Uwagi 900, nie 1000 —
+// aplikacja dopisuje do nich notatkę o rabacie/narzucie.
+export const CUSTOMER_FIELD_LIMITS = {
+  namePart: 80,
+  company: 120,
+  email: 120,
+  addedBy: 80,
+  notes: 900,
+} as const;
+
+export function validateNameLength(name: string): string | null {
+  const [first = "", ...rest] = String(name ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ");
+  if (
+    first.length > CUSTOMER_FIELD_LIMITS.namePart ||
+    rest.join(" ").length > CUSTOMER_FIELD_LIMITS.namePart
+  )
+    return `Imię lub nazwisko może mieć maks. ${CUSTOMER_FIELD_LIMITS.namePart} znaków`;
+  return null;
+}
+
+export function validateFieldLength(value: string, max: number, label: string): string | null {
+  return String(value ?? "").trim().length > max ? `${label}: maks. ${max} znaków` : null;
+}
+
+export interface CustomerLengthError {
+  fieldId: "custName" | "custCompany" | "custEmail" | "custAddedBy" | "custNotes";
+  message: string;
+}
+
+export function findCustomerLengthError(d: {
+  name: string;
+  company: string;
+  email: string;
+  addedBy: string;
+  notes: string;
+}): CustomerLengthError | null {
+  const checks: Array<[CustomerLengthError["fieldId"], string | null]> = [
+    ["custName", validateNameLength(d.name)],
+    ["custCompany", validateFieldLength(d.company, CUSTOMER_FIELD_LIMITS.company, "Firma")],
+    ["custEmail", validateFieldLength(d.email, CUSTOMER_FIELD_LIMITS.email, "E-mail")],
+    ["custAddedBy", validateFieldLength(d.addedBy, CUSTOMER_FIELD_LIMITS.addedBy, "Kto dodał")],
+    ["custNotes", validateFieldLength(d.notes, CUSTOMER_FIELD_LIMITS.notes, "Uwagi")],
+  ];
+  for (const [fieldId, message] of checks) if (message) return { fieldId, message };
+  return null;
+}

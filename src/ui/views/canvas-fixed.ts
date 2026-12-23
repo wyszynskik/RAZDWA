@@ -12,6 +12,7 @@ import {
   type CanvasFormatModeId,
 } from "../../categories/canvas";
 import { formatPLN } from "../../core/money";
+import { formatAreaM2 } from "../../core/areaFormat";
 import { escapeHtml } from "../../core/validation";
 import { getPrice } from "../../services/priceService";
 import { resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
@@ -279,7 +280,7 @@ export const CanvasView: View = {
           lines.splice(
             3,
             0,
-            `<div class="canvas-breakdown-line">Powierzchnia: ${result.areaM2.toFixed(2)} m²</div>`
+            `<div class="canvas-breakdown-line">Powierzchnia: ${formatAreaM2(result.areaM2)} m²</div>`
           );
         }
         breakdownLinesEl.innerHTML = lines.join("");
@@ -322,7 +323,7 @@ export const CanvasView: View = {
         currentResult.formatLabel,
         `${Math.max(1, currentOptions.quantity)} szt`,
         currentOptions.modeId === "m2-unframed" && typeof currentResult.areaM2 === "number"
-          ? `${currentResult.areaM2.toFixed(2)} m² / szt`
+          ? `${formatAreaM2(currentResult.areaM2)} m² / szt`
           : "",
         currentOptions.express ? "EXPRESS" : "",
         formatCheckedSurchargeNames("canvas", currentOptions.checkedSurchargeIds ?? []),
