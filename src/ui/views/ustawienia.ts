@@ -1355,29 +1355,25 @@ function getAddablePrefixOptions(category: PriceCategory): PrefixOption[] {
       );
       break;
     case "plakaty-a4-a3": {
-      // Canon ma SZTYWNĄ, zakodowaną listę progów ilościowych (plakaty.ts) —
-      // bez dynamicznego scalania jak Dyplomy/Broszury. Wpisanie tu ilości,
-      // która już istnieje w kodzie, nadpisuje jej cenę (działa). Wpisanie
-      // NOWEJ ilości zapisuje martwy klucz, którego kalkulator nigdy nie
-      // odczyta — etykieta ostrzega, żeby nie dawać fałszywego wrażenia, że
-      // to dodaje nowy próg.
-      const canonSuffix = " — tylko nadpisanie istniejącej ceny progu, NIE dodaje nowej ilości";
+      // Kreda Dużego Canona scala progi fabryczne z ilościami z cennika (D-245,
+      // getDuzyCanonEffectiveTiers) — nowa ilość z ceną > 0 jest czytana przez
+      // kalkulator i legendę, więc etykieta nie ostrzega już przed „martwym kluczem".
       options.push(
         {
           value: "plakaty-duzy-canon-a4-170-kreda-130-170-",
-          label: `Duży Canon A4 130/170g${canonSuffix}`,
+          label: `Duży Canon A4 130/170g`,
         },
         {
           value: "plakaty-duzy-canon-a3-170-kreda-130-170-",
-          label: `Duży Canon A3 130/170g${canonSuffix}`,
+          label: `Duży Canon A3 130/170g`,
         },
         {
           value: "plakaty-duzy-canon-a4-200-kreda-200-",
-          label: `Duży Canon A4 200g${canonSuffix}`,
+          label: `Duży Canon A4 200g`,
         },
         {
           value: "plakaty-duzy-canon-a3-200-kreda-200-",
-          label: `Duży Canon A3 200g${canonSuffix}`,
+          label: `Duży Canon A3 200g`,
         },
         {
           value: "plakaty-duzy-canon-a4-200-satyna-200-",

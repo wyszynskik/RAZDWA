@@ -277,12 +277,12 @@ describe("calculatePlakatyDuzyCanon – A4/A3, linear interpolation between tier
     expect(res.totalPrice).toBe(62.4); // 52 * 1.20
   });
 
-  it("clamps qty to minimum 10 i maximum 200", () => {
+  it("clamps qty to minimum 10; brak górnego limitu (D-245)", () => {
     const below = calculatePlakatyDuzyCanon({ variantId: "a4-170-kreda-130-170", qty: 1 });
     expect(below.qty).toBe(10);
 
     const above = calculatePlakatyDuzyCanon({ variantId: "a4-170-kreda-130-170", qty: 999 });
-    expect(above.qty).toBe(200);
+    expect(above.qty).toBe(999);
   });
 });
 
@@ -474,12 +474,10 @@ describe("Plakaty Duży Canon — kalkulator czyta ceny z Ustawień (PR-P1, D-10
       expect(res.totalPrice).toBe(expected);
     });
 
-    it("qty > 200 jest zacięte do 200 (limit bez zmian): 250 szt = 200 szt", () => {
-      const at200 = calculatePlakatyDuzyCanon({ variantId: "a4-170-kreda-130-170", qty: 200 });
+    it("qty > 200 nie jest zacięte (D-245): 250 szt = cena sztuki z 200 × 250 (D-110)", () => {
       const at250 = calculatePlakatyDuzyCanon({ variantId: "a4-170-kreda-130-170", qty: 250 });
-      expect(at250.qty).toBe(200);
-      expect(at250.totalPrice).toBe(at200.totalPrice);
-      expect(at250.totalPrice).toBe(250);
+      expect(at250.qty).toBe(250);
+      expect(at250.totalPrice).toBe(312.5);
     });
   });
 
@@ -579,10 +577,10 @@ describe("Plakaty Duży Canon — papier satyna 200 g (własny cennik, D-102/D-1
     expect(res.totalPrice).toBe(720);
   });
 
-  it("A4 powyżej 500 zacięte do 500", () => {
-    const res = calculatePlakatySatyna200({ format: "a4", qty: 999 });
-    expect(res.qty).toBe(500);
-    expect(res.totalPrice).toBe(720);
+  it("A4 powyżej 500 niezacięte (D-245): 1000 = cena sztuki z 500 × 1000", () => {
+    const res = calculatePlakatySatyna200({ format: "a4", qty: 1000 });
+    expect(res.qty).toBe(1000);
+    expect(res.totalPrice).toBe(1440);
   });
 
   it("A3 puste (seed 0) → niewycenialne, nigdy 0,00 (D-102 all-or-nothing)", () => {
@@ -680,7 +678,7 @@ describe("Plakaty Duży Canon — REGRESJA kredy grosz w grosz (snapshot origin/
       150: 205,
       175: 233,
       200: 250,
-      250: 250,
+      250: 312.5,
     },
     "a3-170-kreda-130-170": {
       10: 60,
@@ -700,7 +698,7 @@ describe("Plakaty Duży Canon — REGRESJA kredy grosz w grosz (snapshot origin/
       150: 340,
       175: 380,
       200: 420,
-      250: 420,
+      250: 525,
     },
     "a4-200-kreda-200": {
       10: 52,
@@ -720,7 +718,7 @@ describe("Plakaty Duży Canon — REGRESJA kredy grosz w grosz (snapshot origin/
       150: 219,
       175: 249,
       200: 268,
-      250: 268,
+      250: 335,
     },
     "a3-200-kreda-200": {
       10: 64,
@@ -740,7 +738,7 @@ describe("Plakaty Duży Canon — REGRESJA kredy grosz w grosz (snapshot origin/
       150: 355,
       175: 410,
       200: 456,
-      250: 456,
+      250: 570,
     },
   };
 
