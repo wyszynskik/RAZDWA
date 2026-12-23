@@ -87,6 +87,11 @@ export function formatWizytowkiLegendPrice(price: number): string {
   return price > 0 ? formatPLN(price) : "—";
 }
 
+/** Wybór folii dla Foliowanych (D-247): tylko opis dla drukarni, bez wpływu na cenę. */
+export type WizytowkiFolia = "mat" | "blysk";
+const WIZYTOWKI_FOLIA_LABELS: Record<WizytowkiFolia, string> = { mat: "mat", blysk: "błysk" };
+const FOLIA_MISSING_HINT = "Wybierz folię: mat albo błysk.";
+
 /**
  * Buduje wiersze rozbicia ceny wizytówek. Dla DELUXE dokłada wiersz „Rozmiar"
  * (wybór klienta, który NIE wpływa na cenę ani klucze). Czysta funkcja — jedno
@@ -102,6 +107,7 @@ export function buildWizytowkiBreakdownRows(args: {
   express: boolean;
   satinRate: number;
   expressRate: number;
+  folia?: WizytowkiFolia;
 }): BreakdownRow[] {
   const { basePrice, totalPrice, qty, family, size, isSatin, express, satinRate, expressRate } =
     args;
@@ -109,6 +115,8 @@ export function buildWizytowkiBreakdownRows(args: {
   if (family === "deluxe" && size) {
     rows.push({ label: "Rozmiar", value: `${size} mm` });
   }
+  // Folia to wybór sprzedawcy dla drukarni — nie wpływa na cenę (D-247).
+  if (args.folia) rows.push({ label: "Folia", value: WIZYTOWKI_FOLIA_LABELS[args.folia] });
   rows.push({ label: "Cena", value: formatPLN(basePrice) });
   if (isSatin) {
     const satinAmount = parseFloat((basePrice * satinRate).toFixed(2));
@@ -158,8 +166,10 @@ export function buildStandardOptionsHint(args: {
   express: boolean;
   expressRate?: number;
   surchargeNames?: string | null;
+  folia?: WizytowkiFolia;
 }): string {
   const parts: string[] = [`${args.qty} szt`, `${args.size} mm`, args.paperLabel];
+  if (args.folia) parts.push(`folia ${WIZYTOWKI_FOLIA_LABELS[args.folia]}`);
   if (args.express) parts.push(formatExpressLabel(args.expressRate));
   if (args.surchargeNames) parts.push(args.surchargeNames);
   return parts.join(", ");
@@ -207,6 +217,15 @@ export const WizytowkiView: View = {
     const sizeSelect = container.querySelector("#w-size") as HTMLSelectElement;
     const paperSelect = container.querySelector("#w-paper") as HTMLSelectElement;
     const paperGroup = container.querySelector("#w-paper-group") as HTMLElement | null;
+    const foliaSelect = container.querySelector("#w-folia") as HTMLSelectElement | null;
+    const foliaGroup = container.querySelector("#w-folia-group") as HTMLElement | null;
+    const foliaHint = container.querySelector("#w-folia-hint") as HTMLElement | null;
+    // Folia dotyczy tylko rodzaju Foliowane; wartość NIE trafia do quoteWizytowki ani do `finish`.
+    const readFolia = (): WizytowkiFolia | undefined => {
+      if (familySelect?.value !== "foliowane") return undefined;
+      const v = foliaSelect?.value;
+      return v === "mat" || v === "blysk" ? v : undefined;
+    };
 
     const qtyInput = container.querySelector("#w-qty") as HTMLInputElement;
     const qtyGroup = container.querySelector("#w-qty-group") as HTMLElement | null;
@@ -410,6 +429,7 @@ export const WizytowkiView: View = {
         express: !!options.express,
         satinRate: readSatinRate(),
         expressRate: readExpressRate(),
+        folia: readFolia(),
       });
       if (breakdownLines) renderBreakdownRows(breakdownLines, lines);
       if (breakdownDisplay) breakdownDisplay.style.display = "block";
@@ -525,6 +545,8 @@ export const WizytowkiView: View = {
     };
 
     const calculate = () => {
+      // Hint folii ustawia tylko ścieżka „cena poprawna, folia niewybrana”.
+      setFieldHint(foliaHint, null);
       if (!familySelect?.value) {
         hideResult();
         setFieldHint(familyHint, "Wybierz rodzaj, aby zobaczyć cenę.");
@@ -586,6 +608,12 @@ export const WizytowkiView: View = {
         renderBreakdown(currentResult, currentOptions, isSatin);
         if (resultDisplay) resultDisplay.style.display = "block";
         blockedHints = priceValid ? [] : [qtyHint];
+        // Brak ceny (D-102) ma pierwszeństwo; przy poprawnej cenie Foliowane bez folii nie idą do koszyka.
+        if (priceValid && familySelect.value === "foliowane" && !readFolia()) {
+          if (addToCartBtn) setButtonGuarded(addToCartBtn, false);
+          setFieldHint(foliaHint, FOLIA_MISSING_HINT);
+          blockedHints = [foliaHint];
+        }
         if (resultDisplay)
           updateSurchargeSummary(
             resultDisplay,
@@ -666,6 +694,11 @@ export const WizytowkiView: View = {
       }
       renderDeluxeLegend();
 
+      // Zmiana rodzaju (także powrót do Foliowanych) czyści wybór folii (D-247).
+      if (foliaGroup) foliaGroup.style.display = family === "foliowane" ? "" : "none";
+      if (foliaSelect) foliaSelect.value = "";
+      setFieldHint(foliaHint, null);
+
       setFieldHint(familyHint, family ? null : "Wybierz rodzaj, aby zobaczyć cenę.");
       setFieldHint(qtyHint, null);
       blockedHints = [familyHint];
@@ -676,6 +709,8 @@ export const WizytowkiView: View = {
     };
 
     if (familySelect) familySelect.onchange = syncMode;
+    // Folia nie zmienia ceny — przeliczenie odświeża blokadę, rozbicie i opis.
+    foliaSelect?.addEventListener("change", () => calculate());
 
     autoCalc({ root: container, calc: calculate, cancelOn: [addToCartBtn] });
     updateLegend();
@@ -693,6 +728,13 @@ export const WizytowkiView: View = {
           return;
         }
         if (!currentResult || !currentOptions) return;
+        // Własne sprawdzenie: calculate jest z debounce, więc stan przycisku bywa nieaktualny.
+        if (familySelect.value === "foliowane" && !readFolia()) {
+          setFieldHint(foliaHint, FOLIA_MISSING_HINT);
+          blockedHints = [foliaHint];
+          flashFieldHints(blockedHints);
+          return;
+        }
 
         if (currentOptions.family === "deluxe") {
           const opt = currentOptions.deluxeOpt as DeluxeOpt;
@@ -750,11 +792,14 @@ export const WizytowkiView: View = {
               express: currentOptions.express,
               expressRate: readExpressRate(),
               surchargeNames,
+              folia: readFolia(),
             }),
             payload: currentResult,
           });
         }
 
+        if (foliaSelect) foliaSelect.value = "";
+        setFieldHint(foliaHint, null);
         currentResult = null;
         currentOptions = null;
         activeDeluxeOpt = null;
