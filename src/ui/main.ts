@@ -64,6 +64,10 @@ import {
   validateCustomerForm,
   isValidPhone,
   normalizePhoneDigits,
+  CUSTOMER_FIELD_LIMITS,
+  findCustomerLengthError,
+  validateFieldLength,
+  validateNameLength,
 } from "../core/customerValidation";
 import categories from "../../data/categories.json";
 import { runMigrationIfNeeded } from "../services/priceMigrator";
@@ -192,9 +196,11 @@ function showOrderStatusPanel(
       : type === "pending"
         ? opts.message ||
           "GAS przyjął zamówienie — zapis w toku. Poczekaj ok. 30 s, potem wyślij ponownie z tym samym ID."
-        : opts.errorType
-          ? (ERROR_MESSAGES[opts.errorType] ?? ERROR_MESSAGES.unknown)
-          : opts.message || ERROR_MESSAGES.unknown;
+        : opts.errorType === "gas_error" && opts.message?.trim()
+          ? `Serwer odrzucił zamówienie: ${opts.message.trim()}`
+          : opts.errorType
+            ? (ERROR_MESSAGES[opts.errorType] ?? ERROR_MESSAGES.unknown)
+            : opts.message || ERROR_MESSAGES.unknown;
   const reqId = escapeHtml(opts.requestId || "—");
   const metaHtml =
     type === "unverified"
@@ -883,14 +889,14 @@ function setupFormValidation(): () => boolean {
   function showFieldError(
     errEl: HTMLElement,
     message: string | null,
-    input?: HTMLInputElement | null
+    input?: HTMLInputElement | HTMLTextAreaElement | null
   ): void {
     errEl.textContent = message ?? "";
     errEl.style.display = message ? "block" : "none";
     if (input) input.classList.toggle("is-invalid", !!message);
   }
 
-  function addErrorEl(input: HTMLInputElement | null): HTMLElement | null {
+  function addErrorEl(input: HTMLInputElement | HTMLTextAreaElement | null): HTMLElement | null {
     if (!input) return null;
     const errId = `${input.id}Err`;
     let el = document.getElementById(errId);
@@ -919,7 +925,7 @@ function setupFormValidation(): () => boolean {
   const revalidators: Array<() => void> = [];
 
   const bind = (
-    el: HTMLInputElement | null,
+    el: HTMLInputElement | HTMLTextAreaElement | null,
     err: HTMLElement | null,
     validate: (v: string) => string | null,
     format?: (v: string) => string
@@ -965,13 +971,13 @@ function setupFormValidation(): () => boolean {
   };
 
   bind(nameEl, nameErr, (v) =>
-    v.trim().length < 2 ? "Podaj imię i nazwisko (min. 2 znaki)" : null
+    v.trim().length < 2 ? "Podaj imię i nazwisko (min. 2 znaki)" : validateNameLength(v)
   );
 
   bind(emailEl, emailErr, (v) => {
     if (!v.trim()) return "Podaj adres e-mail";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())) return "Nieprawidłowy format e-mail";
-    return null;
+    return validateFieldLength(v, CUSTOMER_FIELD_LIMITS.email, "E-mail");
   });
 
   bind(
@@ -996,8 +1002,16 @@ function setupFormValidation(): () => boolean {
   bind(addedByEl, addedByErr, (v) => {
     if (!v.trim()) return "Podaj, kto dodaje zamówienie (np. imię lub Biuro).";
     if (v.trim().length < 2) return "Podaj co najmniej 2 znaki.";
-    return null;
+    return validateFieldLength(v, CUSTOMER_FIELD_LIMITS.addedBy, "Kto dodał");
   });
+  const companyEl = document.getElementById("custCompany") as HTMLInputElement | null;
+  const notesEl = document.getElementById("custNotes") as HTMLTextAreaElement | null;
+  bind(companyEl, addErrorEl(companyEl), (v) =>
+    validateFieldLength(v, CUSTOMER_FIELD_LIMITS.company, "Firma")
+  );
+  bind(notesEl, addErrorEl(notesEl), (v) =>
+    validateFieldLength(v, CUSTOMER_FIELD_LIMITS.notes, "Uwagi")
+  );
   populateAddedByDatalist();
 
   const form = document.getElementById("customerForm") as HTMLFormElement | null;
@@ -2041,6 +2055,22 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    // D-244: limity pól jak na serwerze — komunikat przy polu zamiast odmowy po wysyłce
+    // (dotyczy też szkicu wczytanego z dłuższym tekstem; nic nie jest po cichu ucinane).
+    const lengthError = findCustomerLengthError({
+      name: (document.getElementById("custName") as HTMLInputElement | null)?.value ?? "",
+      company: (document.getElementById("custCompany") as HTMLInputElement | null)?.value ?? "",
+      email: (document.getElementById("custEmail") as HTMLInputElement | null)?.value ?? "",
+      addedBy: addedByVal,
+      notes: (document.getElementById("custNotes") as HTMLTextAreaElement | null)?.value ?? "",
+    });
+    if (lengthError) {
+      showInlineErr(lengthError.fieldId, lengthError.message)?.focus();
+      releaseGuard();
+      showToast(lengthError.message, "error");
+      return;
+    }
+
     applySendPhase("validating");
 
     const resetSending = () => {
@@ -2595,6 +2625,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   purgeStaleDraftSessions(48 * 60 * 60 * 1000);
   updateDraftStatus(restoreCustomerDraft());
+  // D-244: szkic dłuższy niż limit serwera dostaje komunikat przy polu (blur uruchamia walidator).
+  for (const id of ["custName", "custCompany", "custEmail", "custAddedBy", "custNotes"]) {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+    if (el && el.value.trim()) el.dispatchEvent(new Event("blur"));
+  }
   const restoredPriorityEl = document.getElementById("custPriority") as HTMLSelectElement | null;
   if (restoredPriorityEl) {
     setExpressMode(restoredPriorityEl.value === "Express", "init");

@@ -259,4 +259,29 @@ describe("payload wysyłki przechodzi prawdziwy _validateOrderPayload z gas/Code
     expect(body["Materiał"]).toBe("Kreda");
     expect(body["Cena za sztukę"]).toBe("0.75");
   });
+
+  it("odmowa serwera bez message nie zwraca tekstu sukcesu; z message przekazuje powód", async () => {
+    const mk = (body: unknown) =>
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => "application/json" },
+        json: async () => body,
+        text: async () => "",
+      }));
+    const cfg = {
+      enabled: true,
+      appsScriptUrl: "https://script.google.com/macros/s/test/exec",
+      timeoutMs: 5000,
+    };
+    const p = payloadFor([item({ quantity: 2, totalPrice: 20, optionsHint: "2 m2" })]);
+    (globalThis as any).fetch = mk({ ok: false });
+    const r1 = await sendOrderToAppsScript(p, cfg);
+    expect(r1.ok).toBe(false);
+    expect(r1.errorType).toBe("gas_error");
+    expect(r1.message ?? "").not.toMatch(/zapisane/i);
+    (globalThis as any).fetch = mk({ ok: false, message: "Firma przekracza limit 120 znaków." });
+    const r2 = await sendOrderToAppsScript(p, cfg);
+    expect(r2.message).toBe("Firma przekracza limit 120 znaków.");
+  });
 });

@@ -224,7 +224,7 @@
             </div>
             <div class="order-row">
               <label for="custCompany">Nazwa firmy</label>
-              <input id="custCompany" type="text" placeholder="Firma Sp. z o.o. (opcjonalnie)" autocomplete="organization" maxlength="200">
+              <input id="custCompany" type="text" placeholder="Firma Sp. z o.o. (opcjonalnie)" autocomplete="organization" maxlength="120">
             </div>
             <div class="order-row">
               <label for="custNip">NIP</label>
@@ -236,7 +236,7 @@
             </div>
             <div class="order-row">
               <label for="custEmail">E-mail <span class="req-mark" aria-hidden="true">*</span></label>
-              <input id="custEmail" type="email" placeholder="jan@przyklad.pl" autocomplete="email" required aria-required="true" maxlength="254">
+              <input id="custEmail" type="email" placeholder="jan@przyklad.pl" autocomplete="email" required aria-required="true" maxlength="120">
             </div>
             <div class="order-row order-row--paired">
               <div class="order-row-half">
@@ -249,13 +249,13 @@
               </div>
               <div class="order-row-half">
                 <label for="custAddedBy">Kto doda&#x142; <span class="req-mark" aria-hidden="true">*</span></label>
-                <input id="custAddedBy" type="text" placeholder="Np. Adam / Biuro" autocomplete="off" required aria-required="true" minlength="2" maxlength="100" list="addedByOptions">
+                <input id="custAddedBy" type="text" placeholder="Np. Adam / Biuro" autocomplete="off" required aria-required="true" minlength="2" maxlength="80" list="addedByOptions">
                 <datalist id="addedByOptions"></datalist>
               </div>
             </div>
             <div class="order-row order-row--full">
               <label for="custNotes">Uwagi do zam&#xF3;wienia</label>
-              <textarea id="custNotes" rows="2" placeholder="Dodatkowe informacje, instrukcje, termin&#x2026;"></textarea>
+              <textarea id="custNotes" rows="2" maxlength="900" placeholder="Dodatkowe informacje, instrukcje, termin&#x2026;"></textarea>
             </div>
           </form>
 
