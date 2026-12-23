@@ -17,6 +17,22 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-249 Spójne ceny dla każdej ilości, zapisana siatka cen i ostrzeżenie w Ustawieniach
+
+- **Data:** 2026-12-23 (reguły zatwierdzone przez Karola).
+- **Powyżej ostatniego progu:** Zaproszenia (stare progi) i Wlepki szt. (tabele fabryczne) = cena sztuki z ostatniego progu × ilość (D-110). Przykłady: Zaproszenia A6 jednostronne składane kreda 500 szt.: 125,00 → 416,67; Wlepki folia SRA3 100 szt.: 420 → 1400. Wlepki szt. MIĘDZY progami zostają „w górę do progu” (D-224).
+- **Ulotki jedno- i dwustronne, wszystkie formaty:** ilość bez własnego progu = interpolacja liniowa między sąsiednimi progami (także przez próg usunięty ✕), powyżej ostatniego jak wyżej; poniżej pierwszego bez zmian. A4 jednostronne 60 szt.: 175 → 145,40; A4 dwustronne 700 szt.: 1299 → 999,60. Kwota na istniejącym progu bez zmian.
+- **EXPRESS mnoży też dopłaty stałe** („kwota wpisywana”, „zł × ilość”) w każdej kategorii (`applySurcharges(…, express)`); formularz, włączenie i wyłączenie EXPRESS w koszyku dają tę samą kwotę. Wycinanie 250 zł + 25 zł: z EXPRESS 330 (było 325), po wyłączeniu 275 (było 270,83). Kwota porównywana z minimum (D-242) bez zmian.
+- **Wlepki plotowane papier, 20 szt. = 169 zł** (wpisana cena; poprawka `prices.json`). 15 szt. = 189 zł jest zamierzone — jedyny jawny wyjątek reguły „większa ilość nie jest tańsza”.
+- **Plakaty WF powyżej 300 szt.:** ten sam rabat co przy 300, bez górnego limitu; legenda pokazuje „300+ szt”. 120g formatowe 297×420, 301 szt.: 3612,00 → 3142,44.
+- **Bindowanie plastik:** wiersz cennika (1–50, 51–100, 101–200) = liczba KARTEK w egzemplarzu, kolumna = liczba SZTUK (do 50, 51–100, od 101); powyżej 200 kartek wiersz 101–200. Klucze i ceny bez zmian (`do20 / 21-100 / 100plus` to tylko nazwy kolumn; mapowanie i progi w `core/bindowanieLabels.ts`). Etykieta równa starej domyślnej pokazuje się jako nowa domyślna przy odczycie (bez migracji danych), ręczne zostają. Bindowanie metal bez zmian. Spirala: 1 szt. × 60 kartek = 9 (było 5); 51 × 10 = 255 (było 459); 101 × 10 = 404 (było 1313).
+- **Błędy uśpione:** Vouchery — próg dopisany dla jednej strony nie tworzy progu drugiej; Zaproszenia — próg z ceną 0 nie wchodzi do obliczeń (D-102).
+- **Siatka cen:** wzorzec kwot cennika fabrycznego `tests/fixtures/siatka-cen.txt` (jedna linia na opcję: papier, format, strony, składanie, wariant; ilości: 1, każdy próg, próg ±1, 2× i 10× ostatni próg). `tests/siatkaCen.test.ts` (zwykły `npm test`, więc CI przy każdym PR) liczy siatkę produkcyjnymi funkcjami i porównuje z wzorcem (błąd: opcja, ilość, było, jest) oraz sprawdza reguły: wpisany próg = wynik, większa ilość nie jest tańsza, powyżej ostatniego progu kwota rośnie. **Po ZAMIERZONEJ zmianie ceny odśwież wzorzec ręcznie komendą `npm run siatka:odswiez` i przejrzyj diff pliku — nigdy test ani CI.**
+- **Ostrzeżenie w Ustawieniach** (`core/thresholdWarning.ts`): po udanym „Zapisz cennik” i po dodaniu progu w kreatorze — jeśli WŁAŚNIE zmieniony próg jest tańszy od mniejszej albo droższy od większej ilości w tej samej grupie: „Zapisano. Sprawdź: 60 szt. kosztuje mniej (61,00 zł) niż 50 szt. (73,00 zł).”; kilka przypadków = pierwszy i „oraz N innych”. Bez blokady zapisu, bez okna; nie wraca przy zapisie bez zmian. Tylko kategorie z progami kwot za nakład.
+- **Poza zakresem:** Wlepki szt. między progami, kategorie z zakresami, nowe progi satyny Dużego Canona i skanu, CAD Upload, `gas/Code.gs`, układ kluczy.
+- **Aktualizuje (tylko w zmienionym zakresie):** D-215, D-224, D-234, D-235. **Powiązane:** D-102, D-110, D-113, D-217, D-242.
+- **Status:** OBOWIĄZUJE.
+
 ### D-242 Minimalna cena usługi: wszystkie kategorie z kalkulatorem i szczelna blokada koszyka
 
 - **Data:** 2026-12-23 (decyzja Karola: minimum ma działać w każdej kategorii z kalkulatorem, także przyszłych; klientka nie wpisuje znaczników).
