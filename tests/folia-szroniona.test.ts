@@ -268,7 +268,7 @@ describe("Folia Szroniona — usługa/materiał dodana dynamicznie (dynamicMater
       express: false,
       checkedSurchargeIds: ["dwustronne"],
     });
-    expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice * 1.4, 2);
+    expect(withSurcharge.totalPrice).toBeCloseTo(base.totalPrice! * 1.4, 2);
   });
 });
 

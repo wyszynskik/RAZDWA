@@ -39,23 +39,26 @@ function calc(serviceId: string, areaM2: number, express = false, widthMm = 1000
   });
 }
 
-describe.each(["full-service", "owv-full-service"])("%s — wycena indywidualna to null, nie 0", (id) => {
-  it("25 m² bez wpisanej ceny: isCustom i null", () => {
-    const r = calc(id, 25);
-    expect(r.isCustom).toBe(true);
-    expect(r.totalPrice).toBeNull();
-    expect(r.basePrice).toBeNull();
-    expect(r.tierPrice).toBeNull();
-  });
-  it("20 m² bez zmian: 2400, nie custom", () => {
-    const r = calc(id, 20);
-    expect(r.isCustom).toBe(false);
-    expect(r.totalPrice).toBe(2400);
-  });
-  it("EXPRESS nie zamienia null w kwotę", () => {
-    expect(calc(id, 25, true).totalPrice).toBeNull();
-  });
-});
+describe.each(["full-service", "owv-full-service"])(
+  "%s — wycena indywidualna to null, nie 0",
+  (id) => {
+    it("25 m² bez wpisanej ceny: isCustom i null", () => {
+      const r = calc(id, 25);
+      expect(r.isCustom).toBe(true);
+      expect(r.totalPrice).toBeNull();
+      expect(r.basePrice).toBeNull();
+      expect(r.tierPrice).toBeNull();
+    });
+    it("20 m² bez zmian: 2400, nie custom", () => {
+      const r = calc(id, 20);
+      expect(r.isCustom).toBe(false);
+      expect(r.totalPrice).toBe(2400);
+    });
+    it("EXPRESS nie zamienia null w kwotę", () => {
+      expect(calc(id, 25, true).totalPrice).toBeNull();
+    });
+  }
+);
 
 describe.each([
   ["full-service", "folia-szroniona-oklejanie-21-50"],
