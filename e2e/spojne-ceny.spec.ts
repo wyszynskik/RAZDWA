@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { toggleExpressAndWaitForRemount } from "./helpers/expressRemount";
 
 /**
  * D-249: spójne ceny — Ulotki (interpolacja), Bindowanie plastik (wiersz = kartki,
@@ -289,7 +290,7 @@ test("EXPRESS z dopłatą stałą: formularz = włączenie w koszyku, wyłączen
   await expect.poll(basket).toBeCloseTo(noExpress, 2);
 
   // Włączenie EXPRESS w koszyku: (baza + 20) × 1,2.
-  await page.locator("#globalExpress").check();
+  await toggleExpressAndWaitForRemount(page, true, "#wf-width");
   await expect.poll(basket).toBeCloseTo(noExpress * 1.2, 2);
   const basketExpress = await basket();
 

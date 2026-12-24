@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { toggleExpressAndWaitForRemount } from "./helpers/expressRemount";
 
 /**
  * D-250: Folia szroniona / OWV — wycena indywidualna i zakres wpisany powyżej 20 m²;
@@ -89,7 +90,7 @@ test("Zaproszenia Modigliani A6 100 szt.: formularz z EXPRESS = pozycja po EXPRE
     parseZl(await page.locator("#basketTotal").textContent());
   await expect.poll(basket).toBeCloseTo(noExpress, 2);
 
-  await page.locator("#globalExpress").check();
+  await toggleExpressAndWaitForRemount(page, true, "#zapQty");
   await expect.poll(basket).toBeCloseTo(Math.round(noExpress * 1.2 * 100) / 100, 2);
   const basketExpress = await basket();
 
