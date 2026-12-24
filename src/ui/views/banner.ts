@@ -198,7 +198,7 @@ export const BannerView: View = {
       const oczkowanieRate = oczkowanieModifier
         ? resolveOptionalRate("banner-oczkowanie", oczkowanieModifier.value)
         : 0;
-      const expressRate = expressModifier?.value ?? 0;
+      const expressRate = expressModifier ? resolveExpressRate(expressModifier.value) : 0;
       const oczkowanieCost = options.oczkowanie
         ? parseFloat((result.effectiveQuantity * oczkowanieRate).toFixed(2))
         : 0;

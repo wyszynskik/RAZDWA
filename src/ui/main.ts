@@ -1381,11 +1381,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const getCtx = (): ViewContext => ({
     cart: {
       addItem: (itemIn, gate) => {
-        // D-239: po ✕ nowa pozycja nigdy nie jest EXPRESS, niezależnie od przełącznika.
-        const item =
-          itemIn.isExpress && !isExpressAvailable()
-            ? { ...itemIn, isExpress: false, expressRate: undefined }
-            : itemIn;
+        // D-239: po ✕ nowa pozycja nigdy nie jest EXPRESS. Widok zamontowany przed ✕
+        // mógł policzyć cenę z dopłatą — odrzucamy zamiast po cichu „naprawiać”.
+        if (itemIn.isExpress && !isExpressAvailable()) {
+          showToast("EXPRESS został usunięty z cennika — odśwież widok i dodaj ponownie.", "error");
+          return;
+        }
+        const item = itemIn;
         const enriched =
           item.isExpress && item.expressRate == null
             ? {
