@@ -93,11 +93,14 @@ test.describe("D-232 — dopłaty i opcje fabryczne", () => {
     expect((await readPrices(page))["druk-email"]).toBe(1.75);
   });
 
-  test("stawki papieru i EXPRESS: brak ✕ w zakładce, tekst wyjaśnienia", async ({ page }) => {
+  test("stawki papieru: brak ✕, tekst wyjaśnienia; EXPRESS ma ✕ (D-239)", async ({ page }) => {
     test.setTimeout(60_000);
     await openSettings(page);
     await openTab(page, "modifiers");
-    for (const key of ["modifier-satyna", "modifier-modigliani", "modifier-express"]) {
+    await expect(
+      page.locator('#prices-tbody tr[data-key="modifier-express"] [data-action="delete"]')
+    ).toHaveCount(1);
+    for (const key of ["modifier-satyna", "modifier-modigliani"]) {
       const tr = page.locator(`#prices-tbody tr[data-key="${key}"]`);
       await expect(tr).toHaveCount(1);
       await expect(tr.locator("[data-action='delete']")).toHaveCount(0);
