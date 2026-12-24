@@ -61,4 +61,12 @@ describe("describeThresholdWarning", () => {
       "ulotki-jed-a6-60",
     ]);
   });
+
+  it("D-246 D: podgrupa własna liczona za całą ilość (prefiks z parametru)", () => {
+    const prices = { "offset-teczki-500": 450, "offset-teczki-1000": 400, "offset-inne-1000": 10 };
+    expect(describeThresholdWarning(prices, ["offset-teczki-1000"])).toBeNull();
+    expect(describeThresholdWarning(prices, ["offset-teczki-1000"], ["offset-teczki-"])).toBe(
+      "Sprawdź: 1000 szt. kosztuje mniej (400,00 zł) niż 500 szt. (450,00 zł)."
+    );
+  });
 });

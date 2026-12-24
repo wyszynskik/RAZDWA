@@ -4719,3 +4719,21 @@ details[open] > .settings-wizard-header--collapsible::after {
   margin-top: 4px;
   font-weight: 600;
 }
+
+/* D-246: cena sztuki i żółta ramka „Sprawdź” pod polem ceny. Znaczenie także w tekście. */
+.kreator-unit-line {
+  margin-top: 4px;
+  font-weight: 600;
+  color: #1e3a8a;
+}
+
+.kreator-warning {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  font-size: 13px;
+  font-weight: 600;
+}

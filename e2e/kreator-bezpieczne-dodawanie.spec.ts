@@ -113,3 +113,40 @@ test("Solwent: ilość w sztukach jest zablokowana, powód widać bez najeżdża
   await expect(page.locator("#new-price-placement")).toContainText("tabeli cennika");
   await expect(page.locator("#btn-add-row")).toBeDisabled();
 });
+
+test("etykieta ceny mówi, za co jest cena; cena sztuki i ostrzeżenie o tańszym nakładzie", async ({
+  page,
+}) => {
+  await page.selectOption("#new-price-category", "offset");
+  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await expect(page.locator("#new-price-value-label")).toHaveText(
+    "4. Cena za wpisaną ilość sztuk (zł)"
+  );
+  await expect(page.locator("#new-price-value-label")).not.toContainText("opcjonalnie");
+  await page.selectOption("#new-subgroup-scheme", "flat-per-unit");
+  await expect(page.locator("#new-price-value-label")).toHaveText("4. Cena za sztukę (zł)");
+  await page.selectOption("#new-subgroup-scheme", "flat-rate");
+  await expect(page.locator("#new-price-value-label")).toHaveText("4. Cena stała (zł)");
+  await page.selectOption("#new-subgroup-scheme", "interpolated");
+
+  await expect(page.locator("#new-price-empty-hint")).toHaveCount(1);
+  await page.fill("#new-price-subgroup", "Teczki A4");
+  await page.fill("#new-price-qty", "500");
+  await expect(page.locator("#new-price-empty-hint")).toHaveText(
+    "Puste: klient zobaczy „—” i nie doda do koszyka."
+  );
+  await page.fill("#new-price-value", "450");
+  await expect(page.locator("#new-price-unit-line")).toHaveText("= 0,90 zł za sztukę");
+  await page.click("#btn-add-row");
+
+  await page.fill("#new-price-qty", "1000");
+  await page.fill("#new-price-value", "400");
+  await expect(page.locator("#new-price-warning")).toHaveText(
+    "Sprawdź: 1000 szt. kosztuje mniej (400,00 zł) niż 500 szt. (450,00 zł)."
+  );
+  // Bez blokady: dodanie działa, ostrzeżenie wraca w komunikacie D-249 (podgrupa własna).
+  await expect(page.locator("#btn-add-row")).toBeEnabled();
+  await page.click("#btn-add-row");
+  await expect(page.locator("#new-price-warning")).toBeHidden();
+  await expect(page.locator("#save-msg")).toContainText("Sprawdź: 1000 szt. kosztuje mniej");
+});

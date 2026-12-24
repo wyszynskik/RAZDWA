@@ -45,7 +45,19 @@ const THRESHOLD_KEY_PATTERNS: ReadonlyArray<{
   },
 ];
 
-export function parseThresholdKey(key: string): ThresholdKey | null {
+export function parseThresholdKey(
+  key: string,
+  extraGroupPrefixes: readonly string[] = []
+): ThresholdKey | null {
+  // D-246 D: podgrupy własne liczone za całą ilość (klucz `{prefiks}{ilość}`) —
+  // prefiksy przychodzą w parametrze, bo wiedzę o podgrupach ma wywołujący.
+  for (const prefix of extraGroupPrefixes) {
+    if (!key.startsWith(prefix)) continue;
+    const rest = key.slice(prefix.length);
+    if (!/^\d+$/.test(rest)) continue;
+    const qty = Number(rest);
+    return Number.isFinite(qty) && qty > 0 ? { group: prefix, qty } : null;
+  }
   for (const p of THRESHOLD_KEY_PATTERNS) {
     const m = key.match(p.re);
     if (!m) continue;
@@ -64,12 +76,13 @@ export function parseThresholdKey(key: string): ThresholdKey | null {
  */
 export function describeThresholdWarning(
   prices: Readonly<Record<string, number | null | undefined>>,
-  changedKeys: readonly string[]
+  changedKeys: readonly string[],
+  extraGroupPrefixes: readonly string[] = []
 ): string | null {
   const byGroup = new Map<string, Array<{ qty: number; price: number }>>();
   for (const [key, value] of Object.entries(prices)) {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
-    const parsed = parseThresholdKey(key);
+    const parsed = parseThresholdKey(key, extraGroupPrefixes);
     if (!parsed) continue;
     const list = byGroup.get(parsed.group) ?? [];
     list.push({ qty: parsed.qty, price: value });
@@ -80,7 +93,7 @@ export function describeThresholdWarning(
   const issues: string[] = [];
   const seen = new Set<string>();
   for (const key of changedKeys) {
-    const parsed = parseThresholdKey(key);
+    const parsed = parseThresholdKey(key, extraGroupPrefixes);
     const value = prices[key];
     if (!parsed || typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
     const list = byGroup.get(parsed.group) ?? [];
