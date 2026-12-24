@@ -5,6 +5,7 @@ import {
   describeNeighbourWarning,
   describePlacement,
   formatUnitPriceLine,
+  mergeEffectiveDefinitions,
   parseQuantityInput,
   priceFieldLabel,
   unitPriceFromTotal,
@@ -138,5 +139,18 @@ describe("src/core/addItem jest niezależny od drukarni", () => {
         10
       )
     ).toContain("10 szt.");
+  });
+});
+
+describe("mergeEffectiveDefinitions (D-246 A2)", () => {
+  it("szkic ma pierwszeństwo przed zapisaną wersją o tym samym kluczu", () => {
+    const saved = [
+      { key: "a-10", material: "stary" },
+      { key: "b-10", material: "inny" },
+    ];
+    const drafts = [{ key: "a-10", material: "nowy" }];
+    const merged = mergeEffectiveDefinitions(saved, drafts);
+    expect(merged.filter((v) => v.key === "a-10")).toEqual([{ key: "a-10", material: "nowy" }]);
+    expect(merged).toHaveLength(2);
   });
 });

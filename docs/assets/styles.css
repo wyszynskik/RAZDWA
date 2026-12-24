@@ -4699,3 +4699,16 @@ details[open] > .settings-wizard-header--collapsible::after {
 #wlepki-surcharges:empty {
   display: none;
 }
+
+/* D-246: pasek „Dodajesz do” w panelu Nowy wariant / produkt. Znaczenie także w tekście. */
+.kreator-add-target {
+  margin: -2px 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

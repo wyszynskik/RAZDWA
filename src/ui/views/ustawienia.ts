@@ -50,6 +50,7 @@ import {
 } from "../../core/variantKeys";
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
+import { mergeEffectiveDefinitions } from "../../core/addItem";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
   evaluateWlepkiTierInput,
@@ -1085,9 +1086,38 @@ function isSubgroupPlaceholderSelected(select: HTMLSelectElement | null | undefi
   return Boolean(select && select.options.length > 0 && select.selectedOptions[0]?.value === "");
 }
 
+/**
+ * Pasek „Dodajesz do: {kategoria} → {podgrupa}” (D-246 A). Teksty z list
+ * (textContent), więc nic od użytkownika nie trafia do innerHTML.
+ */
+function updateAddTargetBar(
+  root: HTMLElement,
+  categorySelect: HTMLSelectElement | null,
+  prefixSelect: HTMLSelectElement | null,
+  subgroupInput: HTMLInputElement | null
+): void {
+  const bar = root.querySelector<HTMLElement>("#new-add-target");
+  if (!bar) return;
+  if (!categorySelect || !prefixSelect || prefixSelect.options.length === 0) {
+    bar.hidden = true;
+    bar.textContent = "";
+    return;
+  }
+  const categoryLabel = categorySelect.selectedOptions[0]?.textContent?.trim() ?? "";
+  const picked = prefixSelect.selectedOptions[0];
+  let target: string;
+  if (prefixSelect.value === CUSTOM_PREFIX_VALUE) {
+    const typed = subgroupInput?.value.trim() ?? "";
+    target = typed ? `${typed} (nowa)` : "nowa podgrupa";
+  } else {
+    target = picked?.textContent?.trim() || "— wybierz podgrupę —";
+  }
+  bar.textContent = `Dodajesz do: ${categoryLabel} → ${target}`;
+  bar.hidden = false;
+}
+
 function getEffectiveVariantDefinitions(): VariantDefinition[] {
-  const draftKeys = new Set(_draftVariantDefs.map((d) => d.key));
-  return [...getVariantDefinitions().filter((v) => !draftKeys.has(v.key)), ..._draftVariantDefs];
+  return mergeEffectiveDefinitions(getVariantDefinitions(), _draftVariantDefs);
 }
 /** Ustawiane przez backfill, czyszczone po udanym zapisie do GAS — steruje
  *  dodatkowym potwierdzeniem, że kolejność podgrup trafiła do arkusza. */
@@ -6421,6 +6451,8 @@ export const UstawieniaView: View = {
                   </div>
                 </label>
 
+                <div id="new-add-target" class="kreator-add-target" role="status" hidden></div>
+
                 <div id="rename-subgroup-wrapper" class="settings-field" style="display:none">
                   <span class="settings-action-label">Nowa nazwa podgrupy</span>
                   <div style="display:flex; flex-wrap:wrap; gap:6px;">
@@ -7287,6 +7319,7 @@ export const UstawieniaView: View = {
       const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
       const subgroupInput = container.querySelector<HTMLInputElement>("#new-price-subgroup");
+      updateAddTargetBar(container, categorySelect, prefixSelect, subgroupInput);
       const schemeSelect = container.querySelector<HTMLSelectElement>("#new-subgroup-scheme");
       const qtyInput = container.querySelector<HTMLInputElement>("#new-price-qty");
       const labelInput = container.querySelector<HTMLInputElement>("#new-price-label");
