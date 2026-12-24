@@ -32,7 +32,8 @@ import {
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
-import { resolveExpressRate } from "../../core/modifiers";
+import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
+import { formatRatePercent } from "../../core/rateLabels";
 
 export const CanvasView: View = {
   id: "canvas",
@@ -103,7 +104,9 @@ export const CanvasView: View = {
         legendM2Rate.innerText = m2Rate !== null && m2Rate > 0 ? `${formatPLN(m2Rate)} / m²` : "—";
       }
       if (legendExpress) {
-        legendExpress.innerText = `+${Math.round(resolveExpressRate(0.2) * 100)}%`;
+        legendExpress.innerText = isExpressAvailable()
+          ? `+${formatRatePercent(resolveExpressRate(0.2))}%`
+          : "";
       }
 
       if (legendFramedRows && framedMode) {

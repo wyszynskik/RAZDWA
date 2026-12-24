@@ -4,6 +4,7 @@ import { autoCalc } from "../autoCalc";
 import { formatPLN } from "../../core/money";
 import { getDefaultPricesMap } from "../../core/compat";
 import { formatRatePercent } from "../../core/rateLabels";
+import { isExpressAvailable } from "../../core/modifiers";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -108,7 +109,11 @@ export function buildBroszuryLegendHtml(
   const body = tables
     ? `<h3 style="margin:0 0 6px;font-size:15px;">${title}</h3>${tables}`
     : `<div class="hint">Brak cen dla ${title} — ceny dodaje się w Ustawieniach.</div>`;
-  return `${body}<div class="hint" style="margin-top:8px;">EXPRESS: +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</div>`;
+  // D-239: po ✕ wzmianka o EXPRESS znika w całości.
+  const expressNote = isExpressAvailable()
+    ? `<div class="hint" style="margin-top:8px;">EXPRESS: +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</div>`
+    : "";
+  return `${body}${expressNote}`;
 }
 
 /**

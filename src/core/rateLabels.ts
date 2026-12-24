@@ -46,6 +46,11 @@ export function hydrateRateLabels(root: ParentNode): void {
       ? "—"
       : formatRatePercent(resolveStoredPrice(key, def));
   });
+  // D-239: wzmianki o EXPRESS w statycznych szablonach znikają po ✕ (bez „+0%” i „—”).
+  const expressGone = isStoredPriceTombstoned("modifier-express");
+  root.querySelectorAll<HTMLElement>("[data-express-only]").forEach((el) => {
+    el.hidden = expressGone;
+  });
   root.querySelectorAll<HTMLElement>("[data-rate-fixed]").forEach((el) => {
     const key = el.dataset.rateFixed;
     if (!key) return;

@@ -19,7 +19,7 @@ import {
   resolveOptionalRate,
   isStoredPriceTombstoned,
 } from "../../core/compat";
-import { formatRateOrDash } from "../../core/rateLabels";
+import { formatRateOrDash, formatRatePercent } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -38,7 +38,7 @@ import {
   updateSurchargeSummary,
   renderPriceResult,
 } from "../viewHelpers";
-import { resolveExpressRate } from "../../core/modifiers";
+import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
 
 type BreakdownRow = {
   label: string;
@@ -331,7 +331,7 @@ export const WlepkiView: View = {
 
       cennikPanel.innerHTML = `
         ${blocks}
-        <p class="wlepki-cennik-note">EXPRESS: +${Math.round(resolveExpressRate(0.2) * 100)}%.</p>
+        ${isExpressAvailable() ? `<p class="wlepki-cennik-note">EXPRESS: +${formatRatePercent(resolveExpressRate(0.2))}%.</p>` : ""}
       `;
     }
 
