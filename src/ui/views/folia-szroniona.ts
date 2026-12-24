@@ -1,6 +1,12 @@
 import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
-import { calculateFoliaSzroniona, resolveStaticFoliaTiers } from "../../categories/folia-szroniona";
+import {
+  calculateFoliaSzroniona,
+  getFoliaCustomQuoteLimit,
+  isFoliaCustomService,
+  resolveFoliaServiceTiers,
+  resolveStaticFoliaTiers,
+} from "../../categories/folia-szroniona";
 import { formatPLN } from "../../core/money";
 import { formatAreaM2 } from "../../core/areaFormat";
 import { escapeHtml } from "../../core/validation";
@@ -100,6 +106,7 @@ export const FoliaSzronionaView: View = {
     const unitPriceSpan = container.querySelector("#fs-unit-price") as HTMLElement;
     const totalPriceSpan = container.querySelector("#fs-total-price") as HTMLElement;
     const expressHint = container.querySelector("#fs-express-hint") as HTMLElement;
+    const customLimitSpan = container.querySelector("#fs-custom-limit") as HTMLElement | null;
 
     let currentResult: any = null;
     let currentOptions: any = null;
@@ -159,7 +166,12 @@ export const FoliaSzronionaView: View = {
         ${materials
           .map((material) => {
             const storageKey = material.storageId ?? material.id;
-            const rows = material.tiers
+            // Oklejanie: zakresy dopisane w Ustawieniach ze swoją ceną, a „Wycena ind."
+            // zaczyna się od pierwszej powierzchni bez ceny (D-250).
+            const legendTiers = isFoliaCustomService(material.id)
+              ? resolveFoliaServiceTiers(material as any)
+              : material.tiers;
+            const rows = legendTiers
               .map((tier) => {
                 const rangeLabel =
                   tier.max == null ? `${tier.min}+ m²` : `${tier.min}-${tier.max} m²`;
@@ -219,12 +231,28 @@ export const FoliaSzronionaView: View = {
       if (result.isCustom) {
         normalResult.style.display = "none";
         customQuote.style.display = "block";
+        if (customLimitSpan)
+          customLimitSpan.textContent = String(getFoliaCustomQuoteLimit(currentOptions.serviceId));
         setFieldHint(serviceHint, "Ta usługa wymaga indywidualnej wyceny — skontaktuj się z nami.");
         setFieldHint(dimsHint, null);
         setButtonGuarded(addToCartBtn, false);
         updatePriceMinimumNotice(normalResult, normalResult, null);
         blockedHints = [serviceHint];
         ctx.updateLastCalculated(0, "Folia szroniona / OWV (wycena ind.)");
+      } else if (result.totalPrice === null || result.tierPrice === null) {
+        // Brak ceny (usunięte zakresy): „—" i blokada koszyka, nigdy 0,00 zł (D-102).
+        normalResult.style.display = "block";
+        customQuote.style.display = "none";
+        const areaM2 = (currentOptions.widthMm * currentOptions.heightMm) / 1000000;
+        if (areaValSpan) areaValSpan.innerText = `${formatAreaM2(areaM2)} m²`;
+        if (unitPriceSpan) unitPriceSpan.innerText = "—";
+        if (totalPriceSpan) totalPriceSpan.innerText = "—";
+        setButtonGuarded(addToCartBtn, false);
+        updatePriceMinimumNotice(normalResult, normalResult, null);
+        setFieldHint(dimsHint, null);
+        setFieldHint(serviceHint, "Brak ceny — skontaktuj się z nami.");
+        blockedHints = [serviceHint];
+        ctx.updateLastCalculated(0, "Folia szroniona / OWV (brak ceny)");
       } else {
         normalResult.style.display = "block";
         customQuote.style.display = "none";
@@ -269,11 +297,13 @@ export const FoliaSzronionaView: View = {
 
       if (expressHint) expressHint.style.display = ctx.expressMode ? "block" : "none";
       resultDisplay.style.display = "block";
-      if (breakdownDisplay) breakdownDisplay.style.display = result.isCustom ? "none" : "grid";
+      const noPrice = result.totalPrice === null || result.tierPrice === null;
+      if (breakdownDisplay)
+        breakdownDisplay.style.display = result.isCustom || noPrice ? "none" : "grid";
       updateSurchargeSummary(
         normalResult,
         normalResult,
-        !result.isCustom && result.tierPrice > 0
+        !result.isCustom && !noPrice
           ? formatCheckedSurchargeSummary("folia", currentOptions.checkedSurchargeIds)
           : []
       );

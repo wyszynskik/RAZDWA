@@ -399,10 +399,13 @@ export const ZaproszeniaKredaView: View = {
         const isSzt = result.priceSource === "szt";
         const discountAmount = isSzt ? (result.discountAmount ?? 0) : 0;
         const discountRate = isSzt ? (result.discountRate ?? 0) : 0;
+        // Stara ścieżka z Modigliani: EXPRESS liczony od ceny pozycji z Modigliani (D-113).
         const expressBase =
           isSzt && typeof result.discountedBasePrice === "number"
             ? result.discountedBasePrice
-            : result.basePrice;
+            : options.isModigliani && !isSzt
+              ? parseFloat((result.basePrice * (1 + modiglianiRate)).toFixed(2))
+              : result.basePrice;
         const minimumMessage = isSzt ? formatZaproszeniaSztMinimumMessage(options.qty) : null;
 
         let modiglianiAmount = 0;
