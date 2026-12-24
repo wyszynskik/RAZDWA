@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * (1) Canvas: dwie grupy nagłówków Z OPRAWĄ / BEZ OPRAWY w panelu Ustawień +
@@ -83,6 +84,7 @@ test.describe("Canvas — dwa nagłówki Z OPRAWĄ/BEZ OPRAWY + kreator 'Dodaj r
 
     await page.selectOption("#new-price-category", "canvas");
     await page.selectOption("#new-price-prefix", { label: "Canvas – bez oprawy" });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "60x40");
     await page.fill("#new-price-value", "150");
     await page.click("#btn-add-row");
@@ -150,6 +152,7 @@ test.describe("Canvas — usuwanie rozmiaru (kreator + stary sentinel) przez 'Us
     // Rozmiar bez oprawy dodany NOWYM kreatorem (ta sama sesja).
     await page.selectOption("#new-price-category", "canvas");
     await page.selectOption("#new-price-prefix", { label: "Canvas – bez oprawy" });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "72x52");
     await page.fill("#new-price-value", "95");
     await page.click("#btn-add-row");
@@ -215,6 +218,7 @@ test.describe("Plakaty A4-A3 — blokada nowej podkategorii 'canon'/'satyn'", ()
     await page.selectOption("#new-price-category", "plakaty-a4-a3");
     await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
     await page.fill("#new-price-subgroup", "Duży Canon A4 200g -> satyna 200g");
+    await openExtraFields(page);
     await page.fill("#new-price-label", "Próg");
     await page.fill("#new-price-qty", "10");
     await page.fill("#new-price-value", "42");

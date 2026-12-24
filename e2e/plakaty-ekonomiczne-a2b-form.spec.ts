@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * E2E UI (klikanie w prawdziwym DOM, nie czyste funkcje) dla "Plakaty
@@ -90,8 +91,11 @@ async function createFirstTier(
   await page.selectOption("#new-price-category", CATEGORY_ID);
   await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
   await page.fill("#new-price-subgroup", subgroupName);
+  await openExtraFields(page);
   await page.fill("#new-subgroup-material", material);
+  await openExtraFields(page);
   await page.fill("#new-subgroup-size", size);
+  await openExtraFields(page);
   await page.fill("#new-price-label", `${qty} szt.`);
   await page.fill("#new-price-qty", qty);
   await page.fill("#new-price-value", price);
@@ -107,6 +111,7 @@ async function addTierToExistingSubgroup(
 ): Promise<void> {
   await page.selectOption("#new-price-category", CATEGORY_ID);
   await page.selectOption("#new-price-prefix", { label: subgroupName });
+  await openExtraFields(page);
   await page.fill("#new-price-label", `${qty} szt.`);
   await page.fill("#new-price-qty", qty);
   await page.fill("#new-price-value", price);

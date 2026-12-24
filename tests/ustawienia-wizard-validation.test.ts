@@ -89,9 +89,9 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
 
   it("nazwa podgrupy zaczynająca się od nazwy kategorii blokuje zdublowany prefiks (incydent zaproszenia-zaproszenia-...)", () => {
     const custom = { ...valid, isCustomSubgroup: true, categoryId: "zaproszenia" };
-    expect(
-      computeAddDisabledReason({ ...custom, subgroupNameRaw: "Zaproszenia Kreda 350g" })
-    ).toMatch(/nie może zaczynać się od nazwy kategorii/);
+    expect(computeAddDisabledReason({ ...custom, subgroupNameRaw: "Zaproszenia Kreda 350g" })).toBe(
+      "Nazwa nie może zaczynać się od „Zaproszenia”. Wpisz samą nazwę produktu, np. „Ulotki A4”."
+    );
   });
 
   it("nazwa podgrupy niepowiązana z kategorią nie blokuje (przy reszcie pól poprawnych)", () => {

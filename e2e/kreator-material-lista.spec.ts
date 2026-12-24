@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * D-241: kreator podgrupy — materiał i format z listy (Dyplomy, Vouchery) +
@@ -99,6 +100,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
 
     await page.selectOption("#new-subgroup-material-list", "__other__");
     await expect(page.locator("#new-subgroup-material")).toBeVisible();
+    await openExtraFields(page);
     await page.fill("#new-subgroup-material", "satyna 250g");
     await page.selectOption("#new-subgroup-size-list", "A4");
     await expect(page.locator("#new-subgroup-paper-hint")).toHaveText(CARD_HINT);

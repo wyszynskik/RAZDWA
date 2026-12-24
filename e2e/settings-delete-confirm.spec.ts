@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * PR-X1: każdy przycisk ✕ w Ustawieniach pyta „Usunąć …?” przed usunięciem.
@@ -57,6 +58,7 @@ async function addRow(page: Page): Promise<void> {
   await page.selectOption("#new-price-category", CATEGORY_ID);
   await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
   await page.fill("#new-price-subgroup", SUBGROUP_NAME);
+  await openExtraFields(page);
   await page.fill("#new-price-label", `${SUBGROUP_NAME} – próg`);
   await page.fill("#new-price-qty", "100");
   await page.fill("#new-price-value", "42");

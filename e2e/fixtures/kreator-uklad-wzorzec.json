@@ -1,931 +1,931 @@
 {
- "ids": [
-  "pending-count-badge",
-  "new-price-category",
-  "new-price-wlepki-surcharge-hint",
-  "new-price-prefix",
-  "btn-rename-subgroup",
-  "subgroup-option-hint",
-  "wizard-guard-msg",
-  "btn-wizard-guard-goto",
-  "rename-subgroup-wrapper",
-  "rename-subgroup-input",
-  "btn-rename-subgroup-save",
-  "btn-rename-subgroup-cancel",
-  "new-subgroup-wrapper",
-  "new-price-subgroup",
-  "new-subgroup-dupe-hint",
-  "new-subgroup-scheme-wrapper",
-  "new-subgroup-scheme",
-  "new-subgroup-materialsize-wrapper",
-  "new-subgroup-material-label",
-  "new-subgroup-material-list",
-  "new-subgroup-material",
-  "new-subgroup-size-label",
-  "new-subgroup-size-list",
-  "new-subgroup-size",
-  "new-subgroup-paper-hint",
-  "new-price-pages-wrapper",
-  "new-price-pages-select",
-  "new-price-pages-custom",
-  "new-price-qty-wrapper",
-  "new-price-qty-label",
-  "new-price-qty",
-  "new-price-max-wrapper",
-  "new-price-max",
-  "new-price-label-field",
-  "new-price-label-desc",
-  "new-price-label",
-  "new-price-mode-wrapper",
-  "new-price-mode",
-  "new-price-relative-wrapper",
-  "new-price-base-variant",
-  "new-price-relative-op",
-  "new-price-relative-value",
-  "new-price-relative-error",
-  "new-price-value-label",
-  "new-price-value",
-  "new-price-error",
-  "new-price-legend",
-  "key-preview-wrap",
-  "key-preview-value",
-  "btn-add-row"
- ],
- "cats": [
-  {
-   "value": "druk-a4-a3",
-   "label": "Druk A4/A3 + skan"
-  },
-  {
-   "value": "druk-cad",
-   "label": "CAD wielkoformatowy"
-  },
-  {
-   "value": "laminowanie",
-   "label": "Introligatornia"
-  },
-  {
-   "value": "plakaty-wf",
-   "label": "Plakaty A3-A0"
-  },
-  {
-   "value": "solwent",
-   "label": "Solwent - Plakaty"
-  },
-  {
-   "value": "plakaty-a4-a3",
-   "label": "Plakaty A4-A3"
-  },
-  {
-   "value": "vouchery",
-   "label": "Vouchery"
-  },
-  {
-   "value": "banner",
-   "label": "Banner"
-  },
-  {
-   "value": "rollup",
-   "label": "Roll-up"
-  },
-  {
-   "value": "folia",
-   "label": "Folia szroniona / OWV"
-  },
-  {
-   "value": "wycinanie-folii",
-   "label": "Wycinanie z folii"
-  },
-  {
-   "value": "canvas",
-   "label": "Canvas / Płótno"
-  },
-  {
-   "value": "wlepki",
-   "label": "Wlepki / naklejki"
-  },
-  {
-   "value": "wizytowki",
-   "label": "Wizytówki"
-  },
-  {
-   "value": "zaproszenia",
-   "label": "ZAPROSZENIA"
-  },
-  {
-   "value": "ulotki",
-   "label": "Ulotki"
-  },
-  {
-   "value": "dyplomy",
-   "label": "Dyplomy"
-  },
-  {
-   "value": "dyplomy-eko",
-   "label": "Dyplomy Ekonomiczny"
-  },
-  {
-   "value": "artykuly",
-   "label": "Artykuły biurowe"
-  },
-  {
-   "value": "uslugi",
-   "label": "Usługi"
-  },
-  {
-   "value": "offset",
-   "label": "OFFSET"
-  },
-  {
-   "value": "koperty",
-   "label": "Koperty"
-  },
-  {
-   "value": "broszury-katalogi",
-   "label": "Broszury i katalogi"
+  "ids": [
+    "pending-count-badge",
+    "new-price-category",
+    "new-price-wlepki-surcharge-hint",
+    "new-price-prefix",
+    "btn-rename-subgroup",
+    "subgroup-option-hint",
+    "wizard-guard-msg",
+    "btn-wizard-guard-goto",
+    "rename-subgroup-wrapper",
+    "rename-subgroup-input",
+    "btn-rename-subgroup-save",
+    "btn-rename-subgroup-cancel",
+    "new-subgroup-wrapper",
+    "new-price-subgroup",
+    "new-subgroup-dupe-hint",
+    "new-subgroup-scheme-wrapper",
+    "new-subgroup-scheme",
+    "new-subgroup-materialsize-wrapper",
+    "new-subgroup-material-label",
+    "new-subgroup-material-list",
+    "new-subgroup-material",
+    "new-subgroup-size-label",
+    "new-subgroup-size-list",
+    "new-subgroup-size",
+    "new-subgroup-paper-hint",
+    "new-price-pages-wrapper",
+    "new-price-pages-select",
+    "new-price-pages-custom",
+    "new-price-qty-wrapper",
+    "new-price-qty-label",
+    "new-price-qty",
+    "new-price-max-wrapper",
+    "new-price-max",
+    "new-price-label-field",
+    "new-price-label-desc",
+    "new-price-label",
+    "new-price-mode-wrapper",
+    "new-price-mode",
+    "new-price-relative-wrapper",
+    "new-price-base-variant",
+    "new-price-relative-op",
+    "new-price-relative-value",
+    "new-price-relative-error",
+    "new-price-value-label",
+    "new-price-value",
+    "new-price-error",
+    "new-price-legend",
+    "key-preview-wrap",
+    "key-preview-value",
+    "btn-add-row"
+  ],
+  "cats": [
+    {
+      "value": "druk-a4-a3",
+      "label": "Druk A4/A3 + skan"
+    },
+    {
+      "value": "druk-cad",
+      "label": "CAD wielkoformatowy"
+    },
+    {
+      "value": "laminowanie",
+      "label": "Introligatornia"
+    },
+    {
+      "value": "plakaty-wf",
+      "label": "Plakaty A3-A0"
+    },
+    {
+      "value": "solwent",
+      "label": "Solwent - Plakaty"
+    },
+    {
+      "value": "plakaty-a4-a3",
+      "label": "Plakaty A4-A3"
+    },
+    {
+      "value": "vouchery",
+      "label": "Vouchery"
+    },
+    {
+      "value": "banner",
+      "label": "Banner"
+    },
+    {
+      "value": "rollup",
+      "label": "Roll-up"
+    },
+    {
+      "value": "folia",
+      "label": "Folia szroniona / OWV"
+    },
+    {
+      "value": "wycinanie-folii",
+      "label": "Wycinanie z folii"
+    },
+    {
+      "value": "canvas",
+      "label": "Canvas / Płótno"
+    },
+    {
+      "value": "wlepki",
+      "label": "Wlepki / naklejki"
+    },
+    {
+      "value": "wizytowki",
+      "label": "Wizytówki"
+    },
+    {
+      "value": "zaproszenia",
+      "label": "ZAPROSZENIA"
+    },
+    {
+      "value": "ulotki",
+      "label": "Ulotki"
+    },
+    {
+      "value": "dyplomy",
+      "label": "Dyplomy"
+    },
+    {
+      "value": "dyplomy-eko",
+      "label": "Dyplomy Ekonomiczny"
+    },
+    {
+      "value": "artykuly",
+      "label": "Artykuły biurowe"
+    },
+    {
+      "value": "uslugi",
+      "label": "Usługi"
+    },
+    {
+      "value": "offset",
+      "label": "OFFSET"
+    },
+    {
+      "value": "koperty",
+      "label": "Koperty"
+    },
+    {
+      "value": "broszury-katalogi",
+      "label": "Broszury i katalogi"
+    }
+  ],
+  "subgroups": {
+    "druk-a4-a3": [
+      {
+        "value": "druk-bw-a4-",
+        "text": "Druk czarno-biały A4"
+      },
+      {
+        "value": "druk-kolor-a4-",
+        "text": "Druk kolorowy A4"
+      },
+      {
+        "value": "druk-bw-a3-",
+        "text": "Druk czarno-biały A3"
+      },
+      {
+        "value": "druk-kolor-a3-",
+        "text": "Druk kolorowy A3"
+      },
+      {
+        "value": "skan-auto-",
+        "text": "Skanowanie automatyczne"
+      },
+      {
+        "value": "skan-reczne-",
+        "text": "Skanowanie ręczne"
+      },
+      {
+        "value": "druk-email",
+        "text": "Dopłata e-mail"
+      },
+      {
+        "value": "druk-label-sticker",
+        "text": "Dopłata naklejka A6"
+      },
+      {
+        "value": "druk-koszulka",
+        "text": "Dopłata koszulka"
+      },
+      {
+        "value": "modifier-druk-",
+        "text": "Dopłaty druk"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "druk-cad": [
+      {
+        "value": "druk-cad-kolor-fmt-",
+        "text": "CAD kolorowy – formatowy"
+      },
+      {
+        "value": "druk-cad-kolor-mb-",
+        "text": "CAD kolorowy – metr bieżący"
+      },
+      {
+        "value": "druk-cad-bw-fmt-",
+        "text": "CAD czarno-biały – formatowy"
+      },
+      {
+        "value": "druk-cad-bw-mb-",
+        "text": "CAD czarno-biały – metr bieżący"
+      },
+      {
+        "value": "cad-fold-",
+        "text": "Składanie CAD (wg formatu)"
+      },
+      {
+        "value": "cad-",
+        "text": "Usługi CAD (inne: skanowanie, paski, klienci)"
+      }
+    ],
+    "laminowanie": [
+      {
+        "value": "laminowanie-oprawa-grzbietowa-",
+        "text": "Oprawa grzbietowa (listwa wsuwana)"
+      },
+      {
+        "value": "laminowanie-oprawa-kanalowa-",
+        "text": "Oprawa kanałowa dyplomowa"
+      },
+      {
+        "value": "laminowanie-oprawa-zaciskowa-",
+        "text": "Oprawa zaciskowa"
+      },
+      {
+        "value": "laminowanie-oprawa-zbijane-",
+        "text": "Oprawa zbijana"
+      },
+      {
+        "value": "laminowanie-oprawa-skrecane-",
+        "text": "Oprawa skręcana (śruby introligatorskie)"
+      },
+      {
+        "value": "laminowanie-bindowanie-",
+        "text": "Bindowanie (plastik / metal)"
+      },
+      {
+        "value": "laminowanie-foliowanie-",
+        "text": "Foliowanie – nowy próg ilościowy (cena/szt wg przedziału)"
+      },
+      {
+        "value": "laminowanie-oprawa-custom-",
+        "text": "Oprawy – nowa pozycja (etykieta + cena, poza macierzą)"
+      },
+      {
+        "value": "laminowanie-bindowanie-custom-",
+        "text": "Bindowanie – nowa pozycja (etykieta + cena, poza macierzą)"
+      }
+    ],
+    "plakaty-wf": [
+      {
+        "value": "plakaty-format-120g-formatowe-",
+        "text": "Plakaty 120g formatowe"
+      },
+      {
+        "value": "plakaty-format-120g-nieformatowe-",
+        "text": "Plakaty 120g nieformatowe"
+      },
+      {
+        "value": "plakaty-format-260g-satyna-formatowe-",
+        "text": "Fotoplakaty 260g satyna formatowe"
+      },
+      {
+        "value": "plakaty-format-260g-satyna-nieformatowe-",
+        "text": "Fotoplakaty 260g satyna nieformatowe"
+      },
+      {
+        "value": "plakaty-format-180g-pp-formatowe-",
+        "text": "Plakaty 180g PP formatowe"
+      },
+      {
+        "value": "plakaty-format-180g-pp-nieformatowe-",
+        "text": "Plakaty 180g PP nieformatowe"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "solwent": [
+      {
+        "value": "solwent-115g-",
+        "text": "Solwent 115g matowy"
+      },
+      {
+        "value": "solwent-150g-",
+        "text": "Solwent 150g półmat"
+      },
+      {
+        "value": "solwent-200g-",
+        "text": "Solwent 200g połysk"
+      },
+      {
+        "value": "solwent-blockout-200g-",
+        "text": "Solwent blockout 200g satyna"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "plakaty-a4-a3": [
+      {
+        "value": "plakaty-duzy-canon-a4-170-kreda-130-170-",
+        "text": "Duży Canon A4 130/170g"
+      },
+      {
+        "value": "plakaty-duzy-canon-a3-170-kreda-130-170-",
+        "text": "Duży Canon A3 130/170g"
+      },
+      {
+        "value": "plakaty-duzy-canon-a4-200-kreda-200-",
+        "text": "Duży Canon A4 200g"
+      },
+      {
+        "value": "plakaty-duzy-canon-a3-200-kreda-200-",
+        "text": "Duży Canon A3 200g"
+      },
+      {
+        "value": "plakaty-duzy-canon-a4-200-satyna-200-",
+        "text": "Duży Canon A4 200g satyna — wpisz ceny przy ilościach z cennika; puste = liczone od kredy 200g"
+      },
+      {
+        "value": "plakaty-duzy-canon-a3-200-satyna-200-",
+        "text": "Duży Canon A3 200g satyna — wpisz ceny przy ilościach z cennika; puste = liczone od kredy 200g"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "vouchery": [
+      {
+        "value": "vouchery-jed-",
+        "text": "KREDA (cena bazowa) – jednostronne: dodaj nowy próg ilości"
+      },
+      {
+        "value": "vouchery-dwu-",
+        "text": "KREDA (cena bazowa) – dwustronne: dodaj nowy próg ilości"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "banner": [
+      {
+        "value": "banner-powlekany-",
+        "text": "Banner powlekany (m²)"
+      },
+      {
+        "value": "banner-blockout-",
+        "text": "Banner blockout (m²)"
+      }
+    ],
+    "rollup": [
+      {
+        "value": "rollup-wymiana-",
+        "text": "Wymiana wkładu roll-up"
+      }
+    ],
+    "folia": [
+      {
+        "value": "folia-szroniona-wydruk-",
+        "text": "Folia szroniona – wydruk (m²)"
+      },
+      {
+        "value": "folia-szroniona-oklejanie-",
+        "text": "Folia szroniona – oklejanie (m²)"
+      },
+      {
+        "value": "folia-szroniona-owv-wydruk-",
+        "text": "Folia OWV – wydruk (m²)"
+      },
+      {
+        "value": "folia-szroniona-owv-oklejanie-",
+        "text": "Folia OWV – oklejanie (m²)"
+      }
+    ],
+    "wycinanie-folii": [],
+    "canvas": [
+      {
+        "value": "__canvas_size_framed__",
+        "text": "Canvas – z oprawą"
+      },
+      {
+        "value": "__canvas_size_unframed__",
+        "text": "Canvas – bez oprawy"
+      },
+      {
+        "value": "canvas-m2-unframed",
+        "text": "Canvas bez oprawy – cena za m²"
+      }
+    ],
+    "wlepki": [
+      {
+        "value": "wlepki-szt-papier-sra3-",
+        "text": "Naklejki papier SRA3 – nowy próg (szt.)"
+      },
+      {
+        "value": "wlepki-szt-folia-sra3-",
+        "text": "Naklejki folia SRA3 – nowy próg (szt.)"
+      },
+      {
+        "value": "wlepki-szt-plotowane-papier-",
+        "text": "Naklejki plotowane papier – nowy próg (szt.)"
+      },
+      {
+        "value": "wlepki-szt-plotowane-folia-",
+        "text": "Naklejki plotowane folia – nowy próg (szt.)"
+      },
+      {
+        "value": "wlepki-obrys-folia-",
+        "text": "Naklejki wycinane po obrysie – nowy zakres (m²)"
+      },
+      {
+        "value": "wlepki-polipropylen-",
+        "text": "Naklejki polipropylenowe – nowy zakres (m²)"
+      },
+      {
+        "value": "wlepki-standard-folia-",
+        "text": "Naklejki standardowe folia – nowy zakres (m²)"
+      },
+      {
+        "value": "__wlepki_nowa_tabela_szt__",
+        "text": "Nowy rodzaj naklejki – tabela szt."
+      },
+      {
+        "value": "__wlepki_nowa_grupa_m2__",
+        "text": "Nowy rodzaj naklejki – grupa m²"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "wizytowki": [
+      {
+        "value": "wizytowki-85x55-none-",
+        "text": "Wizytówki standard 85×55 mm"
+      },
+      {
+        "value": "wizytowki-85x55-matt_gloss-",
+        "text": "Wizytówki foliowane 85×55 mm"
+      },
+      {
+        "value": "wizytowki-85x55-softtouch-",
+        "text": "Wizytówki Soft touch 85×55 mm"
+      },
+      {
+        "value": "wizytowki-90x50-none-",
+        "text": "Wizytówki standard 90×50 mm"
+      },
+      {
+        "value": "wizytowki-90x50-matt_gloss-",
+        "text": "Wizytówki foliowane 90×50 mm"
+      },
+      {
+        "value": "wizytowki-90x50-softtouch-",
+        "text": "Wizytówki Soft touch 90×50 mm"
+      },
+      {
+        "value": "wizytowki-deluxe_uv3d_softtouch-",
+        "text": "Wizytówki DELUXE – UV 3D + SOFTTOUCH"
+      },
+      {
+        "value": "wizytowki-deluxe_uv3d_gold_softtouch-",
+        "text": "Wizytówki DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "zaproszenia": [
+      {
+        "value": "zaproszenia-a6-single-normal-",
+        "text": "Kreda A6 jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-a6-single-skladane-",
+        "text": "Kreda A6 jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-a6-double-normal-",
+        "text": "Kreda A6 dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-a6-double-skladane-",
+        "text": "Kreda A6 dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-a5-single-normal-",
+        "text": "Kreda A5 jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-a5-single-skladane-",
+        "text": "Kreda A5 jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-a5-double-normal-",
+        "text": "Kreda A5 dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-a5-double-skladane-",
+        "text": "Kreda A5 dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-dl-single-normal-",
+        "text": "Kreda DL jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-dl-single-skladane-",
+        "text": "Kreda DL jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-dl-double-normal-",
+        "text": "Kreda DL dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-dl-double-skladane-",
+        "text": "Kreda DL dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-a6-single-normal-",
+        "text": "Satyna A6 jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-a6-single-skladane-",
+        "text": "Satyna A6 jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-a6-double-normal-",
+        "text": "Satyna A6 dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-a6-double-skladane-",
+        "text": "Satyna A6 dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-a5-single-normal-",
+        "text": "Satyna A5 jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-a5-single-skladane-",
+        "text": "Satyna A5 jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-a5-double-normal-",
+        "text": "Satyna A5 dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-a5-double-skladane-",
+        "text": "Satyna A5 dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-dl-single-normal-",
+        "text": "Satyna DL jednostronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-dl-single-skladane-",
+        "text": "Satyna DL jednostronne składane"
+      },
+      {
+        "value": "zaproszenia-satyna-dl-double-normal-",
+        "text": "Satyna DL dwustronne bez składania"
+      },
+      {
+        "value": "zaproszenia-satyna-dl-double-skladane-",
+        "text": "Satyna DL dwustronne składane"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-a6-single-",
+        "text": "Za sztukę · Kreda 350g · A6 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-a6-double-",
+        "text": "Za sztukę · Kreda 350g · A6 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-a5-single-",
+        "text": "Za sztukę · Kreda 350g · A5 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-a5-double-",
+        "text": "Za sztukę · Kreda 350g · A5 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-dl-single-",
+        "text": "Za sztukę · Kreda 350g · DL · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-dl-double-",
+        "text": "Za sztukę · Kreda 350g · DL · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-15x15-single-",
+        "text": "Za sztukę · Kreda 350g · 15x15 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-15x15-double-",
+        "text": "Za sztukę · Kreda 350g · 15x15 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda350-winietka-single-",
+        "text": "Za sztukę · Kreda 350g · Winietka · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-a6-single-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · A6 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-a6-double-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · A6 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-a5-single-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · A5 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-a5-double-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · A5 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-dl-single-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · DL · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-dl-double-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · DL · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-15x15-single-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · 15x15 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-kreda200-15x15-double-",
+        "text": "Za sztukę · Kreda 200g (ekonomiczna) · 15x15 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-a6-single-",
+        "text": "Za sztukę · Satyna 350g · A6 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-a6-double-",
+        "text": "Za sztukę · Satyna 350g · A6 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-a5-single-",
+        "text": "Za sztukę · Satyna 350g · A5 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-a5-double-",
+        "text": "Za sztukę · Satyna 350g · A5 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-dl-single-",
+        "text": "Za sztukę · Satyna 350g · DL · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-dl-double-",
+        "text": "Za sztukę · Satyna 350g · DL · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-15x15-single-",
+        "text": "Za sztukę · Satyna 350g · 15x15 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-15x15-double-",
+        "text": "Za sztukę · Satyna 350g · 15x15 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-satyna350-winietka-single-",
+        "text": "Za sztukę · Satyna 350g · Winietka · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-a6-single-",
+        "text": "Za sztukę · Modigliani 260g · A6 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-a6-double-",
+        "text": "Za sztukę · Modigliani 260g · A6 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-a5-single-",
+        "text": "Za sztukę · Modigliani 260g · A5 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-a5-double-",
+        "text": "Za sztukę · Modigliani 260g · A5 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-dl-single-",
+        "text": "Za sztukę · Modigliani 260g · DL · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-dl-double-",
+        "text": "Za sztukę · Modigliani 260g · DL · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-15x15-single-",
+        "text": "Za sztukę · Modigliani 260g · 15x15 · jednostronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-15x15-double-",
+        "text": "Za sztukę · Modigliani 260g · 15x15 · dwustronne"
+      },
+      {
+        "value": "zaproszenia-szt-modigliani260-winietka-single-",
+        "text": "Za sztukę · Modigliani 260g · Winietka · jednostronne"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "ulotki": [
+      {
+        "value": "ulotki-jed-a5-",
+        "text": "Ulotki jednostronne A5"
+      },
+      {
+        "value": "ulotki-jed-a6-",
+        "text": "Ulotki jednostronne A6"
+      },
+      {
+        "value": "ulotki-jed-dl-",
+        "text": "Ulotki jednostronne DL"
+      },
+      {
+        "value": "ulotki-jed-a4-",
+        "text": "Ulotki jednostronne A4"
+      },
+      {
+        "value": "ulotki-dwu-a5-",
+        "text": "Ulotki dwustronne A5"
+      },
+      {
+        "value": "ulotki-dwu-a6-",
+        "text": "Ulotki dwustronne A6"
+      },
+      {
+        "value": "ulotki-dwu-dl-",
+        "text": "Ulotki dwustronne DL"
+      },
+      {
+        "value": "ulotki-dwu-a4-",
+        "text": "Ulotki dwustronne A4"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "dyplomy": [
+      {
+        "value": "dyplomy-qty-",
+        "text": "Dyplomy – nowy próg ilościowy"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "dyplomy-eko": [
+      {
+        "value": "dyplomy-eko-A5-qty-",
+        "text": "Dyplomy Ekonomiczny A5 – nowy próg ilościowy"
+      },
+      {
+        "value": "dyplomy-eko-A4-qty-",
+        "text": "Dyplomy Ekonomiczny A4 – nowy próg ilościowy"
+      },
+      {
+        "value": "dyplomy-eko-A3-qty-",
+        "text": "Dyplomy Ekonomiczny A3 – nowy próg ilościowy"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "artykuly": [
+      {
+        "value": "artykuly-teczka-",
+        "text": "Teczki"
+      },
+      {
+        "value": "artykuly-skoroszyt-",
+        "text": "Skoroszyty"
+      },
+      {
+        "value": "artykuly-segregator-",
+        "text": "Segregatory"
+      },
+      {
+        "value": "artykuly-koszulka-",
+        "text": "Koszulki na dokumenty"
+      },
+      {
+        "value": "artykuly-papier-",
+        "text": "Papier"
+      },
+      {
+        "value": "artykuly-dugopis",
+        "text": "Artykuły piśmiennicze – długopisy"
+      },
+      {
+        "value": "artykuly-olowek",
+        "text": "Artykuły piśmiennicze – ołówki"
+      },
+      {
+        "value": "artykuly-pendrive-",
+        "text": "Pendrive’y"
+      },
+      {
+        "value": "artykuly-pudelko-",
+        "text": "Pudełka pakowe"
+      },
+      {
+        "value": "artykuly-plyty-",
+        "text": "Płyty CD/DVD"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "uslugi": [
+      {
+        "value": "uslugi-formatowanie",
+        "text": "Formatowanie i archiwizacja"
+      },
+      {
+        "value": "uslugi-archiwizacja-",
+        "text": "Archiwizacja"
+      },
+      {
+        "value": "uslugi-scalanie-",
+        "text": "Scalanie i przetwarzanie plików"
+      },
+      {
+        "value": "uslugi-poprawki-graficzne",
+        "text": "Poprawki graficzne"
+      },
+      {
+        "value": "uslugi-grafika-",
+        "text": "Usługi graficzne"
+      },
+      {
+        "value": "uslugi-pakiet-",
+        "text": "Pakiety graficzne"
+      },
+      {
+        "value": "uslugi-social-media-",
+        "text": "Social media"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "offset": [
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ],
+    "koperty": [
+      {
+        "value": "koperty-",
+        "text": "Koperta (typ A–G, etykieta = litera)"
+      },
+      {
+        "value": "artykuly-koperta-",
+        "text": "Koperta – pozycja artykułu biurowego"
+      }
+    ],
+    "broszury-katalogi": [
+      {
+        "value": "broszury-katalogi-satyna120-a4-",
+        "text": "Satyna 120g · A4"
+      },
+      {
+        "value": "broszury-katalogi-satyna120-a5-",
+        "text": "Satyna 120g · A5"
+      },
+      {
+        "value": "broszury-katalogi-satyna120-dl-",
+        "text": "Satyna 120g · DL"
+      },
+      {
+        "value": "broszury-katalogi-kreda170-a4-",
+        "text": "Kreda 170g · A4"
+      },
+      {
+        "value": "broszury-katalogi-kreda170-a5-",
+        "text": "Kreda 170g · A5"
+      },
+      {
+        "value": "broszury-katalogi-kreda170-dl-",
+        "text": "Kreda 170g · DL"
+      },
+      {
+        "value": "broszury-katalogi-kreda250-a4-",
+        "text": "Kreda 250g · A4"
+      },
+      {
+        "value": "broszury-katalogi-kreda250-a5-",
+        "text": "Kreda 250g · A5"
+      },
+      {
+        "value": "broszury-katalogi-kreda250-dl-",
+        "text": "Kreda 250g · DL"
+      },
+      {
+        "value": "__custom_prefix__",
+        "text": "Nowa, niezależna podkategoria…"
+      }
+    ]
   }
- ],
- "subgroups": {
-  "druk-a4-a3": [
-   {
-    "value": "druk-bw-a4-",
-    "text": "Druk czarno-biały A4"
-   },
-   {
-    "value": "druk-kolor-a4-",
-    "text": "Druk kolorowy A4"
-   },
-   {
-    "value": "druk-bw-a3-",
-    "text": "Druk czarno-biały A3"
-   },
-   {
-    "value": "druk-kolor-a3-",
-    "text": "Druk kolorowy A3"
-   },
-   {
-    "value": "skan-auto-",
-    "text": "Skanowanie automatyczne"
-   },
-   {
-    "value": "skan-reczne-",
-    "text": "Skanowanie ręczne"
-   },
-   {
-    "value": "druk-email",
-    "text": "Dopłata e-mail"
-   },
-   {
-    "value": "druk-label-sticker",
-    "text": "Dopłata naklejka A6"
-   },
-   {
-    "value": "druk-koszulka",
-    "text": "Dopłata koszulka"
-   },
-   {
-    "value": "modifier-druk-",
-    "text": "Dopłaty druk"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "druk-cad": [
-   {
-    "value": "druk-cad-kolor-fmt-",
-    "text": "CAD kolorowy – formatowy"
-   },
-   {
-    "value": "druk-cad-kolor-mb-",
-    "text": "CAD kolorowy – metr bieżący"
-   },
-   {
-    "value": "druk-cad-bw-fmt-",
-    "text": "CAD czarno-biały – formatowy"
-   },
-   {
-    "value": "druk-cad-bw-mb-",
-    "text": "CAD czarno-biały – metr bieżący"
-   },
-   {
-    "value": "cad-fold-",
-    "text": "Składanie CAD (wg formatu)"
-   },
-   {
-    "value": "cad-",
-    "text": "Usługi CAD (inne: skanowanie, paski, klienci)"
-   }
-  ],
-  "laminowanie": [
-   {
-    "value": "laminowanie-oprawa-grzbietowa-",
-    "text": "Oprawa grzbietowa (listwa wsuwana)"
-   },
-   {
-    "value": "laminowanie-oprawa-kanalowa-",
-    "text": "Oprawa kanałowa dyplomowa"
-   },
-   {
-    "value": "laminowanie-oprawa-zaciskowa-",
-    "text": "Oprawa zaciskowa"
-   },
-   {
-    "value": "laminowanie-oprawa-zbijane-",
-    "text": "Oprawa zbijana"
-   },
-   {
-    "value": "laminowanie-oprawa-skrecane-",
-    "text": "Oprawa skręcana (śruby introligatorskie)"
-   },
-   {
-    "value": "laminowanie-bindowanie-",
-    "text": "Bindowanie (plastik / metal)"
-   },
-   {
-    "value": "laminowanie-foliowanie-",
-    "text": "Foliowanie – nowy próg ilościowy (cena/szt wg przedziału)"
-   },
-   {
-    "value": "laminowanie-oprawa-custom-",
-    "text": "Oprawy – nowa pozycja (etykieta + cena, poza macierzą)"
-   },
-   {
-    "value": "laminowanie-bindowanie-custom-",
-    "text": "Bindowanie – nowa pozycja (etykieta + cena, poza macierzą)"
-   }
-  ],
-  "plakaty-wf": [
-   {
-    "value": "plakaty-format-120g-formatowe-",
-    "text": "Plakaty 120g formatowe"
-   },
-   {
-    "value": "plakaty-format-120g-nieformatowe-",
-    "text": "Plakaty 120g nieformatowe"
-   },
-   {
-    "value": "plakaty-format-260g-satyna-formatowe-",
-    "text": "Fotoplakaty 260g satyna formatowe"
-   },
-   {
-    "value": "plakaty-format-260g-satyna-nieformatowe-",
-    "text": "Fotoplakaty 260g satyna nieformatowe"
-   },
-   {
-    "value": "plakaty-format-180g-pp-formatowe-",
-    "text": "Plakaty 180g PP formatowe"
-   },
-   {
-    "value": "plakaty-format-180g-pp-nieformatowe-",
-    "text": "Plakaty 180g PP nieformatowe"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "solwent": [
-   {
-    "value": "solwent-115g-",
-    "text": "Solwent 115g matowy"
-   },
-   {
-    "value": "solwent-150g-",
-    "text": "Solwent 150g półmat"
-   },
-   {
-    "value": "solwent-200g-",
-    "text": "Solwent 200g połysk"
-   },
-   {
-    "value": "solwent-blockout-200g-",
-    "text": "Solwent blockout 200g satyna"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "plakaty-a4-a3": [
-   {
-    "value": "plakaty-duzy-canon-a4-170-kreda-130-170-",
-    "text": "Duży Canon A4 130/170g"
-   },
-   {
-    "value": "plakaty-duzy-canon-a3-170-kreda-130-170-",
-    "text": "Duży Canon A3 130/170g"
-   },
-   {
-    "value": "plakaty-duzy-canon-a4-200-kreda-200-",
-    "text": "Duży Canon A4 200g"
-   },
-   {
-    "value": "plakaty-duzy-canon-a3-200-kreda-200-",
-    "text": "Duży Canon A3 200g"
-   },
-   {
-    "value": "plakaty-duzy-canon-a4-200-satyna-200-",
-    "text": "Duży Canon A4 200g satyna — wpisz ceny przy ilościach z cennika; puste = liczone od kredy 200g"
-   },
-   {
-    "value": "plakaty-duzy-canon-a3-200-satyna-200-",
-    "text": "Duży Canon A3 200g satyna — wpisz ceny przy ilościach z cennika; puste = liczone od kredy 200g"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "vouchery": [
-   {
-    "value": "vouchery-jed-",
-    "text": "KREDA (cena bazowa) – jednostronne: dodaj nowy próg ilości"
-   },
-   {
-    "value": "vouchery-dwu-",
-    "text": "KREDA (cena bazowa) – dwustronne: dodaj nowy próg ilości"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "banner": [
-   {
-    "value": "banner-powlekany-",
-    "text": "Banner powlekany (m²)"
-   },
-   {
-    "value": "banner-blockout-",
-    "text": "Banner blockout (m²)"
-   }
-  ],
-  "rollup": [
-   {
-    "value": "rollup-wymiana-",
-    "text": "Wymiana wkładu roll-up"
-   }
-  ],
-  "folia": [
-   {
-    "value": "folia-szroniona-wydruk-",
-    "text": "Folia szroniona – wydruk (m²)"
-   },
-   {
-    "value": "folia-szroniona-oklejanie-",
-    "text": "Folia szroniona – oklejanie (m²)"
-   },
-   {
-    "value": "folia-szroniona-owv-wydruk-",
-    "text": "Folia OWV – wydruk (m²)"
-   },
-   {
-    "value": "folia-szroniona-owv-oklejanie-",
-    "text": "Folia OWV – oklejanie (m²)"
-   }
-  ],
-  "wycinanie-folii": [],
-  "canvas": [
-   {
-    "value": "__canvas_size_framed__",
-    "text": "Canvas – z oprawą"
-   },
-   {
-    "value": "__canvas_size_unframed__",
-    "text": "Canvas – bez oprawy"
-   },
-   {
-    "value": "canvas-m2-unframed",
-    "text": "Canvas bez oprawy – cena za m²"
-   }
-  ],
-  "wlepki": [
-   {
-    "value": "wlepki-szt-papier-sra3-",
-    "text": "Naklejki papier SRA3 – nowy próg (szt.)"
-   },
-   {
-    "value": "wlepki-szt-folia-sra3-",
-    "text": "Naklejki folia SRA3 – nowy próg (szt.)"
-   },
-   {
-    "value": "wlepki-szt-plotowane-papier-",
-    "text": "Naklejki plotowane papier – nowy próg (szt.)"
-   },
-   {
-    "value": "wlepki-szt-plotowane-folia-",
-    "text": "Naklejki plotowane folia – nowy próg (szt.)"
-   },
-   {
-    "value": "wlepki-obrys-folia-",
-    "text": "Naklejki wycinane po obrysie – nowy zakres (m²)"
-   },
-   {
-    "value": "wlepki-polipropylen-",
-    "text": "Naklejki polipropylenowe – nowy zakres (m²)"
-   },
-   {
-    "value": "wlepki-standard-folia-",
-    "text": "Naklejki standardowe folia – nowy zakres (m²)"
-   },
-   {
-    "value": "__wlepki_nowa_tabela_szt__",
-    "text": "Nowy rodzaj naklejki – tabela szt."
-   },
-   {
-    "value": "__wlepki_nowa_grupa_m2__",
-    "text": "Nowy rodzaj naklejki – grupa m²"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "wizytowki": [
-   {
-    "value": "wizytowki-85x55-none-",
-    "text": "Wizytówki standard 85×55 mm"
-   },
-   {
-    "value": "wizytowki-85x55-matt_gloss-",
-    "text": "Wizytówki foliowane 85×55 mm"
-   },
-   {
-    "value": "wizytowki-85x55-softtouch-",
-    "text": "Wizytówki Soft touch 85×55 mm"
-   },
-   {
-    "value": "wizytowki-90x50-none-",
-    "text": "Wizytówki standard 90×50 mm"
-   },
-   {
-    "value": "wizytowki-90x50-matt_gloss-",
-    "text": "Wizytówki foliowane 90×50 mm"
-   },
-   {
-    "value": "wizytowki-90x50-softtouch-",
-    "text": "Wizytówki Soft touch 90×50 mm"
-   },
-   {
-    "value": "wizytowki-deluxe_uv3d_softtouch-",
-    "text": "Wizytówki DELUXE – UV 3D + SOFTTOUCH"
-   },
-   {
-    "value": "wizytowki-deluxe_uv3d_gold_softtouch-",
-    "text": "Wizytówki DELUXE – UV 3D + ZŁOCENIE + SOFTTOUCH"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "zaproszenia": [
-   {
-    "value": "zaproszenia-a6-single-normal-",
-    "text": "Kreda A6 jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-a6-single-skladane-",
-    "text": "Kreda A6 jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-a6-double-normal-",
-    "text": "Kreda A6 dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-a6-double-skladane-",
-    "text": "Kreda A6 dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-a5-single-normal-",
-    "text": "Kreda A5 jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-a5-single-skladane-",
-    "text": "Kreda A5 jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-a5-double-normal-",
-    "text": "Kreda A5 dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-a5-double-skladane-",
-    "text": "Kreda A5 dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-dl-single-normal-",
-    "text": "Kreda DL jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-dl-single-skladane-",
-    "text": "Kreda DL jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-dl-double-normal-",
-    "text": "Kreda DL dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-dl-double-skladane-",
-    "text": "Kreda DL dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-a6-single-normal-",
-    "text": "Satyna A6 jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-a6-single-skladane-",
-    "text": "Satyna A6 jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-a6-double-normal-",
-    "text": "Satyna A6 dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-a6-double-skladane-",
-    "text": "Satyna A6 dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-a5-single-normal-",
-    "text": "Satyna A5 jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-a5-single-skladane-",
-    "text": "Satyna A5 jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-a5-double-normal-",
-    "text": "Satyna A5 dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-a5-double-skladane-",
-    "text": "Satyna A5 dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-dl-single-normal-",
-    "text": "Satyna DL jednostronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-dl-single-skladane-",
-    "text": "Satyna DL jednostronne składane"
-   },
-   {
-    "value": "zaproszenia-satyna-dl-double-normal-",
-    "text": "Satyna DL dwustronne bez składania"
-   },
-   {
-    "value": "zaproszenia-satyna-dl-double-skladane-",
-    "text": "Satyna DL dwustronne składane"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-a6-single-",
-    "text": "Za sztukę · Kreda 350g · A6 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-a6-double-",
-    "text": "Za sztukę · Kreda 350g · A6 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-a5-single-",
-    "text": "Za sztukę · Kreda 350g · A5 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-a5-double-",
-    "text": "Za sztukę · Kreda 350g · A5 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-dl-single-",
-    "text": "Za sztukę · Kreda 350g · DL · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-dl-double-",
-    "text": "Za sztukę · Kreda 350g · DL · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-15x15-single-",
-    "text": "Za sztukę · Kreda 350g · 15x15 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-15x15-double-",
-    "text": "Za sztukę · Kreda 350g · 15x15 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda350-winietka-single-",
-    "text": "Za sztukę · Kreda 350g · Winietka · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-a6-single-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · A6 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-a6-double-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · A6 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-a5-single-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · A5 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-a5-double-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · A5 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-dl-single-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · DL · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-dl-double-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · DL · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-15x15-single-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · 15x15 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-kreda200-15x15-double-",
-    "text": "Za sztukę · Kreda 200g (ekonomiczna) · 15x15 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-a6-single-",
-    "text": "Za sztukę · Satyna 350g · A6 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-a6-double-",
-    "text": "Za sztukę · Satyna 350g · A6 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-a5-single-",
-    "text": "Za sztukę · Satyna 350g · A5 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-a5-double-",
-    "text": "Za sztukę · Satyna 350g · A5 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-dl-single-",
-    "text": "Za sztukę · Satyna 350g · DL · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-dl-double-",
-    "text": "Za sztukę · Satyna 350g · DL · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-15x15-single-",
-    "text": "Za sztukę · Satyna 350g · 15x15 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-15x15-double-",
-    "text": "Za sztukę · Satyna 350g · 15x15 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-satyna350-winietka-single-",
-    "text": "Za sztukę · Satyna 350g · Winietka · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-a6-single-",
-    "text": "Za sztukę · Modigliani 260g · A6 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-a6-double-",
-    "text": "Za sztukę · Modigliani 260g · A6 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-a5-single-",
-    "text": "Za sztukę · Modigliani 260g · A5 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-a5-double-",
-    "text": "Za sztukę · Modigliani 260g · A5 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-dl-single-",
-    "text": "Za sztukę · Modigliani 260g · DL · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-dl-double-",
-    "text": "Za sztukę · Modigliani 260g · DL · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-15x15-single-",
-    "text": "Za sztukę · Modigliani 260g · 15x15 · jednostronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-15x15-double-",
-    "text": "Za sztukę · Modigliani 260g · 15x15 · dwustronne"
-   },
-   {
-    "value": "zaproszenia-szt-modigliani260-winietka-single-",
-    "text": "Za sztukę · Modigliani 260g · Winietka · jednostronne"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "ulotki": [
-   {
-    "value": "ulotki-jed-a5-",
-    "text": "Ulotki jednostronne A5"
-   },
-   {
-    "value": "ulotki-jed-a6-",
-    "text": "Ulotki jednostronne A6"
-   },
-   {
-    "value": "ulotki-jed-dl-",
-    "text": "Ulotki jednostronne DL"
-   },
-   {
-    "value": "ulotki-jed-a4-",
-    "text": "Ulotki jednostronne A4"
-   },
-   {
-    "value": "ulotki-dwu-a5-",
-    "text": "Ulotki dwustronne A5"
-   },
-   {
-    "value": "ulotki-dwu-a6-",
-    "text": "Ulotki dwustronne A6"
-   },
-   {
-    "value": "ulotki-dwu-dl-",
-    "text": "Ulotki dwustronne DL"
-   },
-   {
-    "value": "ulotki-dwu-a4-",
-    "text": "Ulotki dwustronne A4"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "dyplomy": [
-   {
-    "value": "dyplomy-qty-",
-    "text": "Dyplomy – nowy próg ilościowy"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "dyplomy-eko": [
-   {
-    "value": "dyplomy-eko-A5-qty-",
-    "text": "Dyplomy Ekonomiczny A5 – nowy próg ilościowy"
-   },
-   {
-    "value": "dyplomy-eko-A4-qty-",
-    "text": "Dyplomy Ekonomiczny A4 – nowy próg ilościowy"
-   },
-   {
-    "value": "dyplomy-eko-A3-qty-",
-    "text": "Dyplomy Ekonomiczny A3 – nowy próg ilościowy"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "artykuly": [
-   {
-    "value": "artykuly-teczka-",
-    "text": "Teczki"
-   },
-   {
-    "value": "artykuly-skoroszyt-",
-    "text": "Skoroszyty"
-   },
-   {
-    "value": "artykuly-segregator-",
-    "text": "Segregatory"
-   },
-   {
-    "value": "artykuly-koszulka-",
-    "text": "Koszulki na dokumenty"
-   },
-   {
-    "value": "artykuly-papier-",
-    "text": "Papier"
-   },
-   {
-    "value": "artykuly-dugopis",
-    "text": "Artykuły piśmiennicze – długopisy"
-   },
-   {
-    "value": "artykuly-olowek",
-    "text": "Artykuły piśmiennicze – ołówki"
-   },
-   {
-    "value": "artykuly-pendrive-",
-    "text": "Pendrive’y"
-   },
-   {
-    "value": "artykuly-pudelko-",
-    "text": "Pudełka pakowe"
-   },
-   {
-    "value": "artykuly-plyty-",
-    "text": "Płyty CD/DVD"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "uslugi": [
-   {
-    "value": "uslugi-formatowanie",
-    "text": "Formatowanie i archiwizacja"
-   },
-   {
-    "value": "uslugi-archiwizacja-",
-    "text": "Archiwizacja"
-   },
-   {
-    "value": "uslugi-scalanie-",
-    "text": "Scalanie i przetwarzanie plików"
-   },
-   {
-    "value": "uslugi-poprawki-graficzne",
-    "text": "Poprawki graficzne"
-   },
-   {
-    "value": "uslugi-grafika-",
-    "text": "Usługi graficzne"
-   },
-   {
-    "value": "uslugi-pakiet-",
-    "text": "Pakiety graficzne"
-   },
-   {
-    "value": "uslugi-social-media-",
-    "text": "Social media"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "offset": [
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ],
-  "koperty": [
-   {
-    "value": "koperty-",
-    "text": "Koperta (typ A–G, etykieta = litera)"
-   },
-   {
-    "value": "artykuly-koperta-",
-    "text": "Koperta – pozycja artykułu biurowego"
-   }
-  ],
-  "broszury-katalogi": [
-   {
-    "value": "broszury-katalogi-satyna120-a4-",
-    "text": "Satyna 120g · A4"
-   },
-   {
-    "value": "broszury-katalogi-satyna120-a5-",
-    "text": "Satyna 120g · A5"
-   },
-   {
-    "value": "broszury-katalogi-satyna120-dl-",
-    "text": "Satyna 120g · DL"
-   },
-   {
-    "value": "broszury-katalogi-kreda170-a4-",
-    "text": "Kreda 170g · A4"
-   },
-   {
-    "value": "broszury-katalogi-kreda170-a5-",
-    "text": "Kreda 170g · A5"
-   },
-   {
-    "value": "broszury-katalogi-kreda170-dl-",
-    "text": "Kreda 170g · DL"
-   },
-   {
-    "value": "broszury-katalogi-kreda250-a4-",
-    "text": "Kreda 250g · A4"
-   },
-   {
-    "value": "broszury-katalogi-kreda250-a5-",
-    "text": "Kreda 250g · A5"
-   },
-   {
-    "value": "broszury-katalogi-kreda250-dl-",
-    "text": "Kreda 250g · DL"
-   },
-   {
-    "value": "__custom_prefix__",
-    "text": "Nowa, niezależna podkategoria…"
-   }
-  ]
- }
 }

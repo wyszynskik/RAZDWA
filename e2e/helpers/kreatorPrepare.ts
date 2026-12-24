@@ -33,3 +33,11 @@ export async function openExtraFields(page: Page): Promise<void> {
   if ((await toggle.count()) === 0 || !(await toggle.isVisible())) return;
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
 }
+
+/** D-246 B: jeśli kreator pyta „Zmienić cenę?”, potwierdza przyciskiem „Zmień”. */
+export async function confirmPriceChangeIfAsked(page: Page): Promise<void> {
+  const dialog = page.getByRole("alertdialog");
+  if (await dialog.isVisible()) {
+    await dialog.getByRole("button", { name: "Zmień" }).click();
+  }
+}

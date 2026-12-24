@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -75,6 +76,7 @@ test.describe("Wlepki: kreator „Dodaj cenę/wariant”", () => {
   test("nowy rodzaj naklejki (tabela szt.) trafia do listy i liczy cenę", async ({ page }) => {
     await prepare(page);
     await page.selectOption("#new-price-prefix", { label: "Nowy rodzaj naklejki – tabela szt." });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "ZZZ-E2E Hologram");
     await page.fill("#new-price-qty", "5");
     await page.fill("#new-price-value", "30");
@@ -93,6 +95,7 @@ test.describe("Wlepki: kreator „Dodaj cenę/wariant”", () => {
   test("nowy rodzaj naklejki (grupa m²) i kolejny próg dodany tą samą drogą", async ({ page }) => {
     await prepare(page);
     await page.selectOption("#new-price-prefix", { label: "Nowy rodzaj naklejki – grupa m²" });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "ZZZ-E2E Lustrzana");
     await page.fill("#new-price-qty", "1");
     await page.fill("#new-price-max", "10");

@@ -528,6 +528,19 @@ export function buildKeyPreviewState(fields: KeyPreviewFields): { missing: strin
  * treść w computeAddDisabledReason, #btn-add-row i bulk-papier, żeby admin
  * widział identyczny tekst niezależnie od tego, które pole go wywołało.
  */
+/**
+ * Komunikat dla nazwy zaczynającej się od nazwy kategorii (D-246 G): pokazuje
+ * początek wpisanej nazwy (tyle słów, ile ma nazwa kategorii), bez słów „prefiks” i „klucz”.
+ */
+function categoryNameInSubgroupMessage(categoryId: string, typedName: string): string {
+  const words = Math.max(1, categoryId.split("-").length);
+  const leading = typedName.trim().split(/\s+/).slice(0, words).join(" ");
+  return `Nazwa nie może zaczynać się od „${leading}”. Wpisz samą nazwę produktu, np. „Ulotki A4”.`;
+}
+
+const OTHER_CATEGORY_NAME_MESSAGE =
+  "Nazwa nie może zaczynać się od nazwy innej kategorii. Wpisz nazwę, która nie zaczyna się od nazwy żadnej kategorii.";
+
 const DUZY_CANON_LOOKALIKE_MESSAGE =
   "Duży Canon (także satyna 200g) ma własne pozycje: wybierz w polu Podgrupa «Duży Canon A4/A3 200g satyna». Nowa podkategoria trafia do zakładki Ekonomiczne.";
 
@@ -570,7 +583,7 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
     input.isCustomSubgroup &&
     hasDuplicatedCategoryPrefixSegment(input.categoryId, input.subgroupNameRaw)
   ) {
-    return "Nazwa podgrupy nie może zaczynać się od nazwy kategorii — podwoiłoby to prefiks klucza (np. „zaproszenia-zaproszenia-…”). Wpisz samą nazwę podgrupy, bez nazwy kategorii.";
+    return categoryNameInSubgroupMessage(input.categoryId, input.subgroupNameRaw);
   }
   // Nazwa, której wynikowy prefiks wpadłby w prefiks INNEJ kategorii (np.
   // "Eko A4" w kategorii "dyplomy" → "dyplomy-eko-a4-", prefiks kategorii
@@ -580,7 +593,7 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
     input.isCustomSubgroup &&
     hasCrossCategoryPrefixCollision(input.categoryId, input.subgroupNameRaw, BASE_PRICE_CATEGORIES)
   ) {
-    return "Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.";
+    return OTHER_CATEGORY_NAME_MESSAGE;
   }
   if (
     input.isCustomSubgroup &&
@@ -5144,6 +5157,11 @@ export const UstawieniaView: View = {
           if (sizeInput) sizeInput.value = existingOption?.size ?? "";
         }
         syncSubgroupMaterialSizeLists(container, chosenCatId, showMaterialSize);
+        const panelEl = container.querySelector<HTMLElement>("#new-variant-panel");
+        if (panelEl) {
+          panelEl.dataset.loadedMaterial = materialInput?.value ?? "";
+          panelEl.dataset.loadedSize = sizeInput?.value ?? "";
+        }
       }
 
       const qtyWrapper = container.querySelector<HTMLElement>("#new-price-qty-wrapper");
@@ -6568,18 +6586,24 @@ export const UstawieniaView: View = {
 
           <aside class="settings-actions-panel">
             <div class="settings-actions">
-              <details class="settings-add-group" open>
+              <details class="settings-add-group kreator-panel kreator-collapsed" id="new-variant-panel" open>
                 <summary class="settings-wizard-header settings-wizard-header--collapsible">
                   <span class="settings-wizard-title">Nowy wariant / produkt</span>
                   <span id="pending-count-badge" class="settings-pending-badge" style="display:none"></span>
                 </summary>
 
                 <div class="hint" style="margin-bottom:8px;">
-                  Tu dodajesz nowy próg ilościowy do istniejącego produktu albo całkiem nową,
-                  niezależną podkategorię (opcja "Nowa, niezależna podkategoria…" w punkcie 2).
-                  Nowy papier/materiał widoczny w kilku kategoriach naraz → sekcja "Dodaj
-                  materiał" niżej. Nowy format w druku CAD → sekcja "Dodaj format CAD" niżej.
+                  Dodaj cenę dla nowej ilości albo nowy produkt.
                 </div>
+                <details class="kreator-how">
+                  <summary>Jak to działa?</summary>
+                  <div class="hint" style="margin-bottom:8px;">
+                    Tu dodajesz nowy próg ilościowy do istniejącego produktu albo całkiem nową,
+                    niezależną podkategorię (opcja "Nowa, niezależna podkategoria…" w punkcie 2).
+                    Nowy papier/materiał widoczny w kilku kategoriach naraz → sekcja "Dodaj
+                    materiał" niżej. Nowy format w druku CAD → sekcja "Dodaj format CAD" niżej.
+                  </div>
+                </details>
 
                 <label class="settings-field">
                   <span class="settings-action-label">1. Kategoria</span>
@@ -6623,24 +6647,26 @@ export const UstawieniaView: View = {
                   <span class="settings-action-label">Nazwa nowej podgrupy</span>
                   <input id="new-price-subgroup" type="text" class="settings-input" placeholder="np. nowa podkategoria">
                   <div id="new-subgroup-dupe-hint" class="hint" style="display:none; color:#f59e0b; margin-top:4px;"></div>
+                  <div id="new-reason-subgroup" class="kreator-field-error" hidden></div>
                 </div>
 
                 <div id="new-subgroup-scheme-wrapper" class="settings-field" style="display:none">
-                  <span class="settings-action-label">Schemat liczenia</span>
+                  <span class="settings-action-label">Za co podajesz cenę?</span>
                   <select id="new-subgroup-scheme" class="settings-input">
-                    <option value="interpolated">Progowy (cennik ilościowy, cena interpolowana)</option>
+                    <option value="interpolated">Za wpisaną ilość (np. 500 szt. = 180 zł)</option>
                     <option value="flat-per-unit">Za sztukę (cena × ilość)</option>
-                    <option value="flat-rate">Ryczałt (jedna stała cena)</option>
+                    <option value="flat-rate">Jedna stała cena</option>
                   </select>
                 </div>
 
-                <div id="new-subgroup-materialsize-wrapper" class="settings-field" style="display:none">
+                <div id="new-subgroup-materialsize-wrapper" class="settings-field kreator-extra-existing" style="display:none">
                   <span id="new-subgroup-material-label" class="settings-action-label">Materiał — opcjonalnie</span>
                   <select id="new-subgroup-material-list" class="settings-input" aria-labelledby="new-subgroup-material-label" style="display:none"></select>
                   <input id="new-subgroup-material" type="text" class="settings-input" aria-labelledby="new-subgroup-material-label" placeholder="np. 130g">
                   <span id="new-subgroup-size-label" class="settings-action-label">Rozmiar — opcjonalnie</span>
                   <select id="new-subgroup-size-list" class="settings-input" aria-labelledby="new-subgroup-size-label" style="display:none"></select>
                   <input id="new-subgroup-size" type="text" class="settings-input" aria-labelledby="new-subgroup-size-label" placeholder="np. A4">
+                  <div id="new-subgroup-materialsize-note" class="hint" hidden></div>
                   <div id="new-subgroup-paper-hint" class="hint" role="status" style="display:none; margin-top:4px;"></div>
                 </div>
 
@@ -6654,6 +6680,7 @@ export const UstawieniaView: View = {
                   <span id="new-price-qty-label" class="settings-action-label">3. Ilość (szt.)</span>
                   <input id="new-price-qty" type="text" inputmode="numeric" class="settings-input" placeholder="np. 500" aria-describedby="new-price-qty-error">
                   <div id="new-price-qty-error" class="hint kreator-field-error" hidden></div>
+                  <div id="new-reason-qty" class="kreator-field-error" hidden></div>
                 </div>
 
                 <div id="new-price-max-wrapper" class="settings-field" style="display:none">
@@ -6661,12 +6688,14 @@ export const UstawieniaView: View = {
                   <input id="new-price-max" type="text" inputmode="numeric" class="settings-input" placeholder="np. 25">
                 </div>
 
-                <label id="new-price-label-field" class="settings-field">
+                <label id="new-price-label-field" class="settings-field kreator-extra-optional">
                   <span id="new-price-label-desc" class="settings-action-label">3. Nazwa wariantu / produktu</span>
                   <input id="new-price-label" type="text" class="settings-input" placeholder="np. nazwa produktu">
+                  <div id="new-price-label-help" class="hint" hidden>Nazwa wiersza w cenniku. Puste: nazwa utworzy się sama.</div>
+                  <div id="new-reason-label" class="kreator-field-error" hidden></div>
                 </label>
 
-                <div id="new-price-mode-wrapper" class="settings-field" style="display:none">
+                <div id="new-price-mode-wrapper" class="settings-field kreator-extra" style="display:none">
                   <span class="settings-action-label">Sposób wpisania ceny</span>
                   <select id="new-price-mode" class="settings-input">
                     <option value="manual">Ręcznie</option>
@@ -6674,7 +6703,7 @@ export const UstawieniaView: View = {
                   </select>
                 </div>
 
-                <div id="new-price-relative-wrapper" class="settings-field" style="display:none">
+                <div id="new-price-relative-wrapper" class="settings-field kreator-extra" style="display:none">
                   <span class="settings-action-label">Papier bazowy</span>
                   <select id="new-price-base-variant" class="settings-input"></select>
                   <div style="display:flex; gap:6px; margin-top:6px;">
@@ -6691,21 +6720,32 @@ export const UstawieniaView: View = {
                   <span id="new-price-value-label" class="settings-action-label">4. Cena (zł)</span>
                   <input id="new-price-value" type="text" inputmode="decimal" autocomplete="off" class="settings-input" placeholder="np. 45.00">
                   <div id="new-price-error" class="hint" style="display:none; color:#dc2626; margin-top:4px;"></div>
+                  <div id="new-reason-price" class="kreator-field-error" hidden></div>
                   <div id="new-price-unit-line" class="hint kreator-unit-line" hidden></div>
                   <div id="new-price-empty-hint" class="hint" hidden></div>
                   <div id="new-price-warning" class="kreator-warning" role="status" hidden></div>
                 </label>
 
-                <div id="new-price-placement" class="kreator-placement" role="status" hidden></div>
 
-                <label class="settings-field">
+                <label id="new-price-legend-field" class="settings-field kreator-extra">
                   <span class="settings-action-label">5. Opis legendy — opcjonalnie</span>
                   <input id="new-price-legend" type="text" class="settings-input" placeholder="np. opis widoczny w cenniku">
+                  <div class="hint">Podpis pod nazwą produktu w kalkulatorze.</div>
                 </label>
 
+                <button type="button" id="new-extra-fields-toggle" class="btn-secondary settings-action-btn kreator-extra-toggle" aria-expanded="false" aria-controls="new-subgroup-materialsize-wrapper new-price-label-field new-price-legend-field new-price-mode-wrapper" hidden></button>
+
+                <div id="new-price-placement" class="kreator-placement" role="status" hidden></div>
+                <div id="new-reason-general" class="kreator-field-error" hidden></div>
+
                 <div id="key-preview-wrap" class="settings-key-preview" style="display:none">
-                  <span class="settings-key-preview-label">Klucz:</span>
-                  <code id="key-preview-value" class="settings-key-preview-code"></code>
+                  <details class="kreator-tech">
+                    <summary>Szczegóły techniczne</summary>
+                    <div class="kreator-tech-body">
+                      <span class="settings-key-preview-label">Klucz:</span>
+                      <code id="key-preview-value" class="settings-key-preview-code"></code>
+                    </div>
+                  </details>
                 </div>
 
                 <button id="btn-add-row" type="button" class="btn-success settings-action-btn" aria-describedby="new-price-placement">+ Dodaj wariant</button>
@@ -7410,10 +7450,16 @@ export const UstawieniaView: View = {
             customPriceSubgroups[chosenCategory.id] ?? {}
           )
         : selectedPrefix;
+      const existingPreviewKey = isCustom
+        ? null
+        : previewMode === "qty" && !isQuantityBasedCategory(chosenCategoryId)
+          ? findExistingQuantityKey(chosenCategoryId, chosenPrefix, qty, prices)
+          : findVariantBySignature(chosenCategoryId, chosenPrefix, productLabel, qty, prices);
       const preview =
-        previewMode === "qty"
+        existingPreviewKey ??
+        (previewMode === "qty"
           ? buildUniqueQuantityKey(chosenCategoryId, chosenPrefix, qty, prices)
-          : buildUniquePriceKey(chosenPrefix, productLabel, prices);
+          : buildUniquePriceKey(chosenPrefix, productLabel, prices));
 
       // Pusta/0 cena = „do uzupełnienia" (D-102): klucz powstaje, ale podgląd
       // oznacza, że wariant nie trafi do koszyka zanim cena zostanie wpisana.
@@ -7491,7 +7537,137 @@ export const UstawieniaView: View = {
       updateAddTargetBar(container, categorySelect, prefixSelect, subgroupInput);
       updateQtyFieldError(container);
       updatePlacementBox();
+      syncExtraFields();
       updatePricePresentation();
+      routeDisabledReason();
+    }
+
+    // D-246 J: „Dodatkowe pola” — ukrywa je osobna klasa panelu (CSS), bez ruszania
+    // style.display ustawianego przez syncAddCategorySelection. Pole wymagane nigdy
+    // nie jest ukryte; ukryte pole z wartością albo błędem wymusza otwarcie panelu.
+    function syncExtraFields(): void {
+      const panel = container.querySelector<HTMLElement>("#new-variant-panel");
+      const toggle = container.querySelector<HTMLButtonElement>("#new-extra-fields-toggle");
+      if (!panel || !toggle) return;
+      const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
+      const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
+      const shown = (id: string): boolean =>
+        (container.querySelector<HTMLElement>(`#${id}`)?.style.display ?? "none") !== "none";
+      const guardActive = shown("wizard-guard-msg");
+      const categoryId = categorySelect?.value ?? "";
+      const pickedPrefix = prefixSelect?.value ?? "";
+      const isNewSub = pickedPrefix === CUSTOM_PREFIX_VALUE;
+      const scheme = resolveFormCalcScheme(
+        categoryId,
+        pickedPrefix,
+        container.querySelector<HTMLSelectElement>("#new-subgroup-scheme")?.value ?? "",
+        getEffectiveVariantDefinitions()
+      );
+      const useQtyMode = resolveUseQtyMode(
+        categoryId,
+        isCustomSubgroupSelection(categoryId, pickedPrefix),
+        scheme,
+        pickedPrefix
+      );
+      const wlepkiTarget = categoryId === "wlepki" ? resolveWlepkiTarget(pickedPrefix) : null;
+      const labelRequired =
+        !useQtyMode ||
+        (categoryId === "canvas" && isCanvasSizeWizardPrefix(pickedPrefix)) ||
+        wlepkiTarget?.source === "new";
+      panel.classList.toggle("kreator-new-sub", isNewSub);
+      panel.classList.toggle("kreator-label-required", labelRequired);
+
+      const materialSizeAvailable = shown("new-subgroup-materialsize-wrapper");
+      const labelOptionalAvailable = !labelRequired && shown("new-price-label-field");
+      const modeAvailable = shown("new-price-mode-wrapper");
+      const helpEl = container.querySelector<HTMLElement>("#new-price-label-help");
+      if (helpEl) helpEl.hidden = !labelOptionalAvailable;
+      const noteEl = container.querySelector<HTMLElement>("#new-subgroup-materialsize-note");
+      if (noteEl) {
+        const show = materialSizeAvailable && !isNewSub;
+        noteEl.hidden = !show;
+        noteEl.textContent = show
+          ? `Zmiana obejmie wszystkie nakłady w „${prefixSelect?.selectedOptions[0]?.textContent?.trim() ?? ""}”.`
+          : "";
+      }
+
+      const hiddenMaterialSize = materialSizeAvailable && !isNewSub;
+      const parts: string[] = [];
+      if (hiddenMaterialSize) parts.push("materiał", "rozmiar");
+      if (labelOptionalAvailable) parts.push("opisy");
+      else parts.push("opis legendy");
+      if (modeAvailable) parts.push("sposób wpisania ceny");
+      toggle.hidden = guardActive;
+
+      const value = (id: string): string =>
+        container.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "";
+      const forced =
+        !guardActive &&
+        (value("new-price-legend").trim() !== "" ||
+          (labelOptionalAvailable && value("new-price-label").trim() !== "") ||
+          (modeAvailable && value("new-price-mode") !== "manual") ||
+          container.querySelector<HTMLElement>("#new-price-relative-error")?.style.display === "" ||
+          (hiddenMaterialSize &&
+            (value("new-subgroup-material") !== (panel.dataset.loadedMaterial ?? "") ||
+              value("new-subgroup-size") !== (panel.dataset.loadedSize ?? ""))));
+      const open = forced || panel.dataset.userOpen === "1";
+      panel.classList.toggle("kreator-collapsed", !open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.setAttribute("aria-disabled", forced ? "true" : "false");
+      toggle.textContent = open ? "Ukryj dodatkowe pola" : `Dodatkowe pola: ${parts.join(", ")}`;
+    }
+
+    // D-246 G: powód nieaktywnego „Dodaj” pod właściwym polem, zawsze widoczny
+    // (title zostaje) i powiązany przez aria-describedby.
+    function routeDisabledReason(): void {
+      const addBtn = container.querySelector<HTMLButtonElement>("#btn-add-row");
+      const targets: Record<string, string> = {
+        subgroup: "new-reason-subgroup",
+        qty: "new-reason-qty",
+        label: "new-reason-label",
+        price: "new-reason-price",
+        general: "new-reason-general",
+      };
+      const reason =
+        addBtn?.disabled && !addBtn.title.startsWith("Kalkulator nie użyje") ? addBtn.title : "";
+      let route = "";
+      if (reason) {
+        if (/podgrup|Nazwa nie może|Nazwa zaczyna się/i.test(reason)) route = "subgroup";
+        else if (/ilo[śs]ć|nakład/i.test(reason)) route = "qty";
+        else if (/cen[aęy]/i.test(reason)) route = "price";
+        else if (/nazw|rozmiar|opis/i.test(reason)) route = "label";
+        else route = "general";
+      }
+      const qtyError = container.querySelector<HTMLElement>("#new-price-qty-error");
+      for (const [name, id] of Object.entries(targets)) {
+        const el = container.querySelector<HTMLElement>(`#${id}`);
+        if (!el) continue;
+        const show = name === route && !(name === "qty" && qtyError && !qtyError.hidden);
+        el.textContent = show ? reason : "";
+        el.hidden = !show;
+      }
+      const describedBy: Record<string, string> = {
+        subgroup: "new-price-subgroup",
+        qty: "new-price-qty",
+        label: "new-price-label",
+        price: "new-price-value",
+      };
+      for (const [name, inputId] of Object.entries(describedBy)) {
+        const input = container.querySelector<HTMLElement>(`#${inputId}`);
+        if (!input) continue;
+        const id = targets[name];
+        const ids = (input.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .filter((x) => x && x !== id);
+        if (name === route && reason) ids.push(id);
+        if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
+        else input.removeAttribute("aria-describedby");
+      }
+      if (addBtn) {
+        const ids = ["new-price-placement"];
+        if (route) ids.push(targets[route]);
+        addBtn.setAttribute("aria-describedby", ids.join(" "));
+      }
     }
 
     // D-246 F: jedno zdanie „gdzie się pojawi” przed dodaniem; „kalkulator nie
@@ -7822,6 +7998,38 @@ export const UstawieniaView: View = {
       updatePriceFieldValidity();
     }
 
+    // D-246 J: zmiana kategorii lub podgrupy zwija dodatkowe pola i czyści wpisane w nich
+    // niezapisane wartości (materiał i rozmiar wczytuje sync z istniejącej podgrupy — H).
+    function resetExtraFields(): void {
+      const panel = container.querySelector<HTMLElement>("#new-variant-panel");
+      if (panel) panel.dataset.userOpen = "";
+      if (addLegendInput) addLegendInput.value = "";
+      const modeSelect = container.querySelector<HTMLSelectElement>("#new-price-mode");
+      if (modeSelect) modeSelect.value = "manual";
+      const relativeWrapper = container.querySelector<HTMLElement>("#new-price-relative-wrapper");
+      if (relativeWrapper) relativeWrapper.style.display = "none";
+      const relativeValue = container.querySelector<HTMLInputElement>("#new-price-relative-value");
+      if (relativeValue) relativeValue.value = "";
+    }
+
+    function clearOptionalLabelAfterChange(): void {
+      const panel = container.querySelector<HTMLElement>("#new-variant-panel");
+      if (panel && !panel.classList.contains("kreator-label-required") && addLabelInput) {
+        addLabelInput.value = "";
+        refreshWizardState();
+      }
+    }
+
+    container
+      .querySelector<HTMLButtonElement>("#new-extra-fields-toggle")
+      ?.addEventListener("click", () => {
+        const panel = container.querySelector<HTMLElement>("#new-variant-panel");
+        const toggle = container.querySelector<HTMLButtonElement>("#new-extra-fields-toggle");
+        if (!panel || toggle?.getAttribute("aria-disabled") === "true") return;
+        panel.dataset.userOpen = panel.dataset.userOpen === "1" ? "" : "1";
+        refreshWizardState();
+      });
+
     addCategorySelect?.addEventListener("change", () => {
       if (!flushOrReport()) {
         // Błędna cena: selektor wraca do aktywnej kategorii, tabela bez zmian.
@@ -7829,10 +8037,12 @@ export const UstawieniaView: View = {
         return;
       }
       activeCategory = addCategorySelect.value || activeCategory;
+      resetExtraFields();
       renderTabs();
       renderTable();
       syncAddCategorySelection();
       refreshWizardState();
+      clearOptionalLabelAfterChange();
     });
 
     addPrefixSelect?.addEventListener("change", () => {
@@ -7846,8 +8056,10 @@ export const UstawieniaView: View = {
       // apart again. Safe: previousPrefix stays selected after the
       // options rebuild (it's still in the freshly generated list), and
       // programmatic .value assignment doesn't re-fire "change".
+      resetExtraFields();
       syncAddCategorySelection();
       refreshWizardState();
+      clearOptionalLabelAfterChange();
     });
 
     addSchemeSelect?.addEventListener("change", () => {
@@ -8436,7 +8648,7 @@ export const UstawieniaView: View = {
             timestamp: new Date().toISOString(),
           });
           showStatus(
-            "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy kategorii — podwoiłoby to prefiks klucza. Wpisz samą nazwę podgrupy, bez nazwy kategorii.",
+            `⚠️ ${categoryNameInSubgroupMessage(chosenCategoryId, subgroupName)}`,
             "error"
           );
           addSubgroupInput?.focus();
@@ -8459,10 +8671,7 @@ export const UstawieniaView: View = {
             price: null,
             timestamp: new Date().toISOString(),
           });
-          showStatus(
-            "⚠️ Nazwa podgrupy nie może zaczynać się od nazwy innej kategorii — podwoiłoby to prefiks klucza. Wpisz nazwę, która nie zaczyna się od nazwy żadnej istniejącej kategorii.",
-            "error"
-          );
+          showStatus(`⚠️ ${OTHER_CATEGORY_NAME_MESSAGE}`, "error");
           addSubgroupInput?.focus();
           return;
         }

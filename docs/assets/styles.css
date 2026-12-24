@@ -4761,3 +4761,47 @@ details[open] > .settings-wizard-header--collapsible::after {
   border-color: #fca5a5;
   color: #7f1d1d;
 }
+
+/* D-246: przycisk „Dodatkowe pola”, ukrywanie dodatkowych pól osobną klasą panelu, szczegóły techniczne. */
+.kreator-panel.kreator-collapsed .kreator-extra {
+  display: none !important;
+}
+
+.kreator-panel.kreator-collapsed:not(.kreator-new-sub) .kreator-extra-existing {
+  display: none !important;
+}
+
+.kreator-panel.kreator-collapsed:not(.kreator-label-required) .kreator-extra-optional {
+  display: none !important;
+}
+
+.kreator-extra-toggle {
+  width: 100%;
+  margin: 0 0 10px;
+  white-space: normal;
+  text-align: left;
+}
+
+.kreator-how {
+  margin-bottom: 8px;
+}
+
+.kreator-how > summary,
+.kreator-tech > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
+.kreator-tech {
+  flex: 1;
+  min-width: 0;
+}
+
+.kreator-tech-body {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 4px;
+}

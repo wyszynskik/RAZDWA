@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * Trwałe usunięcie wbudowanego progu Canvas (znacznik __deleted__) — progi
@@ -124,6 +125,7 @@ test.describe("Canvas — trwałe usunięcie wbudowanego progu (tombstone)", () 
 
     await page.selectOption("#new-price-category", "canvas");
     await page.selectOption("#new-price-prefix", { label: "Canvas – z oprawą" });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "50x30");
     await page.fill("#new-price-value", "55");
     await page.click("#btn-add-row");
