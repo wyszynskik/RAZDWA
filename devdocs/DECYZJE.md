@@ -17,6 +17,19 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-250 Folia z oklejaniem bez 0 zł i z cenami powyżej 20 m²; Modigliani z EXPRESS jedną kwotą
+
+- **Data:** 2026-12-24 (zadanie Karola, prompt 39).
+- **Folia szroniona / OWV — brak ceny to „—”, nigdy 0,00 zł (D-102):** `calculateFoliaSzroniona` zwraca `basePrice`, `tierPrice` i `totalPrice` = `null`, gdy dla powierzchni nie ma ceny > 0 (wycena indywidualna albo usunięte zakresy) — dla każdej usługi tej kategorii, także dodanej w Ustawieniach. Dopłaty globalne i EXPRESS nie zamieniają `null` w kwotę. Widok: „—” w sumie i cenie za m², koszyk zablokowany, podpowiedź „Brak ceny — skontaktuj się z nami.”.
+- **Oklejanie (`full-service`, `owv-full-service`) powyżej 20 m²:** zerowy próg fabryczny 21+ to tylko znacznik „wycena indywidualna” i nie blokuje zakresów dopisanych w Ustawieniach. Powierzchnia w zakresie z ceną > 0 = normalna cena i aktywny koszyk; w luce przed kolejnym wyższym zakresem z ceną = cena tego zakresu; powyżej ostatniego zakresu z ceną (albo bez żadnego zakresu ponad 20 m²) = wycena indywidualna, jak dotąd. Do 20 m² kwoty bez zmian. Przykład (cena wymyślona): `folia-szroniona-oklejanie-21-50` = 110 → 20 m² = 2400, 20,5 m² = 2255, 25 m² = 2750 (z EXPRESS 3300), 60 m² = wycena indywidualna; to samo dla OWV.
+  - Komunikat „Powyżej N m² (oklejanie) — wycena indywidualna” pokazuje granicę z cennika (koniec ostatniego zakresu z ceną, min. 20); legenda: wpisany zakres ze swoją ceną, a „Wycena ind.” zaczyna się od pierwszej powierzchni bez ceny (np. 51+).
+  - **Aktualizuje D-230** (reguła „sąsiedni zakres”, Folia szroniona) tylko dla Folii z oklejaniem: zakres dopisany powyżej 20 m² jest teraz czytany mimo zerowego progu 21+. Wspólne `appendStoredAdjacentRanges` i `calculateBasePrice` bez zmian (zmiana lokalna w `categories/folia-szroniona.ts`).
+- **Zaproszenia, stare progi, papier Modigliani + EXPRESS:** reguła D-113 jak w Voucherach i Dyplomach: baza × (1 + Modigliani) = cena pozycji zaokrąglona do grosza, potem × (1 + EXPRESS). Formularz = koszyk (`Cart.setExpressForAll`) co do grosza; rozbicie ceny liczy EXPRESS od ceny z Modigliani, więc wiersze sumują się do „Razem”. Przykłady (EXPRESS 20%, Modigliani 20%): A6 jednostronne płaskie 100 szt. 105,00 → 108,00; A5 dwustronne płaskie 50 szt. 126,00 → 129,60; DL jednostronne płaskie 24 szt. 70,00 → 72,00; A6 jednostronne składane 100 szt. 162,40 → 167,04. **Potwierdza D-113.** Bez zmian: Modigliani bez EXPRESS, kreda i satyna, cennik za sztukę, dopłaty globalne, kwota do minimum (D-242).
+- **Siatka cen:** wzorzec zmienia się tylko w dwóch liniach (`folia|full-service`, `folia|owv-full-service`): `0.00` → `—` dla ilości powyżej 20.
+- **Poza zakresem:** Koperty z EXPRESS (formularz ich nie mnoży, koszyk mnoży — do decyzji Karola), Dyplomy A3 bez ceny, nowe ceny w `prices.json`, kreator, `gas/Code.gs`, układ kluczy.
+- **Powiązane:** D-102, D-110, D-113, D-217, D-224, D-230, D-242, D-249.
+- **Status:** OBOWIĄZUJE.
+
 ### D-249 Spójne ceny dla każdej ilości, zapisana siatka cen i ostrzeżenie w Ustawieniach
 
 - **Data:** 2026-12-23 (reguły zatwierdzone przez Karola).
