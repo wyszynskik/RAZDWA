@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
 
 /**
  * REGRESJA dryfu GAS: wdrożony Code.gs ma 16 kolumn wariantów i nie zapisuje
@@ -72,21 +73,10 @@ async function installGasMock(
           originalRemoveItem.call(this, key);
         };
       }
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register = () =>
-          Promise.resolve({
-            installing: null,
-            waiting: null,
-            active: null,
-            addEventListener() {},
-            removeEventListener() {},
-            unregister: () => Promise.resolve(true),
-          } as unknown as ServiceWorkerRegistration);
-      }
-      window.location.reload = () => {};
     },
     { url: GAS_URL, isAdmin: admin }
   );
+  await blockReloads(context);
 
   await context.route(/script\.google\.com.*action=getRevision/, (route) =>
     route.fulfill({

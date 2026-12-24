@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
 import { toggleExpressAndWaitForRemount } from "./helpers/expressRemount";
 
 /**
@@ -35,6 +36,7 @@ test("Folia z oklejaniem 25 m² bez wpisanej ceny: wycena indywidualna, koszyk z
   page,
 }) => {
   await blockGas(page);
+  await blockReloads(page);
   await page.goto("/#/folia-szroniona");
   await fillFolia(page, { w: "5000", h: "5000" });
   await expect(page.locator("#fs-custom-quote")).toBeVisible();
@@ -45,6 +47,7 @@ test("Folia z oklejaniem 25 m² bez wpisanej ceny: wycena indywidualna, koszyk z
 
 test("Folia z oklejaniem 25 m² z zakresem 21-50: kwota i dodanie do koszyka", async ({ page }) => {
   await blockGas(page);
+  await blockReloads(page);
   await page.addInitScript(() => {
     localStorage.setItem(
       "razdwa_prices",
@@ -72,6 +75,7 @@ test("Zaproszenia Modigliani A6 100 szt.: formularz z EXPRESS = pozycja po EXPRE
   page,
 }) => {
   await blockGas(page);
+  await blockReloads(page);
   await page.goto("/#/zaproszenia-kreda");
   const fill = async (): Promise<void> => {
     await page.selectOption("#zapFormat", "A6");

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
 
 /**
  * Zaproszenia: pełny wybór papieru (decyzja właścicielki 2026-12-13).
@@ -15,6 +16,7 @@ test.describe("Zaproszenia — pełny wybór papieru", () => {
         body: JSON.stringify({ ok: false, message: "e2e: GAS zablokowany" }),
       })
     );
+    await blockReloads(page);
     await page.goto("/#/zaproszenia-kreda");
     await expect(page.locator("#zapPaper")).toBeVisible();
   });
