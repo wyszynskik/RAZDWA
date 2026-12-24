@@ -25,6 +25,7 @@ import {
   updatePriceMinimumNotice,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 type BreakdownRow = {
   label: string;
@@ -467,7 +468,7 @@ export const VoucheryView: View = {
             `${currentOptions.envelopeLabel}: ${currentOptions.envelopeQty} szt (+${formatPLN(currentResult.envelopeTotal)})`
           );
         }
-        if (currentOptions.express) parts.push("EXPRESS (+20%)");
+        if (currentOptions.express) parts.push(`EXPRESS (+${formatExpressPercent()}%)`);
         const surchargeNames = formatCheckedSurchargeNames(
           "vouchery",
           currentOptions.checkedSurchargeIds ?? []

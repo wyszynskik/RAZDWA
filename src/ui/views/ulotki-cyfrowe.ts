@@ -28,6 +28,7 @@ import {
 } from "../viewHelpers";
 import { resolveStoredPrice } from "../../core/compat";
 import { resolveExpressRate } from "../../core/modifiers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 type BreakdownRow = {
   label: string;
@@ -370,7 +371,7 @@ export const UlotkiCyfroweView: View = {
           sidesLabel,
           paperLabel,
         ];
-        if (currentOptions.express) parts.push("EXPRESS (+20%)");
+        if (currentOptions.express) parts.push(`EXPRESS (+${formatExpressPercent()}%)`);
         const surchargeNames = formatCheckedSurchargeNames(
           "ulotki",
           currentOptions.checkedSurchargeIds ?? []

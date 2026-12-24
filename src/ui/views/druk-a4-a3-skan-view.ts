@@ -2,7 +2,7 @@ import { View, ViewContext } from "../types";
 import { autoCalc } from "../autoCalc";
 import { calculateDrukA4A3Skan } from "../../categories/druk-a4-a3-skan";
 import { formatPLN } from "../../core/money";
-import { formatZadruk25Percent } from "../../core/rateLabels";
+import { formatZadruk25Percent, formatExpressPercent } from "../../core/rateLabels";
 import categories from "../../../data/categories.json";
 import {
   getPRICE,
@@ -410,7 +410,7 @@ export const DrukA4A3SkanView: View = {
         if (currentOptions.express) {
           lines.push({
             label: "EXPRESS",
-            value: `+20% × ${formatPLN(baseWithoutExpress)} = ${formatPLN(expressCost)}`,
+            value: `+${formatExpressPercent()}% × ${formatPLN(baseWithoutExpress)} = ${formatPLN(expressCost)}`,
           });
         }
 

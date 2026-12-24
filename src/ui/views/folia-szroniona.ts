@@ -28,6 +28,7 @@ import {
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 type BreakdownRow = {
   label: string;
@@ -269,7 +270,7 @@ export const FoliaSzronionaView: View = {
         ];
 
         if (ctx.expressMode) {
-          lines.push({ label: "Tryb", value: "EXPRESS (+20%)" });
+          lines.push({ label: "Tryb", value: `EXPRESS (+${formatExpressPercent()}%)` });
         }
 
         lines.push({

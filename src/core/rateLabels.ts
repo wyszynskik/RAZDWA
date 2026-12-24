@@ -1,5 +1,6 @@
 import { isStoredPriceTombstoned, resolveStoredPrice } from "./compat";
 import { formatPLN } from "./money";
+import { resolveExpressRate } from "./modifiers";
 
 /**
  * Formatuje stawkę ułamkową (0.2) jako procent dla etykiety klienta: "20".
@@ -12,6 +13,11 @@ export function formatRatePercent(rate: number): string {
   const fixed = (rate * 100).toFixed(2);
   const trimmed = fixed.replace(/\.?0+$/, "");
   return trimmed.replace(".", ",");
+}
+
+/** Procent EXPRESS z AKTUALNEJ stawki (modifier-express) do etykiet i opisów pozycji (D-239). */
+export function formatExpressPercent(rate: number = resolveExpressRate(0.2)): string {
+  return formatRatePercent(rate);
 }
 
 /**

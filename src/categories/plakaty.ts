@@ -42,7 +42,7 @@ export const plakatyCategory: CategoryModule = {
           </div>
           <div class="row" style="display: flex; align-items: center; gap: 10px;">
             <input type="checkbox" id="plakatyExpress" style="width: auto;">
-            <label for="plakatyExpress">Tryb EXPRESS (+20%)</label>
+            <label for="plakatyExpress">Tryb EXPRESS (+<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%)</label>
           </div>
 
           <div class="divider"></div>

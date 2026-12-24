@@ -16,7 +16,7 @@ import {
   resolveZaproszeniaPaper,
   resolveZaproszeniaPaperOptions,
 } from "../../core/zaproszeniaSzt";
-import { formatRatePercent } from "../../core/rateLabels";
+import { formatRatePercent, formatExpressPercent } from "../../core/rateLabels";
 import { formatPLN } from "../../core/money";
 import { resolveStoredPrice, getDefaultPricesMap } from "../../core/compat";
 import { isTombstoned } from "../../core/tombstones";
@@ -604,7 +604,7 @@ export const ZaproszeniaKredaView: View = {
                     `${result.envelopeLabel}: ${result.envelopeQty} szt (+${formatPLN(result.envelopeTotal)})`,
                   ]
                 : []),
-              ...(options.express ? ["EXPRESS (+20%)"] : []),
+              ...(options.express ? [`EXPRESS (+${formatExpressPercent()}%)`] : []),
               ...(() => {
                 const surchargeNames = formatCheckedSurchargeNames(
                   "zaproszenia",

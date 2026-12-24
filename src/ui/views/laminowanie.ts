@@ -42,6 +42,7 @@ import {
   applyPriceMinimumGuard,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 type BreakdownRow = {
   label: string;
@@ -944,7 +945,7 @@ export const LaminowanieView: View = {
         unitPriceSpan.innerText = legendPLN(unitPrice);
       }
       if (lamTierHint) {
-        lamTierHint.textContent = `${qty} szt, format: ${formatLabel} → ${legendPLN(unitPrice)} zł/szt${ctx.expressMode ? " × 1.20 (EXPRESS)" : ""}`;
+        lamTierHint.textContent = `${qty} szt, format: ${formatLabel} → ${legendPLN(unitPrice)} zł/szt${ctx.expressMode ? ` × ${(1 + resolveExpressRate(0.2)).toFixed(2)} (EXPRESS)` : ""}`;
       }
 
       // Add breakdown section for laminowanie
@@ -958,10 +959,12 @@ export const LaminowanieView: View = {
         if (result.appliedModifiers && result.appliedModifiers.length > 0) {
           result.appliedModifiers.forEach((mod) => {
             if (mod === "express") {
-              const expressAmount = parseFloat((result.basePrice * 0.2).toFixed(2));
+              const expressAmount = parseFloat(
+                (result.basePrice * resolveExpressRate(0.2)).toFixed(2)
+              );
               breakdown.push({
                 label: "EXPRESS",
-                value: `20% × ${formatPLN(result.basePrice)} = ${formatPLN(expressAmount)}`,
+                value: `${formatExpressPercent()}% × ${formatPLN(result.basePrice)} = ${formatPLN(expressAmount)}`,
               });
             }
           });
@@ -1165,7 +1168,7 @@ export const LaminowanieView: View = {
       if (bindUnitPrice) bindUnitPrice.innerText = legendPLN(unitPrice * expressFactor);
       if (bindTotalPrice) bindTotalPrice.innerText = legendPLN(total);
       if (bindTierHint)
-        bindTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
+        bindTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${ctx.expressMode ? ` + EXPRESS ${formatExpressPercent()}%` : ""}.`;
       if (bindResult) bindResult.style.display = "block";
       // D-102: brak ceny bazowej blokuje pozycję — dopłata nie może jej „uratować".
       const bindIsValid = bindBaseWithExpress > 0 && total > 0;
@@ -1201,7 +1204,7 @@ export const LaminowanieView: View = {
         `Ilość: ${qty} szt`,
         `Kartki: ${pages}`,
         `Cena jednostkowa: ${legendPLN(unitPrice)}`,
-        ctx.expressMode ? "EXPRESS: +20%" : "EXPRESS: nie",
+        ctx.expressMode ? `EXPRESS: +${formatExpressPercent()}%` : "EXPRESS: nie",
         `Cena końcowa: ${formatPLN(total)}`,
       ]);
 
@@ -1221,10 +1224,10 @@ export const LaminowanieView: View = {
         ];
 
         if (ctx.expressMode) {
-          const expressAmount = parseFloat((baseTotal * 0.2).toFixed(2));
+          const expressAmount = parseFloat((baseTotal * resolveExpressRate(0.2)).toFixed(2));
           breakdown.push({
             label: "EXPRESS",
-            value: `20% × ${formatPLN(baseTotal)} = ${formatPLN(expressAmount)}`,
+            value: `${formatExpressPercent()}% × ${formatPLN(baseTotal)} = ${formatPLN(expressAmount)}`,
           });
         }
 
@@ -1692,7 +1695,7 @@ export const LaminowanieView: View = {
         if (hardResew) extras.push(`ponowne zszycie ${formatPLN(hardResewPrice)}`);
         if (cdBurn) extras.push(`płyta ${formatPLN(cdPrice)}`);
         const extrasHint = extras.length ? ` + ${extras.join(" + ")}` : "";
-        oprTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${extrasHint}${ctx.expressMode ? " + EXPRESS 20%" : ""}.`;
+        oprTierHint.innerText = `Liczone: ${qty} szt. × ${legendPLN(unitPrice)}${extrasHint}${ctx.expressMode ? ` + EXPRESS ${formatExpressPercent()}%` : ""}.`;
       }
       if (oprExpressHint) oprExpressHint.style.display = ctx.expressMode ? "block" : "none";
       if (oprResult) oprResult.style.display = "block";
@@ -1742,7 +1745,7 @@ export const LaminowanieView: View = {
         `Typ: ${typeLabel}`,
         `Ilość: ${qty} szt`,
         `Cena jednostkowa: ${legendPLN(unitPrice)}`,
-        ctx.expressMode ? "EXPRESS: +20%" : "EXPRESS: nie",
+        ctx.expressMode ? `EXPRESS: +${formatExpressPercent()}%` : "EXPRESS: nie",
       ];
 
       if (type === "grzbietowa") {
@@ -1829,10 +1832,10 @@ export const LaminowanieView: View = {
         }
 
         if (ctx.expressMode) {
-          const expressAmount = parseFloat((baseWithAddons * 0.2).toFixed(2));
+          const expressAmount = parseFloat((baseWithAddons * resolveExpressRate(0.2)).toFixed(2));
           breakdown.push({
             label: "EXPRESS",
-            value: `20% × ${formatPLN(baseWithAddons)} = ${formatPLN(expressAmount)}`,
+            value: `${formatExpressPercent()}% × ${formatPLN(baseWithAddons)} = ${formatPLN(expressAmount)}`,
           });
         }
 

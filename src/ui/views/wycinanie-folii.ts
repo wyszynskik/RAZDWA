@@ -1,4 +1,5 @@
 import { View, ViewContext } from "../types";
+import { resolveExpressRate } from "../../core/modifiers";
 import { autoCalc } from "../autoCalc";
 import {
   calculateWycinanieFolii,
@@ -223,7 +224,7 @@ export const WycinanieFoliiView: View = {
       if (expressEl) expressEl.style.display = options.express ? "block" : "none";
       if (breakdownDisplay) {
         breakdownDisplay.textContent = isValid
-          ? `${formatAreaM2(areaM2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? " × 1.20 (EXPRESS)" : ""}`
+          ? `${formatAreaM2(areaM2)} m², przedział: ${areaM2 < 1 ? "poniżej 1 m²" : "od 1 m²"} → ${formatPLN(appliedRate)}/m²${options.express ? ` × ${(1 + resolveExpressRate(0.2)).toFixed(2)} (EXPRESS)` : ""}`
           : `${formatAreaM2(areaM2)} m² — brak ceny dla tego przedziału`;
       }
       if (resultEl) resultEl.style.display = "block";

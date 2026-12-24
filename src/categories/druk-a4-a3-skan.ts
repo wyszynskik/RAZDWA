@@ -240,7 +240,7 @@ export const drukA4A3Category: CategoryModule = {
         <div class="form-group">
           <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
             <input type="checkbox" id="express" style="width: 20px; height: 20px;">
-            <div>Tryb EXPRESS (+20% do całości)</div>
+            <div>Tryb EXPRESS (+<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>% do całości)</div>
           </label>
         </div>
 

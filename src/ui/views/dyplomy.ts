@@ -32,6 +32,7 @@ import {
   updatePriceMinimumNotice,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 export const DyplomyView: View = {
   id: "dyplomy",
@@ -589,7 +590,7 @@ export const DyplomyView: View = {
               `${qty} szt`,
               format,
               paperLabel,
-              ...(ctx.expressMode ? ["EXPRESS (+20%)"] : []),
+              ...(ctx.expressMode ? [`EXPRESS (+${formatExpressPercent()}%)`] : []),
               ...(surchargeNames ? [surchargeNames] : []),
             ].join(", "),
             payload: { format, qty, isSatin, express: ctx.expressMode },
@@ -645,7 +646,7 @@ export const DyplomyView: View = {
               `${options.qty} szt`,
               `${options.format}`,
               dPaperLabel,
-              ...(options.express ? ["EXPRESS (+20%)"] : []),
+              ...(options.express ? [`EXPRESS (+${formatExpressPercent()}%)`] : []),
               ...(surchargeNames ? [surchargeNames] : []),
             ].join(", "),
             payload: options,

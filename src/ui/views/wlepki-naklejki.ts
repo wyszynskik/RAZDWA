@@ -19,7 +19,7 @@ import {
   resolveOptionalRate,
   isStoredPriceTombstoned,
 } from "../../core/compat";
-import { formatRateOrDash, formatRatePercent } from "../../core/rateLabels";
+import { formatRateOrDash, formatRatePercent, formatExpressPercent } from "../../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -812,7 +812,7 @@ export const WlepkiView: View = {
           modsLabel.push(`Wykończenie: ${currentInputM2.foilFinish === "mat" ? "mat" : "błysk"}`);
         }
 
-        if (currentInputM2.express) modsLabel.unshift("EXPRESS (+20%)");
+        if (currentInputM2.express) modsLabel.unshift(`EXPRESS (+${formatExpressPercent()}%)`);
 
         ctx.cart.addItem(
           {

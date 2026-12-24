@@ -26,6 +26,7 @@ import { parseBroszuryPagesPrefix, parseBroszuryPrefix } from "../core/broszuryC
 import { surchargeCategoryIdFor } from "../core/surchargeCategories";
 import { getDefaultPricesMap, getInterpolatedPrice } from "../core/compat";
 import { getExpressRate } from "../core/modifiers";
+import { formatRatePercent } from "../core/rateLabels";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -595,7 +596,7 @@ function renderProductCard(
     <div class="dyn-result" data-region="summary" style="${isFlatRate ? "" : "display:none;"} margin-top:10px;">
       <div class="price-line">Cena za szt.: <span class="dyn-unit">-</span></div>
       <div class="price-line highlight">SUMA: <span class="dyn-total">-</span></div>
-      <div class="express-hint" style="display:none;">W tym dopłata EXPRESS +${Math.round(getExpressRate() * 100)}%</div>
+      <div class="express-hint" style="display:none;">W tym dopłata EXPRESS +${formatRatePercent(getExpressRate())}%</div>
     </div>
     <div class="dyn-no-price-message" style="display:none; margin-top:10px; color:#b45309; font-size:13px;">
       Brak zdefiniowanej ceny dla tej ilości. Dodaj kolejny próg w Ustawieniach lub zastosuj wycenę indywidualną.
