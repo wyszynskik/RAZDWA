@@ -280,6 +280,9 @@ test("zł × ilość: edycja kwoty 5→6 i etykiety; ✕ znika wszędzie", async
   await addPerQtyViaUi(admin.page);
   await admin.page.click("#btn-save");
   await expect.poll(() => state.variants.some((v) => v.key === VARIANT_KEY)).toBe(true);
+  // Mock dostaje zapis wcześniej, niż UI go kończy; do końca zapisu aplikacja blokuje edycję alertem,
+  // a #btn-save odblokowuje dopiero w finally.
+  await expect(admin.page.locator("#btn-save")).toBeEnabled();
 
   await admin.page.evaluate(() => {
     document.querySelector<HTMLDetailsElement>("#add-surcharge-group")?.setAttribute("open", "");
@@ -291,6 +294,7 @@ test("zł × ilość: edycja kwoty 5→6 i etykiety; ✕ znika wszędzie", async
   await expect(listRowOf(admin.page)).toContainText("6,00 zł × Liczba wzorów");
   await admin.page.click("#btn-save");
   await expect.poll(() => state.prices[`modifier-dyn-${SURCHARGE_ID}`]).toBe(6);
+  await expect(admin.page.locator("#btn-save")).toBeEnabled();
 
   const fresh = await browser.newContext();
   await installGasMock(fresh, state, false);
