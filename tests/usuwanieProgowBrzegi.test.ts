@@ -200,7 +200,8 @@ describe("✕ — brzegi", () => {
   it("Dopłaty modifier-* nie są objęte bramką nagrobka", async () => {
     const ts = await import("../src/core/tombstones");
     for (const cat of ts.TOMBSTONE_ALLOWED_CATEGORIES) {
-      expect(ts.isTombstoneSuppressedKey(cat, "modifier-express")).toBe(false);
+      // D-239: EXPRESS usuwalny tylko w zakładce dopłat globalnych (modifiers).
+      expect(ts.isTombstoneSuppressedKey(cat, "modifier-express")).toBe(cat === "modifiers");
       // D-232: stawki papieru też bez ✕ (zadruk >25% jest już usuwalny — osobny test).
       expect(ts.isTombstoneSuppressedKey(cat, "modifier-satyna")).toBe(false);
       expect(ts.isTombstoneSuppressedKey(cat, "modifier-modigliani")).toBe(false);

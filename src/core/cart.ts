@@ -1,5 +1,5 @@
 import { CartItem } from "./types";
-import { EXPRESS_RATE, getExpressRate } from "./modifiers";
+import { EXPRESS_RATE, getExpressRate, isExpressAvailable } from "./modifiers";
 import { cartStorageKey } from "./draftSession";
 
 const MAX_CART_AGE_MS = 48 * 60 * 60 * 1000;
@@ -97,6 +97,9 @@ export class Cart {
   }
 
   setExpressForAll(enabled: boolean) {
+    // D-239: po ✕ EXPRESS nie da się włączyć — pozycje zostają, jak były
+    // (odtworzenie szkicu i strażnik wysyłki też tu trafiają).
+    if (enabled && !isExpressAvailable()) return;
     this.items = this.items.map((item) => {
       const shouldBeExpress = !!enabled;
       const isCurrentlyExpress = !!item.isExpress;

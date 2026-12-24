@@ -11,6 +11,7 @@ import {
   mergeStoredQuantityTable,
 } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 const fullData: any = getPrice("plakaty") as any;
 
@@ -165,9 +166,7 @@ export function calculatePlakatyM2(input: PlakatyM2Input): PlakatyM2Result {
   if (input.express) {
     const mod = data.modifiers.find((m: any) => m.id === "express");
     if (mod) {
-      modifiersTotal = parseFloat(
-        (basePrice * resolveStoredPrice("modifier-express", mod.value)).toFixed(2)
-      );
+      modifiersTotal = parseFloat((basePrice * resolveExpressRate(mod.value)).toFixed(2));
       appliedModifiers.push(mod.name);
     }
   }
@@ -299,9 +298,7 @@ export function calculatePlakatyFormat(input: PlakatyFormatInput): PlakatyFormat
   if (input.express) {
     const mod = data.modifiers.find((m: any) => m.id === "express");
     if (mod) {
-      modifiersTotal = parseFloat(
-        (basePrice * resolveStoredPrice("modifier-express", mod.value)).toFixed(2)
-      );
+      modifiersTotal = parseFloat((basePrice * resolveExpressRate(mod.value)).toFixed(2));
       appliedModifiers.push(mod.name);
     }
   }
@@ -613,9 +610,7 @@ function assembleDuzyCanonResult(input: AssembleDuzyCanonInput): PlakatyDuzyCano
   if (input.express) {
     const mod = fullData?.modifiers?.find((m: any) => m.id === "express");
     if (mod) {
-      modifiersTotal = parseFloat(
-        (basePrice * resolveStoredPrice("modifier-express", mod.value)).toFixed(2)
-      );
+      modifiersTotal = parseFloat((basePrice * resolveExpressRate(mod.value)).toFixed(2));
       appliedModifiers.push(mod.name);
     }
   }

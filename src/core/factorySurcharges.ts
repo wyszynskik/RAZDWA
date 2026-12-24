@@ -58,7 +58,7 @@ export const FACTORY_OPTIONS: readonly FactoryOption[] = [
   opt("modifier-satyna", "percent", false),
   opt("modifier-modigliani", "percent", false),
   opt("modifier-satyna-eko", "percent", false),
-  opt("modifier-express", "percent", false),
+  opt("modifier-express", "percent"),
   // D-231, reguła 2 — opcje doliczane (kwotowe, bez zmian).
   opt("druk-email", "pln"),
   opt("druk-label-sticker", "pln"),
@@ -88,16 +88,14 @@ export const FACTORY_OPTIONS: readonly FactoryOption[] = [
   opt("rollup-wymiana-m2", "pln-m2"),
 ];
 
-/** Stawka papieru albo EXPRESS: edytowalna, ale bez ✕ (żaden papier nie znika). */
+/** Stawka papieru: edytowalna, ale bez ✕ (żaden papier nie znika). EXPRESS ma ✕ od D-239. */
 export function isProtectedRateKey(key: string): boolean {
   return PROTECTED_RATE_KEYS.includes(key);
 }
 
 /** Krótki tekst zamiast ✕ przy stawce, której nie wolno usunąć. */
-export function protectedRateNote(key: string): string {
-  return key === "modifier-express"
-    ? "EXPRESS — można zmienić stawkę, nie można usunąć"
-    : "Stawka papieru — można zmienić, nie można usunąć";
+export function protectedRateNote(_key: string): string {
+  return "Stawka papieru — można zmienić, nie można usunąć";
 }
 
 function trimNumber(value: number, digits: number): string {

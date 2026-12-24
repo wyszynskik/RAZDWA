@@ -31,6 +31,7 @@ import {
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
 } from "../viewHelpers";
+import { resolveExpressRate } from "../../core/modifiers";
 
 export const DyplomyView: View = {
   id: "dyplomy",
@@ -164,7 +165,7 @@ export const DyplomyView: View = {
       const calculate = () => {
         const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
         const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-        const expressRate = resolveStoredPrice("modifier-express", 0.2);
+        const expressRate = resolveExpressRate(0.2);
         if (!qtyInput?.value || parseInt(qtyInput.value) <= 0) {
           resultArea.style.display = "none";
           breakdownBox.style.display = "none";
@@ -377,7 +378,7 @@ export const DyplomyView: View = {
       let ekoBlockedHints: (HTMLElement | null)[] = [ekoQtyHint];
       const calculateEko = () => {
         const satinRate = resolveStoredPrice("modifier-satyna-eko", 0.07);
-        const expressRate = resolveStoredPrice("modifier-express", 0.2);
+        const expressRate = resolveExpressRate(0.2);
         if (!ekoQtyInput?.value || parseInt(ekoQtyInput.value) <= 0) {
           ekoResultArea.style.display = "none";
           ekoBreakdownBox.style.display = "none";

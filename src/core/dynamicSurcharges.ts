@@ -10,7 +10,7 @@
  * Before this, every surcharge (express/satyna/modigliani) was a prices.json
  * key shared by convention only — each category's view hand-rendered its own
  * checkbox and each category's calc file hand-called
- * resolveStoredPrice("modifier-express", 0.2) independently. Adding a new
+ * resolveExpressRate(0.2) independently. Adding a new
  * shared surcharge meant editing every target category's view AND calc file.
  * This module is the one-time fix: a category wires in
  * renderSurchargeCheckboxesHtml()/collectCheckedSurchargeIds()/
@@ -34,6 +34,7 @@ import { getVariantDefinitions, type VariantDefinition } from "../services/price
 import { resolveStoredPrice } from "./compat";
 import { formatRateFixed, formatRatePercent } from "./rateLabels";
 import { escapeHtml } from "./validation";
+import { resolveExpressRate } from "./modifiers";
 
 export const SURCHARGE_ASSIGNMENT_PREFIX = "__surcharge__";
 
@@ -683,9 +684,7 @@ export function applySurcharges(
   // D-249 pkt 2: gdy `basePrice` jest już z EXPRESS (mnożnik przed dopłatami), kwoty stałe
   // też mnożymy przez EXPRESS — tak samo jak przy EXPRESS liczonym po dopłatach.
   const fixedWithExpress =
-    express && fixedTotal !== 0
-      ? fixedTotal * (1 + resolveStoredPrice("modifier-express", 0.2))
-      : fixedTotal;
+    express && fixedTotal !== 0 ? fixedTotal * (1 + resolveExpressRate(0.2)) : fixedTotal;
   return fixedWithExpress === 0 ? afterPercent : afterPercent + fixedWithExpress;
 }
 

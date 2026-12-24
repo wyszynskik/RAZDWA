@@ -37,6 +37,7 @@ import {
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
 } from "../viewHelpers";
+import { resolveExpressRate } from "../../core/modifiers";
 
 export const ZaproszeniaKredaView: View = {
   id: "zaproszenia-kreda",
@@ -355,7 +356,7 @@ export const ZaproszeniaKredaView: View = {
         };
 
         const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-        const expressRate = resolveStoredPrice("modifier-express", 0.2);
+        const expressRate = resolveExpressRate(0.2);
         // Stary papier + 15x15/Winietka: brak starych progów → „—" (D-102).
         const result =
           !material && !LEGACY_FORMATS.has(options.format)

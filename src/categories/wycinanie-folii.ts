@@ -5,9 +5,10 @@ import {
   type MaterialDefinition,
   type MaterialTier,
 } from "../core/dynamicMaterials";
-import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
+import { resolveStoredPriceOrNull } from "../core/compat";
 import { applySurcharges } from "../core/dynamicSurcharges";
 import { getPriceMinimumRule } from "../core/priceMinimum";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface WycinanieFoliiOptions {
   variantId: string;
@@ -129,7 +130,7 @@ export function calculateWycinanieFolii(options: WycinanieFoliiOptions): Calcula
         id: "express",
         type: "percent" as const,
         name: "EXPRESS",
-        value: resolveStoredPrice("modifier-express", 0.2),
+        value: resolveExpressRate(0.2),
       },
     ],
   };

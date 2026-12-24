@@ -3,7 +3,8 @@
 export const EXPRESS_RATE = 0.2;
 
 import { z } from "zod";
-import { resolveStoredPrice } from "./compat";
+import { isStoredPriceTombstoned, resolveOptionalRate } from "./compat";
+import type { CartItem } from "./types";
 
 /**
  * Pure: returns the override if provided, otherwise EXPRESS_RATE.
@@ -15,12 +16,57 @@ export function computeExpressRate(override?: number): number {
 }
 
 /**
- * @side-effects reads localStorage + IDB via compat.resolveStoredPrice.
+ * D-239: JEDNO źródło stawki EXPRESS. Klucz `modifier-express` z trwałym ✕ daje 0
+ * (tryb znika, nic się nie dolicza — kwoty nigdy nie wolno wziąć z literału w
+ * kodzie); bez ✕ identycznie jak dotąd (zapisana stawka albo `fallback`).
+ * `fallback` pozwala kategoriom zachować własny literał tabeli jako wartość
+ * domyślną, więc bez ✕ kwoty się nie zmieniają.
+ *
+ * @side-effects reads localStorage + IDB via compat.
+ */
+export function resolveExpressRate(fallback: number = EXPRESS_RATE): number {
+  return resolveOptionalRate("modifier-express", fallback);
+}
+
+/** EXPRESS dostępny dla klienta (nie usunięty ✕ w Ustawieniach). */
+export function isExpressAvailable(): boolean {
+  return !isStoredPriceTombstoned("modifier-express");
+}
+
+/**
+ * Czy NOWA pozycja ma być EXPRESS. Po ✕ zawsze false, niezależnie od stanu
+ * przełącznika (może być zaznaczony tylko dla zamrożonych pozycji w koszyku).
+ */
+export function resolveNewItemExpress(switchChecked: boolean): boolean {
+  return !!switchChecked && isExpressAvailable();
+}
+
+/**
+ * Dopłata EXPRESS w podsumowaniu koszyka: suma (cena − cena bazowa) pozycji
+ * EXPRESS; bez ceny bazowej wylicza z stawki zapisanej w pozycji (nie ze stałej).
+ */
+export function sumExpressSurcharge(items: readonly CartItem[]): number {
+  return items
+    .filter((i) => i.isExpress)
+    .reduce((sum, i) => {
+      if (Number.isFinite(i.baseTotalPrice)) {
+        return sum + parseFloat((i.totalPrice - (i.baseTotalPrice as number)).toFixed(2));
+      }
+      const rate =
+        Number.isFinite(i.expressRate) && (i.expressRate as number) >= 0
+          ? (i.expressRate as number)
+          : EXPRESS_RATE;
+      return sum + parseFloat((i.totalPrice - i.totalPrice / (1 + rate)).toFixed(2));
+    }, 0);
+}
+
+/**
+ * @side-effects reads localStorage + IDB via compat.
  * Must not be called from pure core functions.
  * Callers: src/core/cart.ts, src/ui/main.ts — migrate to computeExpressRate in Stage 7.
  */
 export function getExpressRate(): number {
-  return resolveStoredPrice("modifier-express", EXPRESS_RATE);
+  return resolveExpressRate();
 }
 
 /**
@@ -30,7 +76,7 @@ export function getExpressRate(): number {
  * The table value is kept only as the resolve default. Any other modifier is
  * returned unchanged. Input that is not an array is passed through untouched.
  *
- * @side-effects reads localStorage + IDB via compat.resolveStoredPrice.
+ * @side-effects reads localStorage + IDB via compat.
  */
 export function withResolvedExpress<T extends { id?: string; value?: number }>(
   modifiers: T[] | undefined
@@ -40,7 +86,7 @@ export function withResolvedExpress<T extends { id?: string; value?: number }>(
     modifier && modifier.id === "express"
       ? {
           ...modifier,
-          value: resolveStoredPrice("modifier-express", modifier.value ?? EXPRESS_RATE),
+          value: resolveExpressRate(modifier.value ?? EXPRESS_RATE),
         }
       : modifier
   );

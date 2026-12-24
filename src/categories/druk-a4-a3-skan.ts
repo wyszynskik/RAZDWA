@@ -3,6 +3,7 @@ import { calculateSimplePrint, calculateSimpleScan } from "../core/compat-logic"
 import { getPRICE, resolveStoredPrice, resolveOptionalRate } from "../core/compat";
 import { getPrice } from "../services/priceService";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface DrukA4A3SkanOptions {
   mode: "bw" | "color";
@@ -93,7 +94,7 @@ export function calculateDrukA4A3Skan(
   const baseTotal = printResult.grandTotal + scanResult.total + stickerPrice + sleevePrice;
   let finalTotal = baseTotal;
   if (options.express) {
-    finalTotal = baseTotal * (1 + resolveStoredPrice("modifier-express", 0.2));
+    finalTotal = baseTotal * (1 + resolveExpressRate(0.2));
   }
   finalTotal = applySurcharges(
     "druk-a4-a3",

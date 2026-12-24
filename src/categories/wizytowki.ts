@@ -1,6 +1,7 @@
 import { CategoryModule } from "../ui/router";
 import { getPrice } from "../services/priceService";
 import { resolveStoredPrice } from "../core/compat";
+import { resolveExpressRate } from "../core/modifiers";
 
 const _biz: any = getPrice("wizytowki");
 
@@ -45,7 +46,7 @@ export function quoteWizytowki(options: {
   );
   let totalPrice = basePrice;
   if (options.express) {
-    totalPrice *= 1 + resolveStoredPrice("modifier-express", 0.2);
+    totalPrice *= 1 + resolveExpressRate(0.2);
   }
 
   return {
@@ -132,7 +133,7 @@ export const wizytowkiCategory: CategoryModule = {
         return;
       }
       currentPrice = getPriceForQuantity(format, quantity, false);
-      if (ctx.expressMode) currentPrice *= 1 + resolveStoredPrice("modifier-express", 0.2);
+      if (ctx.expressMode) currentPrice *= 1 + resolveExpressRate(0.2);
 
       if (totalDisplay) {
         totalDisplay.textContent = `${currentPrice.toFixed(2)} zł`;

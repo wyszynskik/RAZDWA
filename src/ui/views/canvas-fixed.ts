@@ -15,7 +15,7 @@ import { formatPLN } from "../../core/money";
 import { formatAreaM2 } from "../../core/areaFormat";
 import { escapeHtml } from "../../core/validation";
 import { getPrice } from "../../services/priceService";
-import { resolveStoredPrice, resolveStoredPriceOrNull } from "../../core/compat";
+import { resolveStoredPriceOrNull } from "../../core/compat";
 import {
   renderSurchargeCheckboxesHtml,
   collectCheckedSurchargeIds,
@@ -32,6 +32,7 @@ import {
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
+import { resolveExpressRate } from "../../core/modifiers";
 
 export const CanvasView: View = {
   id: "canvas",
@@ -102,7 +103,7 @@ export const CanvasView: View = {
         legendM2Rate.innerText = m2Rate !== null && m2Rate > 0 ? `${formatPLN(m2Rate)} / m²` : "—";
       }
       if (legendExpress) {
-        legendExpress.innerText = `+${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%`;
+        legendExpress.innerText = `+${Math.round(resolveExpressRate(0.2) * 100)}%`;
       }
 
       if (legendFramedRows && framedMode) {

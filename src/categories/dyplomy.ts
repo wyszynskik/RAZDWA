@@ -18,6 +18,7 @@ import {
   type DyplomyPaperFormat,
   type DyplomyPaperPoint,
 } from "../core/dyplomyPaperTables";
+import { resolveExpressRate } from "../core/modifiers";
 
 type DyplomyTier = { qty: number; price: number };
 
@@ -226,7 +227,7 @@ export function calculateDyplomy(options: DyplomyOptions) {
   const format = options.format ?? "A4";
   const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-  const expressRate = resolveStoredPrice("modifier-express", 0.2);
+  const expressRate = resolveExpressRate(0.2);
 
   const newKredaPrice =
     !options.isModigliani && options.gramatura != null
@@ -457,7 +458,7 @@ export function calculateDyplomyEko(options: DyplomyEkoOptions) {
   // D-110: powyżej najwyższego punktu per sztuka (jak główna drabina Dyplomów).
   const basePrice = getInterpolatedPrice(tiers, options.qty, "per-unit");
   const satinRate = resolveStoredPrice("modifier-satyna-eko", 0.07);
-  const expressRate = resolveStoredPrice("modifier-express", 0.2);
+  const expressRate = resolveExpressRate(0.2);
 
   const appliedModifiers: string[] = [];
 
@@ -564,9 +565,7 @@ export const dyplomyCategory: CategoryModule = {
       const basePrice = getPriceForQuantity(quantity) ?? 0;
       const paperMultiplier =
         paper === "satin" ? 1 + resolveStoredPrice("modifier-satyna", 0.12) : 1;
-      const expressMultiplier = ctx.expressMode
-        ? 1 + resolveStoredPrice("modifier-express", 0.2)
-        : 1;
+      const expressMultiplier = ctx.expressMode ? 1 + resolveExpressRate(0.2) : 1;
 
       currentPrice = basePrice * paperMultiplier * expressMultiplier;
 

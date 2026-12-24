@@ -1,9 +1,10 @@
 import { CategoryModule } from "../ui/router";
 import { calculateCad } from "../core/compat-logic";
 import { getPrice } from "../services/priceService";
-import { resolveStoredPrice, resolveStoredPriceOrNull } from "../core/compat";
+import { resolveStoredPriceOrNull } from "../core/compat";
 import { formatPLN } from "../core/money";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface DrukCADOptions {
   mode: "bw" | "color";
@@ -28,7 +29,7 @@ export function calculateDrukCAD(options: DrukCADOptions, _pricing?: any) {
 
   let totalPrice = res.total;
   if (options.express) {
-    totalPrice = res.total * (1 + resolveStoredPrice("modifier-express", 0.2));
+    totalPrice = res.total * (1 + resolveExpressRate(0.2));
   }
   totalPrice = applySurcharges(
     "druk-cad",
@@ -262,7 +263,7 @@ export const drukCADCategory: CategoryModule = {
       }
 
       currentPrice = pricing.price;
-      if (ctx.expressMode) currentPrice *= 1 + resolveStoredPrice("modifier-express", 0.2);
+      if (ctx.expressMode) currentPrice *= 1 + resolveExpressRate(0.2);
 
       const formatDisplay = container.querySelector("#format-display");
       const dimsDisplay = container.querySelector("#dims-display");
@@ -289,7 +290,7 @@ export const drukCADCategory: CategoryModule = {
 
       const pricePerMb = pricing.price;
       currentPrice = pricePerMb * length;
-      if (ctx.expressMode) currentPrice *= 1 + resolveStoredPrice("modifier-express", 0.2);
+      if (ctx.expressMode) currentPrice *= 1 + resolveExpressRate(0.2);
 
       const pricePerMbDisplay = container.querySelector("#price-per-mb");
       const lengthDisplay = container.querySelector("#length-display");

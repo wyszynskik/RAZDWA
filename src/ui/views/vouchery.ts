@@ -24,6 +24,7 @@ import {
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
 } from "../viewHelpers";
+import { resolveExpressRate } from "../../core/modifiers";
 
 type BreakdownRow = {
   label: string;
@@ -189,7 +190,7 @@ export const VoucheryView: View = {
     const renderBreakdown = (result: any, options: any) => {
       const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
       const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-      const expressRate = resolveStoredPrice("modifier-express", 0.2);
+      const expressRate = resolveExpressRate(0.2);
       const materialLabel = options.sides === "single" ? "jednostronny" : "dwustronny";
       const basePrice = result.basePrice;
       // Cena z grupy JUŻ zawiera papier — satyna/Modigliani nie są osobną

@@ -38,6 +38,7 @@ import {
   updateSurchargeSummary,
   renderPriceResult,
 } from "../viewHelpers";
+import { resolveExpressRate } from "../../core/modifiers";
 
 type BreakdownRow = {
   label: string;
@@ -330,7 +331,7 @@ export const WlepkiView: View = {
 
       cennikPanel.innerHTML = `
         ${blocks}
-        <p class="wlepki-cennik-note">EXPRESS: +${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%.</p>
+        <p class="wlepki-cennik-note">EXPRESS: +${Math.round(resolveExpressRate(0.2) * 100)}%.</p>
       `;
     }
 
@@ -475,7 +476,7 @@ export const WlepkiView: View = {
           ];
 
           if (result.modifiersTotal > 0) {
-            const expressRate = resolveStoredPrice("modifier-express", 0.2);
+            const expressRate = resolveExpressRate(0.2);
             detailsRows.push({
               label: "EXPRESS",
               value: `${Math.round(expressRate * 100)}% × ${formatPLN(result.basePrice)} = ${formatPLN(result.modifiersTotal)}`,

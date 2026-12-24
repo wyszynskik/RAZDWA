@@ -12,6 +12,7 @@ import {
   type ZaproszeniaSztFormat,
   type ZaproszeniaSztMaterial,
 } from "../core/zaproszeniaSzt";
+import { resolveExpressRate } from "../core/modifiers";
 
 const pricingData: any = getPrice("zaproszeniaKreda");
 
@@ -218,7 +219,7 @@ export function calculateZaproszeniaKreda(
   }
 
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-  const expressRate = resolveStoredPrice("modifier-express", pricingData.modifiers.express);
+  const expressRate = resolveExpressRate(pricingData.modifiers.express);
 
   // D-113 (potwierdzone w D-250): cena pozycji = baza × (1 + Modigliani), zaokrąglona
   // do grosza, dopiero potem × (1 + EXPRESS) — tak jak w koszyku. Bez Modigliani
@@ -319,9 +320,7 @@ function calculateZaproszeniaByMaterial(
     const discountRate = isZaproszeniaSztDiscountQty(qty) ? resolveZaproszeniaSztDiscountRate() : 0;
     const discountAmount = parseFloat((basePrice * discountRate).toFixed(2));
     const discountedBasePrice = parseFloat((basePrice - discountAmount).toFixed(2));
-    const expressRate = options.express
-      ? resolveStoredPrice("modifier-express", pricingData.modifiers.express)
-      : 0;
+    const expressRate = options.express ? resolveExpressRate(pricingData.modifiers.express) : 0;
     const totalPriceBeforeSurcharges = parseFloat(
       (discountedBasePrice * (1 + expressRate)).toFixed(2)
     );

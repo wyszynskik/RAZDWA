@@ -65,15 +65,15 @@ export const TOMBSTONE_ALLOWED_CATEGORIES: readonly string[] = [
   "artykuly",
   "uslugi",
   "koperty",
-  // D-232: zakładka dopłat globalnych — tylko zadruk >25% i rabat Zaproszeń
-  // (rodzina `modifiers` poniżej nie łapie stawek papieru ani EXPRESS).
+  // D-232/D-239: zakładka dopłat globalnych — zadruk >25%, rabat Zaproszeń i EXPRESS
+  // (rodzina `modifiers` poniżej nie łapie stawek papieru).
   "modifiers",
 ];
 
 /**
  * D-232: stawki, których NIE wolno usunąć ✕ — papier (satyna, Modigliani,
- * satyna eko) jest częścią ceny wybranego papieru, a EXPRESS ma checkbox w
- * każdym formularzu. Nagrobek takiego klucza w danych (np. z arkusza) jest
+ * satyna eko) jest częścią ceny wybranego papieru. EXPRESS od D-239 jest
+ * usuwalny (tryb znika). Nagrobek takiego klucza w danych (np. z arkusza) jest
  * ignorowany w collectTombstonedKeys, więc stawka dalej się liczy i wiersz
  * zostaje w Ustawieniach.
  */
@@ -81,7 +81,6 @@ export const PROTECTED_RATE_KEYS: readonly string[] = [
   "modifier-satyna",
   "modifier-modigliani",
   "modifier-satyna-eko",
-  "modifier-express",
 ];
 
 export function isTombstoneAllowedForCategory(categoryId: string): boolean {
@@ -151,10 +150,10 @@ const SUPPRESSED_KEY_FAMILIES: Readonly<Record<string, RegExp>> = {
   // doliczane (reguła 2).
   banner: /^banner-(?:powlekany|blockout)-(?:\d+-\d+|\d+\+)$|^banner-oczkowanie$/,
   rollup: /^rollup-\d+x\d+-(?:\d+-\d+|\d+\+)$|^rollup-wymiana-(?:labor|m2)$/,
-  // D-232: tylko dwa klucze z zakładki dopłat globalnych mają ✕ (zadruk >25% i
-  // rabat Zaproszeń). Satyna/Modigliani/satyna eko/EXPRESS oraz modifier-dyn-*
+  // D-232/D-239: klucze z zakładki dopłat globalnych z ✕ (zadruk >25%, rabat
+  // Zaproszeń, EXPRESS). Satyna/Modigliani/satyna eko oraz modifier-dyn-*
   // (osobna ścieżka D-228) nie wchodzą.
-  modifiers: /^modifier-(?:druk-zadruk25|zaproszenia-rabat)$/,
+  modifiers: /^modifier-(?:druk-zadruk25|zaproszenia-rabat|express)$/,
   folia: /^folia-szroniona-(?:owv-)?(?:wydruk|oklejanie)-(?:\d+-\d+|\d+\+)$/,
 };
 

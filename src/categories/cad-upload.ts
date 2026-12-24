@@ -4,11 +4,11 @@ import {
   getFoldPrice,
   resolveCadScanRate,
   isStoredPriceTombstoned,
-  resolveStoredPrice,
   resolveStoredPriceOrNull,
 } from "../core/compat";
 import { money } from "../core/compat";
 import { PDFDocument } from "pdf-lib";
+import { resolveExpressRate } from "../core/modifiers";
 
 export const CAD_PDF_WARN_PAGES = 30;
 export const CAD_PDF_HARD_PAGES = 100;
@@ -204,7 +204,7 @@ export function calculateCadUpload(options: {
  */
 export function applyCadUploadExpress(basePrice: number, expressMode: boolean): number {
   if (!expressMode) return basePrice;
-  return parseFloat((basePrice * (1 + resolveStoredPrice("modifier-express", 0.2))).toFixed(2));
+  return parseFloat((basePrice * (1 + resolveExpressRate(0.2))).toFixed(2));
 }
 
 /**
