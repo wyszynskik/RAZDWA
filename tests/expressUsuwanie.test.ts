@@ -80,7 +80,10 @@ describe("D-239 — ✕ dozwolony tylko dla EXPRESS", () => {
   it("nagrobek z arkusza działa: klucz zbierany, stawka 0, lista przywracania go pokazuje", async () => {
     const ts = await import("../src/core/tombstones");
     const fs = await import("../src/core/factorySurcharges");
-    const prices: PriceMap = { "modifier-express": 0.2, [ts.buildTombstoneKey("modifier-express")]: 1 };
+    const prices: PriceMap = {
+      "modifier-express": 0.2,
+      [ts.buildTombstoneKey("modifier-express")]: 1,
+    };
     expect(ts.collectTombstonedKeys(prices).has("modifier-express")).toBe(true);
     expect(ts.stripTombstonedOriginals(prices)["modifier-express"]).toBeUndefined();
     expect(fs.listRestorableKeys(prices, () => true)).toContain("modifier-express");
