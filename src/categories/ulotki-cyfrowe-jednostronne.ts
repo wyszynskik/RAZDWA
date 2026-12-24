@@ -5,6 +5,7 @@ import { PriceTable, CalculationResult } from "../core/types";
 import { mergeStoredNumericTiers, resolveStoredPrice } from "../core/compat";
 import { finalizeSatynaPrice } from "../core/satynaPricing";
 import { interpolateUlotkiBase } from "../core/ulotkiPricing";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface UlotkiJednostronneOptions {
   qty: number;
@@ -53,7 +54,7 @@ export function getUlotkiJednostronneTable(formatKey: string): PriceTable {
         id: "express",
         name: "TRYB EXPRESS",
         type: "percent",
-        value: resolveStoredPrice("modifier-express", 0.2),
+        value: resolveExpressRate(0.2),
       },
     ],
   };

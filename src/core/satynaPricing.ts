@@ -1,5 +1,6 @@
 import { resolveStoredPrice } from "./compat";
 import { applySurcharges } from "./dynamicSurcharges";
+import { resolveExpressRate } from "./modifiers";
 
 export const SATYNA_RATE_KEY = "modifier-satyna";
 export const SATYNA_RATE_DEFAULT = 0.12;
@@ -36,7 +37,7 @@ export interface SatynaPriceResult {
  */
 export function finalizeSatynaPrice(params: SatynaPriceParams): SatynaPriceResult {
   const satynaRate = resolveStoredPrice(SATYNA_RATE_KEY, SATYNA_RATE_DEFAULT);
-  const expressRate = resolveStoredPrice(EXPRESS_RATE_KEY, EXPRESS_RATE_DEFAULT);
+  const expressRate = resolveExpressRate(EXPRESS_RATE_DEFAULT);
 
   let price = params.base;
   if (params.isSatin) price = price * (1 + satynaRate);

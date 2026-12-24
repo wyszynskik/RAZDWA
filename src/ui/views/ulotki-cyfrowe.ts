@@ -27,6 +27,8 @@ import {
   updatePriceMinimumNotice,
 } from "../viewHelpers";
 import { resolveStoredPrice } from "../../core/compat";
+import { resolveExpressRate } from "../../core/modifiers";
+import { formatExpressPercent } from "../../core/rateLabels";
 
 type BreakdownRow = {
   label: string;
@@ -132,7 +134,7 @@ export const UlotkiCyfroweView: View = {
     const renderBreakdown = (result: any, options: any) => {
       const basePrice = result.basePrice;
       const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
-      const expressRate = resolveStoredPrice("modifier-express", 0.2);
+      const expressRate = resolveExpressRate(0.2);
       const satinAmount = result.isSatin ? parseFloat((basePrice * satinRate).toFixed(2)) : 0;
       const expressAmount = options.express ? parseFloat((basePrice * expressRate).toFixed(2)) : 0;
 
@@ -369,7 +371,7 @@ export const UlotkiCyfroweView: View = {
           sidesLabel,
           paperLabel,
         ];
-        if (currentOptions.express) parts.push("EXPRESS (+20%)");
+        if (currentOptions.express) parts.push(`EXPRESS (+${formatExpressPercent()}%)`);
         const surchargeNames = formatCheckedSurchargeNames(
           "ulotki",
           currentOptions.checkedSurchargeIds ?? []

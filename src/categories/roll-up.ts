@@ -1,17 +1,14 @@
 import { getPrice } from "../services/priceService";
 import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
-import {
-  overrideTiersWithStoredPricesAndRanges,
-  resolveStoredPrice,
-  resolveStoredPriceOrNull,
-} from "../core/compat";
+import { overrideTiersWithStoredPricesAndRanges, resolveStoredPriceOrNull } from "../core/compat";
 import {
   getCombinedMaterials,
   type MaterialDefinition,
   type MaterialTier,
 } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface RollUpOptions {
   format: string;
@@ -86,7 +83,7 @@ export function calculateRollUp(options: RollUpOptions): CalculationResult {
           id: "express",
           name: "EXPRESS",
           type: "percent",
-          value: resolveStoredPrice("modifier-express", 0.2),
+          value: resolveExpressRate(0.2),
         },
       ],
     };
@@ -102,7 +99,7 @@ export function calculateRollUp(options: RollUpOptions): CalculationResult {
           id: "express",
           name: "EXPRESS",
           type: "percent",
-          value: resolveStoredPrice("modifier-express", 0.2),
+          value: resolveExpressRate(0.2),
         },
       ],
     };

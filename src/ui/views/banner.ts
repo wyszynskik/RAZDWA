@@ -4,7 +4,7 @@ import { calculateBanner, resolveStaticBannerTiers } from "../../categories/bann
 import { formatPLN } from "../../core/money";
 import { getPrice } from "../../services/priceService";
 import { resolveStoredPrice, resolveOptionalRate } from "../../core/compat";
-import { formatRateOrDash } from "../../core/rateLabels";
+import { formatRateOrDash, formatRatePercent } from "../../core/rateLabels";
 import { getCombinedMaterials } from "../../core/dynamicMaterials";
 import {
   renderSurchargeCheckboxesHtml,
@@ -23,6 +23,7 @@ import {
   mountInOptionsRegion,
   updateSurchargeSummary,
 } from "../viewHelpers";
+import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
 
 type BreakdownRow = {
   label: string;
@@ -135,7 +136,7 @@ export const BannerView: View = {
 
       legend.innerHTML = `
         ${rows}
-        <div class="hint" style="margin-top:8px;">Oczkowanie: ${formatRateOrDash("banner-oczkowanie", 2.5)}/m², EXPRESS: +${Math.round(resolveStoredPrice("modifier-express", 0.2) * 100)}%</div>
+        <div class="hint" style="margin-top:8px;">Oczkowanie: ${formatRateOrDash("banner-oczkowanie", 2.5)}/m²${isExpressAvailable() ? `, EXPRESS: +${formatRatePercent(resolveExpressRate(0.2))}%` : ""}</div>
       `;
     };
 
@@ -197,7 +198,7 @@ export const BannerView: View = {
       const oczkowanieRate = oczkowanieModifier
         ? resolveOptionalRate("banner-oczkowanie", oczkowanieModifier.value)
         : 0;
-      const expressRate = expressModifier?.value ?? 0;
+      const expressRate = expressModifier ? resolveExpressRate(expressModifier.value) : 0;
       const oczkowanieCost = options.oczkowanie
         ? parseFloat((result.effectiveQuantity * oczkowanieRate).toFixed(2))
         : 0;

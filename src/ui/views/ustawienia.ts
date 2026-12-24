@@ -2702,13 +2702,14 @@ Usunie też z: ${otherTabs.join(", ")}.`
   return `Opcja „${label}” będzie niedostępna dla klientów, dopóki jej nie przywrócisz.${also}`;
 }
 
-/** Klucze usuwalne ✕ w tym zadaniu (D-232, pkt 1 założeń) — mają okno „opcja niedostępna”. */
+/** Klucze usuwalne ✕ (D-232, pkt 1 założeń; EXPRESS od D-239) — mają okno „opcja niedostępna”. */
 const D232_OPTION_KEYS: readonly string[] = [
   "modifier-druk-zadruk25",
   "wlepki-modifier-mocny-klej",
   "wlepki-modifier-arkusze",
   "wlepki-modifier-pojedyncze",
   "modifier-zaproszenia-rabat",
+  "modifier-express",
 ];
 
 /** Zakładki (poza `exceptCategoryId`), w których ta sama pozycja jest widoczna. */

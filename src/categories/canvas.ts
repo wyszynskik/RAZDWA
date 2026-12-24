@@ -1,14 +1,10 @@
 ﻿import { calculatePrice } from "../core/pricing";
 import { CalculationResult, PriceTable } from "../core/types";
 import { getPrice } from "../services/priceService";
-import {
-  isStoredPriceTombstoned,
-  resolveStoredPrice,
-  resolveStoredPriceOrNull,
-} from "../core/compat";
+import { isStoredPriceTombstoned, resolveStoredPriceOrNull } from "../core/compat";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
-import { withResolvedExpress } from "../core/modifiers";
+import { withResolvedExpress, resolveExpressRate } from "../core/modifiers";
 
 export interface CanvasOptions {
   modeId: "framed" | "unframed" | "m2-unframed";
@@ -290,9 +286,7 @@ export function calculateCanvas(options: CanvasOptions): CanvasResult {
       const frameCostUnit = needsBorder ? parseFloat((perimeterCm * borderRate).toFixed(2)) : 0;
       const unitPrice = parseFloat((printCostUnit + frameCostUnit).toFixed(2));
       const qty = Math.max(1, options.quantity);
-      const expressMultiplier = options.express
-        ? 1 + resolveStoredPrice("modifier-express", 0.2)
-        : 1;
+      const expressMultiplier = options.express ? 1 + resolveExpressRate(0.2) : 1;
       const totalPriceBeforeSurcharges = parseFloat(
         (unitPrice * qty * expressMultiplier).toFixed(2)
       );

@@ -11,6 +11,7 @@ import {
   type VoucheryFormat,
   type VoucheryPaperPoint,
 } from "../core/voucheryPaperTables";
+import { resolveExpressRate } from "../core/modifiers";
 
 export type VoucheryVariantSource = "grupa" | "a4";
 
@@ -177,7 +178,7 @@ export function quoteVouchery(options: VoucheryOptions): any {
       : null;
 
   if (groupBase !== null) {
-    const expressRate = resolveStoredPrice("modifier-express", 0.2);
+    const expressRate = resolveExpressRate(0.2);
     // D-113: baza z grupy → dopłaty globalne → EXPRESS mnożnikiem na końcu.
     let price = applySurcharges("vouchery", groupBase, options.checkedSurchargeIds ?? []);
     if (options.express) {
@@ -211,7 +212,7 @@ export function quoteVouchery(options: VoucheryOptions): any {
 
   const satinRate = resolveStoredPrice("modifier-satyna", 0.12);
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
-  const expressRate = resolveStoredPrice("modifier-express", 0.2);
+  const expressRate = resolveExpressRate(0.2);
 
   let materialModifiersTotal = 0;
 

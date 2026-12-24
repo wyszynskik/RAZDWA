@@ -162,14 +162,15 @@
             <small class="field-hint" id="basketAdjustNote" style="display:block;margin-top:6px;" aria-live="polite" hidden></small>
           </div>
 
-          <div class="order-row order-row--express" style="margin-top: 10px;">
+          <div class="order-row order-row--express" id="globalExpressRow" style="margin-top: 10px;">
             <div class="express-toggle-wrap">
               <input type="checkbox" id="globalExpress">
-              <label for="globalExpress"> Tryb EXPRESS (+20%)</label>
+              <label for="globalExpress"> Tryb EXPRESS<span id="globalExpressPct"> (+<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%)</span></label>
             </div>
             <div id="globalExpressSummary" class="express-summary">Dop&#x142;ata: 0,00 z&#x142;</div>
           </div>
-          <small class="field-hint" style="margin-left:2px;">Priorytetowa realizacja w 24&nbsp;h. Do sumy zamówienia doliczane jest +20%.</small>
+          <small class="field-hint" id="globalExpressHint" style="margin-left:2px;">Priorytetowa realizacja w 24&nbsp;h. Do sumy zamówienia doliczane jest +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%.</small>
+          <small class="field-hint" id="globalExpressFrozenNote" style="margin-left:2px; display:none;">EXPRESS usuni&#x119;ty z cennika &#x2014; mo&#x17C;na tylko wy&#x142;&#x105;czy&#x107;.</small>
 
           <div class="summary-adjustments" aria-label="Rabat i doliczenie">
             <div class="summary-adjustment-col">

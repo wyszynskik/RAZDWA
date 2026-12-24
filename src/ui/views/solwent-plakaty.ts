@@ -15,6 +15,7 @@ import {
 } from "../../core/dynamicSurcharges";
 import { escapeHtml } from "../../core/validation";
 import { hydrateRateLabels } from "../../core/rateLabels";
+import { isExpressAvailable } from "../../core/modifiers";
 import {
   setFieldHint,
   flashFieldHints,
@@ -105,7 +106,7 @@ export const SolwentPlakatyView: View = {
           </div>
           <div class="legend-badges">
             <span class="legend-badge"><strong>Minimum:</strong> 1 m²</span>
-            <span class="legend-badge"><strong>EXPRESS:</strong> +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</span>
+            ${isExpressAvailable() ? `<span class="legend-badge"><strong>EXPRESS:</strong> +<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>%</span>` : ""}
           </div>
         </div>
         ${materials

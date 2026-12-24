@@ -13,6 +13,7 @@ import {
 import { getWlepkiGroupKeyBase } from "../core/wlepkiWizard";
 import { getCombinedMaterials, type MaterialDefinition } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 /**
  * Wynik wyceny m² — jak CalculationResult, ale basePrice/tierPrice/totalPrice
@@ -195,7 +196,7 @@ export function calculateWlepki(input: WlepkiCalculation): WlepkiM2Result {
     tiers: tiersForCalc,
     modifiers: tableData.modifiers.map((m: any) => {
       if (m.id === "express") {
-        return { ...m, value: resolveStoredPrice("modifier-express", m.value) };
+        return { ...m, value: resolveExpressRate(m.value) };
       }
       const modKey = `wlepki-modifier-${m.id.replace(/_/g, "-")}`;
       // D-232: opcja z ✕ jest niedostępna (0), nigdy nie wraca do literału z kodu.
@@ -362,7 +363,7 @@ export function calculateWlepkiSzt(input: WlepkiSztCalculation): WlepkiSztResult
   if (input.express) {
     const expressMod = (tableData.modifiers ?? []).find((m: any) => m.id === "express");
     if (expressMod) {
-      const expressValue = resolveStoredPrice("modifier-express", expressMod.value);
+      const expressValue = resolveExpressRate(expressMod.value);
       modifiersTotal = parseFloat((basePrice * expressValue).toFixed(2));
       appliedModifiers.push("EXPRESS");
     }

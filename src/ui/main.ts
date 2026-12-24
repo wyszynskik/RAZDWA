@@ -24,7 +24,13 @@ import { artykulyBiuroweCategory } from "../categories/artykuly-biurowe";
 import { uslugiCategory } from "../categories/uslugi";
 import { offsetCategory } from "../categories/offset";
 import { formatPLN } from "../core/money";
-import { EXPRESS_RATE, getExpressRate } from "../core/modifiers";
+import {
+  getExpressRate,
+  isExpressAvailable,
+  resolveExpressRate,
+  resolveNewItemExpress,
+  sumExpressSurcharge,
+} from "../core/modifiers";
 import { Cart } from "../core/cart";
 import {
   customerDraftKey,
@@ -75,6 +81,7 @@ import { runMigrationIfNeeded } from "../services/priceMigrator";
 import { withConfigDirtySuppressed } from "../services/configSyncState";
 import { runSubgroupOrderMigrationIfNeeded } from "../services/subgroupOrderMigration";
 import { hasCachedPrices } from "../core/compat";
+import { hydrateRateLabels } from "../core/rateLabels";
 import { reconcilePriceStore } from "../services/priceStoreSync";
 import {
   startCatalogWatcher,
@@ -747,6 +754,50 @@ async function downloadOrderPdf(
   }
 }
 
+// Ostatnia wartość „Realizacji” innej niż Express — wraca po wyłączeniu EXPRESS.
+let prevNonExpressPriority: string = "Normalny";
+
+/**
+ * D-239: widoczność przełącznika EXPRESS i opcji „Express” w „Realizacji”
+ * wynika ze STANU: dostępności (brak ✕) oraz zawartości koszyka (zamrożone
+ * pozycje EXPRESS po ✕), nie z zapisanego szkicu. Po ✕ bez takich pozycji
+ * przełącznik znika, a „Realizacja” wraca do poprzedniej wartości.
+ */
+function syncExpressAvailability(): void {
+  const available = isExpressAvailable();
+  const hasFrozen = cart.getItems().some((i) => i.isExpress);
+  const show = available || hasFrozen;
+  const setDisplay = (id: string, visible: boolean) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = visible ? "" : "none";
+  };
+  setDisplay("globalExpressRow", show);
+  setDisplay("globalExpressHint", available);
+  setDisplay("globalExpressPct", available);
+  setDisplay("globalExpressFrozenNote", !available && hasFrozen);
+  const cb = document.getElementById("globalExpress") as HTMLInputElement | null;
+  const priority = document.getElementById("custPriority") as HTMLSelectElement | null;
+  const option = priority?.querySelector<HTMLOptionElement>('option[value="Express"]');
+  if (option) {
+    option.hidden = !show;
+    option.disabled = !show;
+  }
+  if (available || !cb) return;
+  if (hasFrozen) {
+    cb.checked = true;
+    if (priority && priority.value !== "Express") {
+      prevNonExpressPriority = priority.value || prevNonExpressPriority;
+      priority.value = "Express";
+    }
+  } else {
+    cb.checked = false;
+    if (priority && priority.value === "Express") {
+      priority.value = prevNonExpressPriority || "Normalny";
+    }
+  }
+  document.getElementById("orderSummary")?.classList.toggle("is-express", cb.checked);
+}
+
 function updateCartUI() {
   const listEl = document.getElementById("basketList");
   const totalEl = document.getElementById("basketTotal");
@@ -754,6 +805,7 @@ function updateCartUI() {
   if (!listEl || !totalEl) return;
 
   const items = cart.getItems();
+  syncExpressAvailability();
 
   if (items.length === 0) {
     listEl.innerHTML = `
@@ -844,13 +896,8 @@ function updateCartUI() {
   ) as HTMLElement | null;
   if (globalExpressSummary) {
     const expressEnabled = !!globalExpress?.checked;
-    const expressSurcharge = cart
-      .getItems()
-      .filter((i) => i.isExpress)
-      .reduce(
-        (s, i) => s + parseFloat((i.totalPrice - i.totalPrice / (1 + EXPRESS_RATE)).toFixed(2)),
-        0
-      );
+    // D-239: suma dopłat z pozycji (każda ze swoją zamrożoną stawką), nie stała stawka.
+    const expressSurcharge = sumExpressSurcharge(cart.getItems());
 
     globalExpressSummary.innerText = `Dopłata: ${formatPLN(expressSurcharge)}`;
     globalExpressSummary.classList.toggle("is-active", expressEnabled && expressSurcharge > 0);
@@ -1333,7 +1380,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const getCtx = (): ViewContext => ({
     cart: {
-      addItem: (item, gate) => {
+      addItem: (itemIn, gate) => {
+        // D-239: po ✕ nowa pozycja nigdy nie jest EXPRESS. Widok zamontowany przed ✕
+        // mógł policzyć cenę z dopłatą — odrzucamy zamiast po cichu „naprawiać”.
+        if (itemIn.isExpress && !isExpressAvailable()) {
+          showToast("EXPRESS został usunięty z cennika — odśwież widok i dodaj ponownie.", "error");
+          return;
+        }
+        const item = itemIn;
         const enriched =
           item.isExpress && item.expressRate == null
             ? {
@@ -1360,7 +1414,11 @@ document.addEventListener("DOMContentLoaded", () => {
       },
     },
     addToBasket: (item, gate) => {
-      const cartItem = buildLegacyBasketCartItem(item, globalExpress.checked, getExpressRate());
+      const cartItem = buildLegacyBasketCartItem(
+        item,
+        resolveNewItemExpress(globalExpress.checked),
+        getExpressRate()
+      );
       if (!passesCartGate(gate, cartItem.category)) return;
       if (!isAcceptableItemPrice(cartItem.unitPrice, cartItem.totalPrice)) {
         rejectInvalidItemPrice(cartItem.category);
@@ -1370,7 +1428,7 @@ document.addEventListener("DOMContentLoaded", () => {
       updateCartUI();
       showToast("Dodano do koszyka", "cart");
     },
-    expressMode: globalExpress.checked,
+    expressMode: globalExpress.checked && isExpressAvailable(),
     updateLastCalculated: (_price, _hint) => {
       // Intentionally no-op. Podsumowanie pokazuje wyłącznie sumę koszyka.
     },
@@ -1482,7 +1540,6 @@ document.addEventListener("DOMContentLoaded", () => {
     eventEmitter.emit("prices-updated", { timestamp: Date.now() });
   });
 
-  let prevNonExpressPriority: string = "Normalny";
   let isApplyingExpress = false;
 
   const isExpressActive = (): boolean => {
@@ -1502,11 +1559,15 @@ document.addEventListener("DOMContentLoaded", () => {
     // async initLogic() (np. CAD Upload czeka na fetch przed podpięciem
     // listenerów) nakładające się montowania zostawiały zduplikowane
     // listenery na checkboxach "zaznacz wszystkie".
-    router.handleRoute().catch(() => {});
+    // Po ✕ ctx.expressMode jest zawsze false — przemontowanie tylko skasowałoby formularz.
+    if (isExpressAvailable()) router.handleRoute().catch(() => {});
   };
 
   const setExpressMode = (on: boolean, _source: "global" | "priority" | "init"): void => {
     if (isApplyingExpress) return;
+    // D-239: po ✕ tryb można tylko wyłączyć; włączenie nie ma wpływu, gdy w
+    // koszyku nie ma zamrożonych pozycji EXPRESS (szkic, strażnik wysyłki, init).
+    if (on && !isExpressAvailable() && !cart.getItems().some((i) => i.isExpress)) on = false;
     // Wywołania "init" tylko synchronizują stan przy starcie strony —
     // jeśli i tak niczego nie zmieniają, pomijamy render (uniknięcie
     // zbędnego re-mountu bieżącego widoku na każdym załadowaniu strony).
@@ -2624,6 +2685,10 @@ document.addEventListener("DOMContentLoaded", () => {
   if (restoredPriorityEl) {
     setExpressMode(restoredPriorityEl.value === "Express", "init");
   }
+  // D-239: szkic z „Express” po ✕ → „Normalny”; zamrożone pozycje w koszyku → przełącznik
+  // wynika z koszyka, nie ze szkicu (także po wygaśnięciu szkicu).
+  syncExpressAvailability();
+  hydrateRateLabels(document.getElementById("orderSummary") ?? document);
   for (const id of DRAFT_FIELD_IDS) {
     const el = document.getElementById(id) as
       | HTMLInputElement
@@ -2700,6 +2765,25 @@ document.addEventListener("DOMContentLoaded", () => {
 
   renderCatalogSyncNote();
   eventEmitter.on("prices-updated", () => renderCatalogSyncNote());
+
+  // D-239: zmiana stawki / ✕ / przywrócenie EXPRESS bez przeładowania. Przemontowanie
+  // widoku tylko przy zmianie DOSTĘPNOŚCI (ctx.expressMode, podpowiedzi, legendy);
+  // sama zmiana stawki odświeża etykiety i „Dopłatę”, a widoki liczą na bieżąco.
+  let lastExpressAvailable = isExpressAvailable();
+  let lastExpressRate = resolveExpressRate();
+  eventEmitter.on("prices-updated", () => {
+    const available = isExpressAvailable();
+    const rate = resolveExpressRate();
+    if (available === lastExpressAvailable && rate === lastExpressRate) return;
+    const availabilityChanged = available !== lastExpressAvailable;
+    lastExpressAvailable = available;
+    lastExpressRate = rate;
+    hydrateRateLabels(document.getElementById("orderSummary") ?? document);
+    if (availabilityChanged) {
+      updateCartUI();
+      router.handleRoute().catch(() => {});
+    } else updateCartUI();
+  });
 
   (async () => {
     const STARTUP_SYNC_TTL_MS = 4 * 60 * 60 * 1000;

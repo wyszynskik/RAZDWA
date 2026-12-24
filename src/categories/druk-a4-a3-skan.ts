@@ -3,6 +3,7 @@ import { calculateSimplePrint, calculateSimpleScan } from "../core/compat-logic"
 import { getPRICE, resolveStoredPrice, resolveOptionalRate } from "../core/compat";
 import { getPrice } from "../services/priceService";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface DrukA4A3SkanOptions {
   mode: "bw" | "color";
@@ -93,7 +94,7 @@ export function calculateDrukA4A3Skan(
   const baseTotal = printResult.grandTotal + scanResult.total + stickerPrice + sleevePrice;
   let finalTotal = baseTotal;
   if (options.express) {
-    finalTotal = baseTotal * (1 + resolveStoredPrice("modifier-express", 0.2));
+    finalTotal = baseTotal * (1 + resolveExpressRate(0.2));
   }
   finalTotal = applySurcharges(
     "druk-a4-a3",
@@ -239,7 +240,7 @@ export const drukA4A3Category: CategoryModule = {
         <div class="form-group">
           <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
             <input type="checkbox" id="express" style="width: 20px; height: 20px;">
-            <div>Tryb EXPRESS (+20% do całości)</div>
+            <div>Tryb EXPRESS (+<span data-rate-key="modifier-express" data-rate-default="0.2">20</span>% do całości)</div>
           </label>
         </div>
 

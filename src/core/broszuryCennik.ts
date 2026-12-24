@@ -14,9 +14,10 @@
  * i nigdy nie sięgamy do innego papieru/formatu/liczby stron (D-102).
  */
 
-import { getDefaultPricesMap, getInterpolatedPrice, resolveStoredPrice } from "./compat";
+import { getDefaultPricesMap, getInterpolatedPrice } from "./compat";
 import { applySurcharges } from "./dynamicSurcharges";
 import { buildTombstoneKey, isTombstoned } from "./tombstones";
+import { resolveExpressRate } from "./modifiers";
 
 export const BROSZURY_CATEGORY_ID = "broszury-katalogi";
 export const BROSZURY_KEY_PREFIX = "broszury-katalogi-";
@@ -273,9 +274,7 @@ export function quoteBroszury(
     ctx.applySurcharges ??
     ((base: number, ids: string[]) => applySurcharges(BROSZURY_CATEGORY_ID, base, ids));
   const afterSurcharges = round2(surcharge(basePrice, input.surchargeIds));
-  const expressRate = input.express
-    ? (ctx.expressRate ?? resolveStoredPrice("modifier-express", 0.2))
-    : 0;
+  const expressRate = input.express ? (ctx.expressRate ?? resolveExpressRate(0.2)) : 0;
   const expressCost = input.express ? round2(afterSurcharges * expressRate) : 0;
   const totalPrice = round2(afterSurcharges + expressCost);
   return {

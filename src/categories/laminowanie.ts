@@ -14,6 +14,7 @@ import {
   type MaterialTier,
 } from "../core/dynamicMaterials";
 import { applySurcharges } from "../core/dynamicSurcharges";
+import { resolveExpressRate } from "../core/modifiers";
 
 export interface LaminowanieOptions {
   qty: number;
@@ -80,7 +81,7 @@ export function getLaminowanieTable(formatKey: string): PriceTable {
         id: "express",
         name: "TRYB EXPRESS",
         type: "percent",
-        value: resolveStoredPrice("modifier-express", 0.2),
+        value: resolveExpressRate(0.2),
       },
     ],
   };

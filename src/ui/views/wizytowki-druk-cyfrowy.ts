@@ -9,7 +9,6 @@ import {
 } from "../../core/compat-logic";
 import {
   EXPRESS_RATE_DEFAULT,
-  EXPRESS_RATE_KEY,
   SATYNA_RATE_DEFAULT,
   SATYNA_RATE_KEY,
 } from "../../core/satynaPricing";
@@ -22,6 +21,7 @@ import {
 import { autoCalc } from "../autoCalc";
 import { getPrice } from "../../services/priceService";
 import { parseNumericInput } from "../../core/numericInput";
+import { resolveExpressRate } from "../../core/modifiers";
 import {
   setFieldHint,
   flashFieldHints,
@@ -185,7 +185,7 @@ function formatExpressLabel(expressRate: number = EXPRESS_RATE_DEFAULT): string 
 // Stawki czytane przy każdym użyciu — zmiana po prices-updated ma być widoczna
 // bez przeładowania strony (wcześniej: raz przy montażu widoku).
 const readSatinRate = (): number => resolveStoredPrice(SATYNA_RATE_KEY, SATYNA_RATE_DEFAULT);
-const readExpressRate = (): number => resolveStoredPrice(EXPRESS_RATE_KEY, EXPRESS_RATE_DEFAULT);
+const readExpressRate = (): number => resolveExpressRate(EXPRESS_RATE_DEFAULT);
 
 /** Wiersze legendy: pusta tabela → jeden wiersz z „—” w każdej komórce (D-102). */
 function legendRowsHtml(rows: string[], columns: number): string {
