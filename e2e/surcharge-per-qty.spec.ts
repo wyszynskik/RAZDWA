@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
 
 /**
  * REGRESJA dryfu GAS: wdrożony Code.gs ma 16 kolumn wariantów i nie zapisuje
@@ -72,21 +73,10 @@ async function installGasMock(
           originalRemoveItem.call(this, key);
         };
       }
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.register = () =>
-          Promise.resolve({
-            installing: null,
-            waiting: null,
-            active: null,
-            addEventListener() {},
-            removeEventListener() {},
-            unregister: () => Promise.resolve(true),
-          } as unknown as ServiceWorkerRegistration);
-      }
-      window.location.reload = () => {};
     },
     { url: GAS_URL, isAdmin: admin }
   );
+  await blockReloads(context);
 
   await context.route(/script\.google\.com.*action=getRevision/, (route) =>
     route.fulfill({
@@ -215,7 +205,9 @@ async function openWlepki(page: Page, mode: "m2" | "szt"): Promise<void> {
   if (mode === "m2") {
     await page.selectOption("#wlepki-group", "wlepki_polipropylen");
     await page.fill("#wlepki-area", "2");
-    await expect(page.locator("#wlepki-result")).toBeVisible();
+    // Przeliczenie po wpisie ma 120 ms opóźnienia; do tego czasu widać wynik dla domyślnego 1 m²,
+    // więc toBeVisible trafiłoby w stary wynik i test odczytałby "before" za wcześnie.
+    await expect.poll(() => totalFromResult(page)).toBeCloseTo(100, 2);
   } else {
     await page.selectOption("#wlepki-mode", "szt");
   }
@@ -288,6 +280,9 @@ test("zł × ilość: edycja kwoty 5→6 i etykiety; ✕ znika wszędzie", async
   await addPerQtyViaUi(admin.page);
   await admin.page.click("#btn-save");
   await expect.poll(() => state.variants.some((v) => v.key === VARIANT_KEY)).toBe(true);
+  // Mock dostaje zapis wcześniej, niż UI go kończy; do końca zapisu aplikacja blokuje edycję alertem,
+  // a #btn-save odblokowuje dopiero w finally.
+  await expect(admin.page.locator("#btn-save")).toBeEnabled();
 
   await admin.page.evaluate(() => {
     document.querySelector<HTMLDetailsElement>("#add-surcharge-group")?.setAttribute("open", "");
@@ -299,6 +294,7 @@ test("zł × ilość: edycja kwoty 5→6 i etykiety; ✕ znika wszędzie", async
   await expect(listRowOf(admin.page)).toContainText("6,00 zł × Liczba wzorów");
   await admin.page.click("#btn-save");
   await expect.poll(() => state.prices[`modifier-dyn-${SURCHARGE_ID}`]).toBe(6);
+  await expect(admin.page.locator("#btn-save")).toBeEnabled();
 
   const fresh = await browser.newContext();
   await installGasMock(fresh, state, false);

@@ -1,4 +1,6 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
+import { toggleExpressAndWaitForRemount } from "./helpers/expressRemount";
 
 /**
  * D-249: spójne ceny — Ulotki (interpolacja), Bindowanie plastik (wiersz = kartki,
@@ -187,6 +189,7 @@ async function newAdminPage(
 }
 
 test("Ulotki A4: 60 szt. jednostronne = 145,40; 700 szt. dwustronne = 999,60", async ({ page }) => {
+  await blockReloads(page);
   await page.goto("/#/ulotki-cyfrowe");
   await page.selectOption("#u-format", "A4");
   await page.selectOption("#u-qty", "60");
@@ -199,6 +202,7 @@ test("Ulotki A4: 60 szt. jednostronne = 145,40; 700 szt. dwustronne = 999,60", a
 test("Bindowanie plastik (spirala): 51 szt. × 10 kartek = 255,00; 1 szt. × 60 kartek = 9,00", async ({
   page,
 }) => {
+  await blockReloads(page);
   await page.goto("/#/laminowanie");
   await page.click('.lam-tab-btn[data-tab="bindowanie"]');
   await page.fill("#bind-qty", "51");
@@ -289,7 +293,7 @@ test("EXPRESS z dopłatą stałą: formularz = włączenie w koszyku, wyłączen
   await expect.poll(basket).toBeCloseTo(noExpress, 2);
 
   // Włączenie EXPRESS w koszyku: (baza + 20) × 1,2.
-  await page.locator("#globalExpress").check();
+  await toggleExpressAndWaitForRemount(page, true, "#wf-width");
   await expect.poll(basket).toBeCloseTo(noExpress * 1.2, 2);
   const basketExpress = await basket();
 
