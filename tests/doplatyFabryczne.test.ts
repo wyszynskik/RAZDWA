@@ -257,13 +257,8 @@ describe("D-232 — trwałe ✕ pięciu dopłat fabrycznych (macierz)", () => {
   });
 });
 
-describe("D-232 — stawki papieru i EXPRESS nie mają ✕, nagrobek ignorowany", () => {
-  const PROTECTED = [
-    "modifier-satyna",
-    "modifier-modigliani",
-    "modifier-satyna-eko",
-    "modifier-express",
-  ];
+describe("D-232 — stawki papieru nie mają ✕, nagrobek ignorowany (EXPRESS usuwalny od D-239)", () => {
+  const PROTECTED = ["modifier-satyna", "modifier-modigliani", "modifier-satyna-eko"];
   beforeEach(() => stubStorage());
   afterEach(() => {
     storage = {};
@@ -328,7 +323,7 @@ describe("D-232 — rejestr „Dopłaty i opcje fabryczne”", () => {
           `${opt.key}: ✕ musi mieć rodzinę nagrobka w swojej zakładce`
         ).toBe(true);
       } else {
-        expect(s.fs.isProtectedRateKey(opt.key) || opt.key === "modifier-express").toBe(true);
+        expect(s.fs.isProtectedRateKey(opt.key)).toBe(true);
       }
     }
     // Opcje doliczane z D-231 (reguła 2) są w rejestrze jako usuwalne, kwotowe.
