@@ -7789,7 +7789,11 @@ export const UstawieniaView: View = {
       const totalPrice = price.state === "ok" ? price.value : null;
       if (unitEl) {
         const line =
-          basis === "total-qty" && qtyShown && parsedQty.ok && totalPrice !== null
+          basis === "total-qty" &&
+          qtyShown &&
+          parsedQty.ok &&
+          totalPrice !== null &&
+          !addBtn?.title.startsWith("Kalkulator nie użyje")
             ? formatUnitPriceLine(totalPrice, parsedQty.qty)
             : null;
         unitEl.textContent = line ?? "";

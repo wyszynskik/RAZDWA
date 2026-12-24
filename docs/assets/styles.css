@@ -4805,3 +4805,11 @@ details[open] > .settings-wizard-header--collapsible::after {
   align-items: flex-start;
   margin-top: 4px;
 }
+
+/* D-246: przyciski okna pytania „Zmienić cenę?”. */
+.kreator-confirm-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
