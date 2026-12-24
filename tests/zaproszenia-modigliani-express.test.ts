@@ -50,7 +50,7 @@ describe("Zaproszenia Modigliani + EXPRESS — przykłady (D-250)", () => {
     ["DL", 24, 1, false, 70.0, 72.0],
     ["A6", 100, 1, true, 162.4, 167.04],
   ])("%s %i szt., strony %i, składane %s: %f → %f", (format, qty, sides, folded, before, after) => {
-    expect(total(format, qty, sides, folded, false)).toBeCloseTo(before / 1.4 * 1.2, 2);
+    expect(total(format, qty, sides, folded, false)).toBeCloseTo((before / 1.4) * 1.2, 2);
     expect(total(format, qty, sides, folded, true)).toBe(after);
   });
 });

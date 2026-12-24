@@ -220,11 +220,19 @@ export function calculateZaproszeniaKreda(
   const modiglianiRate = resolveStoredPrice("modifier-modigliani", 0.2);
   const expressRate = resolveStoredPrice("modifier-express", pricingData.modifiers.express);
 
-  let multiplier = 1;
-  if (options.isModigliani) multiplier += modiglianiRate;
-  if (options.express) multiplier += expressRate;
-
-  const totalPriceBeforeSurcharges = parseFloat((basePrice * multiplier).toFixed(2));
+  // D-113 (potwierdzone w D-250): cena pozycji = baza × (1 + Modigliani), zaokrąglona
+  // do grosza, dopiero potem × (1 + EXPRESS) — tak jak w koszyku. Bez Modigliani
+  // wyrażenie jest dosłownie takie jak dotąd.
+  let totalPriceBeforeSurcharges: number;
+  if (options.isModigliani) {
+    const itemPrice = parseFloat((basePrice * (1 + modiglianiRate)).toFixed(2));
+    totalPriceBeforeSurcharges = options.express
+      ? parseFloat((itemPrice * (1 + expressRate)).toFixed(2))
+      : itemPrice;
+  } else {
+    const multiplier = options.express ? 1 + expressRate : 1;
+    totalPriceBeforeSurcharges = parseFloat((basePrice * multiplier).toFixed(2));
+  }
   const totalPrice = parseFloat(
     applySurcharges(
       "zaproszenia",
