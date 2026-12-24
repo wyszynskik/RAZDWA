@@ -44,6 +44,20 @@ function overlaps(a: { min: number; max: number | null }, b: { min: number; max:
   );
 }
 
+/** Czy klucz należy do rodziny zakresów kategorii (kształt `{grupa}-{od}-{do}` / `{od}+`). */
+export function isRangeFamilyKey(categoryId: string, key: string): boolean {
+  return parseRangeKey(categoryId, key) !== null;
+}
+
+/**
+ * Czy prefiks (`{grupa}-`) jest grupą zakresów kategorii. Wpisanie w nią ilości
+ * sztuk daje klucz `{grupa}-{ilość}`, którego czytnik zakresów nie czyta.
+ */
+export function isRangeGroupPrefix(categoryId: string, prefix: string): boolean {
+  const group = RANGE_GROUP_PREFIX[categoryId];
+  return Boolean(group) && new RegExp(`^(?:${group})-$`).test(prefix);
+}
+
 export type RangeKeyEvaluation = { ok: true } | { ok: false; message: string };
 
 /**

@@ -354,9 +354,12 @@ export function interpolatePrice(qty: number, tiers: any[]): number {
   );
 }
 
+/** Najmniejsza ilość, którą czyta kreda Dużego Canona (dopisane niżej są pomijane, D-245). */
+export const DUZY_CANON_MIN_QTY = 10;
+
 const DUZY_CANON_TABLE = {
   unit: "szt",
-  minQty: 10,
+  minQty: DUZY_CANON_MIN_QTY,
   maxQty: 200,
   variants: [
     {

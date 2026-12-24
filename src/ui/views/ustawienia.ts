@@ -50,12 +50,14 @@ import {
 } from "../../core/variantKeys";
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
+import { resolveAddPlacement } from "../../core/addPlacement";
 import {
   describeExistingPriceRefusal,
   evaluateExistingPrice,
   mergeEffectiveDefinitions,
   collectTiersByKeyShape,
   describeNeighbourWarning,
+  describePlacement,
   formatUnitPriceLine,
   parseQuantityInput,
   priceFieldLabel,
@@ -6694,6 +6696,8 @@ export const UstawieniaView: View = {
                   <div id="new-price-warning" class="kreator-warning" role="status" hidden></div>
                 </label>
 
+                <div id="new-price-placement" class="kreator-placement" role="status" hidden></div>
+
                 <label class="settings-field">
                   <span class="settings-action-label">5. Opis legendy — opcjonalnie</span>
                   <input id="new-price-legend" type="text" class="settings-input" placeholder="np. opis widoczny w cenniku">
@@ -6704,7 +6708,7 @@ export const UstawieniaView: View = {
                   <code id="key-preview-value" class="settings-key-preview-code"></code>
                 </div>
 
-                <button id="btn-add-row" type="button" class="btn-success settings-action-btn">+ Dodaj wariant</button>
+                <button id="btn-add-row" type="button" class="btn-success settings-action-btn" aria-describedby="new-price-placement">+ Dodaj wariant</button>
               </details>
 
               <hr class="settings-divider">
@@ -7486,7 +7490,84 @@ export const UstawieniaView: View = {
       const subgroupInput = container.querySelector<HTMLInputElement>("#new-price-subgroup");
       updateAddTargetBar(container, categorySelect, prefixSelect, subgroupInput);
       updateQtyFieldError(container);
+      updatePlacementBox();
       updatePricePresentation();
+    }
+
+    // D-246 F: jedno zdanie „gdzie się pojawi” przed dodaniem; „kalkulator nie
+    // użyje tej ceny” blokuje przycisk (powód widać w ramce, bez najeżdżania).
+    function updatePlacementBox(): void {
+      const box = container.querySelector<HTMLElement>("#new-price-placement");
+      const addBtn = container.querySelector<HTMLButtonElement>("#btn-add-row");
+      if (!box) return;
+      const hide = (): void => {
+        box.hidden = true;
+        box.textContent = "";
+        box.className = "kreator-placement";
+      };
+      const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
+      const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
+      if (!categorySelect || !prefixSelect || prefixSelect.options.length === 0) return hide();
+      if (isSubgroupPlaceholderSelected(prefixSelect)) return hide();
+      const categoryId = categorySelect.value;
+      const pickedPrefix = prefixSelect.value;
+      // Kreatory z własną walidacją (Canvas, Wlepki, Broszury, Zaproszenia za sztukę)
+      // sprawdzają swoje przypadki same — tu bez zdania.
+      if (
+        (categoryId === "canvas" && isCanvasSizeWizardPrefix(pickedPrefix)) ||
+        categoryId === "wlepki" ||
+        (categoryId === "broszury-katalogi" && parseBroszuryPrefix(pickedPrefix) !== null) ||
+        (categoryId === "zaproszenia" && parseZaproszeniaSztPrefix(pickedPrefix) !== null)
+      ) {
+        return hide();
+      }
+      const scheme = resolveFormCalcScheme(
+        categoryId,
+        pickedPrefix,
+        container.querySelector<HTMLSelectElement>("#new-subgroup-scheme")?.value ?? "",
+        getEffectiveVariantDefinitions()
+      );
+      const isCustom = isCustomSubgroupSelection(categoryId, pickedPrefix);
+      const useQtyMode = resolveUseQtyMode(categoryId, isCustom, scheme, pickedPrefix);
+      const parsedQty = parseQuantityInput(
+        container.querySelector<HTMLInputElement>("#new-price-qty")?.value ?? ""
+      );
+      const label =
+        container.querySelector<HTMLInputElement>("#new-price-label")?.value.trim() ?? "";
+      if (useQtyMode ? !parsedQty.ok : !label) return hide();
+      // Dyplomy/Vouchery: zdanie podaje już „#new-subgroup-paper-hint” (jedna podpowiedź).
+      const paperHint = container.querySelector<HTMLElement>("#new-subgroup-paper-hint");
+      if (paperHint && paperHint.style.display !== "none" && paperHint.textContent) return hide();
+      const categoryLabel = categorySelect.selectedOptions[0]?.textContent?.trim() ?? "";
+      const qty = parsedQty.ok ? parsedQty.qty : null;
+      const probeKey = useQtyMode
+        ? buildQuantityKey(categoryId, pickedPrefix, String(qty ?? ""))
+        : `${normalizePricePrefix(pickedPrefix)}${slugifyKeySegment(label)}`;
+      const placement = resolveAddPlacement({
+        categoryId,
+        categoryLabel,
+        prefix: pickedPrefix,
+        isCustomSubgroup: pickedPrefix === CUSTOM_PREFIX_VALUE || isCustom,
+        scheme,
+        useQtyMode,
+        qty,
+        probeKey,
+        rangeEvaluation: evaluateRangeKeyAddition(categoryId, probeKey, prices, !useQtyMode),
+        subgroupName: container.querySelector<HTMLInputElement>("#new-price-subgroup")?.value ?? "",
+        material: container.querySelector<HTMLInputElement>("#new-subgroup-material")?.value ?? "",
+        size: container.querySelector<HTMLInputElement>("#new-subgroup-size")?.value ?? "",
+      });
+      if (!placement) return hide();
+      const described = describePlacement(placement);
+      box.textContent = described.text;
+      box.hidden = false;
+      box.className = `kreator-placement kreator-placement--${
+        described.blocks ? "block" : placement.kind === "unknown" ? "unknown" : "ok"
+      }`;
+      if (described.blocks && addBtn) {
+        addBtn.disabled = true;
+        addBtn.title = described.text;
+      }
     }
 
     // Etykieta ceny (za co jest cena), cena sztuki, „Puste: …” i ostrzeżenie o

@@ -4737,3 +4737,27 @@ details[open] > .settings-wizard-header--collapsible::after {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* D-246: ramka „gdzie się pojawi”. Zielona = kalkulator użyje ceny, czerwona = nie użyje, szara = nie wiadomo. */
+.kreator-placement {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kreator-placement--ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.kreator-placement--block {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #7f1d1d;
+}
