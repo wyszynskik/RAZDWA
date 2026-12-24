@@ -205,7 +205,9 @@ async function openWlepki(page: Page, mode: "m2" | "szt"): Promise<void> {
   if (mode === "m2") {
     await page.selectOption("#wlepki-group", "wlepki_polipropylen");
     await page.fill("#wlepki-area", "2");
-    await expect(page.locator("#wlepki-result")).toBeVisible();
+    // Przeliczenie po wpisie ma 120 ms opóźnienia; do tego czasu widać wynik dla domyślnego 1 m²,
+    // więc toBeVisible trafiłoby w stary wynik i test odczytałby "before" za wcześnie.
+    await expect.poll(() => totalFromResult(page)).toBeCloseTo(100, 2);
   } else {
     await page.selectOption("#wlepki-mode", "szt");
   }
