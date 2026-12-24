@@ -1073,6 +1073,22 @@ let _lastAddedKey: string | null = null;
 let customPriceLabels: PriceLabelMap = Object.create(null);
 let customPriceSubgroups: PriceSubgroupMap = Object.create(null);
 let _draftVariantDefs: VariantDefinition[] = [];
+/**
+ * Zapisane definicje + niezapisane szkice; szkic wygrywa po kluczu (D-246).
+ * Kreator musi widzieć podgrupę dodaną przed „Zapisz cennik” (sposób liczenia,
+ * materiał, rozmiar, rodzeństwo progów), nie tylko zapisane definicje.
+ */
+const SUBGROUP_PLACEHOLDER_REASON = "Wybierz podgrupę z listy „Podgrupa”.";
+
+/** Lista „Podgrupa” pokazuje „— wybierz podgrupę —” (D-246 A). */
+function isSubgroupPlaceholderSelected(select: HTMLSelectElement | null | undefined): boolean {
+  return Boolean(select && select.options.length > 0 && select.selectedOptions[0]?.value === "");
+}
+
+function getEffectiveVariantDefinitions(): VariantDefinition[] {
+  const draftKeys = new Set(_draftVariantDefs.map((d) => d.key));
+  return [...getVariantDefinitions().filter((v) => !draftKeys.has(v.key)), ..._draftVariantDefs];
+}
 /** Ustawiane przez backfill, czyszczone po udanym zapisie do GAS — steruje
  *  dodatkowym potwierdzeniem, że kolejność podgrup trafiła do arkusza. */
 let _subgroupOrderBackfillPending = false;
@@ -4809,14 +4825,24 @@ export const UstawieniaView: View = {
       });
     }
 
-    function syncAddCategorySelection(): void {
+    /**
+     * @param keep po dodaniu progu: kategoria i podgrupa, do której trafił (D-246 A) —
+     *   lista „Podgrupa” ma wskazać dokładnie ją, także nowo utworzoną i jeszcze
+     *   niezapisaną. Gdy jej nie ma na liście, nie wybieramy po cichu pierwszej.
+     */
+    function syncAddCategorySelection(keep?: { categoryId: string; prefix: string }): void {
       const addCategorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       if (!addCategorySelect) return;
       const addPrefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
       const addSubgroupInput = container.querySelector<HTMLInputElement>("#new-price-subgroup");
-      const nextValue = renderedCategories.some((category) => category.id === activeCategory)
-        ? activeCategory
-        : (renderedCategories[0]?.id ?? addCategorySelect.value);
+      const keepCategoryVisible =
+        keep !== undefined &&
+        renderedCategories.some((category) => category.id === keep.categoryId);
+      const nextValue = keepCategoryVisible
+        ? keep.categoryId
+        : renderedCategories.some((category) => category.id === activeCategory)
+          ? activeCategory
+          : (renderedCategories[0]?.id ?? addCategorySelect.value);
       addCategorySelect.value = nextValue;
       // D-234: podpowiedź tylko dla Wlepek — wiersz w grupie cen nie jest dopłatą.
       const wlepkiHint = container.querySelector<HTMLElement>("#new-price-wlepki-surcharge-hint");
@@ -4829,17 +4855,23 @@ export const UstawieniaView: View = {
         renderedCategories[0];
       if (!selectedCategory) return;
 
-      const previousPrefix = addPrefixSelect.value;
+      const previousPrefix = keepCategoryVisible ? keep.prefix : addPrefixSelect.value;
       const prefixOptions = getAddablePrefixOptions(selectedCategory);
-      addPrefixSelect.innerHTML = prefixOptions
-        .map(
-          (option) =>
-            `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
-        )
-        .join("");
-      const nextPrefix = prefixOptions.some((option) => option.value === previousPrefix)
-        ? previousPrefix
-        : (prefixOptions[0]?.value ?? "");
+      const keepMissing =
+        keepCategoryVisible && !prefixOptions.some((option) => option.value === keep.prefix);
+      addPrefixSelect.innerHTML =
+        (keepMissing ? `<option value="">— wybierz podgrupę —</option>` : "") +
+        prefixOptions
+          .map(
+            (option) =>
+              `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
+          )
+          .join("");
+      const nextPrefix = keepMissing
+        ? ""
+        : prefixOptions.some((option) => option.value === previousPrefix)
+          ? previousPrefix
+          : (prefixOptions[0]?.value ?? "");
       addPrefixSelect.value = nextPrefix;
 
       // Podpowiedź "Nowa, niezależna podkategoria…" (D-207/D-208 UX) jako
@@ -4919,7 +4951,7 @@ export const UstawieniaView: View = {
           if (materialInput) materialInput.value = "";
           if (sizeInput) sizeInput.value = "";
         } else if (!isCreatingNew) {
-          const existingVariant = getVariantDefinitions().find(
+          const existingVariant = getEffectiveVariantDefinitions().find(
             (v) => v.categoryId === chosenCatId && v.subcategoryPrefix === addPrefixSelect.value
           );
           const existingOption = existingVariant?.materialSizeOptions?.[0];
@@ -4938,7 +4970,7 @@ export const UstawieniaView: View = {
           chosenCatId,
           addPrefixSelect.value,
           schemeSelect?.value ?? "",
-          getVariantDefinitions()
+          getEffectiveVariantDefinitions()
         );
         const isQtyBased = resolveUseQtyMode(
           chosenCatId,
@@ -7143,7 +7175,7 @@ export const UstawieniaView: View = {
         chosenCategoryId,
         selectedPrefix,
         addSchemeSelect?.value ?? "",
-        getVariantDefinitions()
+        getEffectiveVariantDefinitions()
       );
       const isCustom = selectedPrefix === CUSTOM_PREFIX_VALUE;
       const previewMode = resolveUseQtyMode(
@@ -7272,6 +7304,13 @@ export const UstawieniaView: View = {
       const selectedPrefix =
         prefixSelect?.value || chosenCategory.newKeyPrefix || chosenCategory.prefixes[0] || "nowa-";
 
+      // D-246 A: placeholder „— wybierz podgrupę —” (wybranej podgrupy nie ma na liście).
+      if (isSubgroupPlaceholderSelected(prefixSelect)) {
+        addRowBtn.disabled = true;
+        addRowBtn.title = SUBGROUP_PLACEHOLDER_REASON;
+        return;
+      }
+
       // Canvas — kreator "Dodaj rozmiar": reguły inne niż generyczny
       // qty/name-mode poniżej (rozmiar zamiast ilości/nazwy, cena wymagana —
       // zob. komentarz przy tryWriteDynamicMaterialAssignment).
@@ -7329,7 +7368,7 @@ export const UstawieniaView: View = {
         chosenCategoryId,
         selectedPrefix,
         schemeSelect?.value ?? "",
-        getVariantDefinitions()
+        getEffectiveVariantDefinitions()
       );
       const mode = resolveUseQtyMode(
         chosenCategoryId,
@@ -7393,7 +7432,7 @@ export const UstawieniaView: View = {
             categoryId,
             prefix,
             addSchemeSelect?.value ?? "",
-            getVariantDefinitions()
+            getEffectiveVariantDefinitions()
           ),
           name,
           material: addSubgroupMaterialInput?.value ?? "",
@@ -7578,6 +7617,11 @@ export const UstawieniaView: View = {
 
     container.querySelector("#btn-add-row")?.addEventListener("click", () => {
       if (!flushOrReport()) return;
+      if (isSubgroupPlaceholderSelected(addPrefixSelect)) {
+        showStatus(`⚠️ ${SUBGROUP_PLACEHOLDER_REASON}`, "error");
+        addPrefixSelect?.focus();
+        return;
+      }
       const chosenCategoryId = addCategorySelect?.value || activeCategory;
       const chosenCategory = findOrCreateCategory(
         renderedCategories,
@@ -7850,7 +7894,7 @@ export const UstawieniaView: View = {
         chosenCategoryId,
         selectedPrefix,
         addSchemeSelect?.value ?? "",
-        getVariantDefinitions()
+        getEffectiveVariantDefinitions()
       );
       const useQtyMode = resolveUseQtyMode(
         chosenCategoryId,
@@ -8141,8 +8185,8 @@ export const UstawieniaView: View = {
 
       // Draft: tylko aktualizacja in-memory; localStorage nie jest dotykany do momentu "Zapisz cennik"
       const existingDef = isUpdate
-        ? (getVariantDefinitions().find((v) => v.key === newKey) ??
-          _draftVariantDefs.find((v) => v.key === newKey))
+        ? (_draftVariantDefs.find((v) => v.key === newKey) ??
+          getVariantDefinitions().find((v) => v.key === newKey))
         : undefined;
       const _now = new Date().toISOString();
       const _variantDef: VariantDefinition = {
@@ -8223,7 +8267,7 @@ export const UstawieniaView: View = {
       // nie tylko na próg właśnie dodawany/edytowany. Spójny calcScheme jest
       // konieczny, by klasyfikacja nie uznała progów za sprzeczne (needs-review).
       if (isGenericCustomSubgroupTier) {
-        const siblingKeys = getVariantDefinitions()
+        const siblingKeys = getEffectiveVariantDefinitions()
           .filter(
             (v) =>
               v.categoryId === chosenCategoryId &&
@@ -8278,13 +8322,15 @@ export const UstawieniaView: View = {
       // "Dodaj wariant" (bez dotykania selektora) dopisywały kolejne progi do TEJ SAMEJ podgrupy,
       // zamiast tworzyć nową podgrupę o tej samej nazwie za każdym razem (buildUniqueSubgroupPrefix
       // dostałby ponownie CUSTOM_PREFIX_VALUE i wygenerowałby "-2", "-3"...).
-      if (addPrefixSelect && selectedPrefix === CUSTOM_PREFIX_VALUE) {
-        addPrefixSelect.value = chosenPrefix;
-      }
-
+      // (D-246 A) Przypisanie wartości PRZED przebudową listy nie działało — opcji
+      // jeszcze nie było, więc sync wybierał pierwszą pozycję. Docelową podgrupę
+      // przekazujemy do sync, który wybiera ją PO zbudowaniu listy.
       renderTabs();
       renderTable();
-      syncAddCategorySelection();
+      syncAddCategorySelection({
+        categoryId: chosenCategoryId,
+        prefix: selectedPrefix === CUSTOM_PREFIX_VALUE ? chosenPrefix : pickedPrefix,
+      });
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
 
       if (addLabelInput) addLabelInput.value = "";
