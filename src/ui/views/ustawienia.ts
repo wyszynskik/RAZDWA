@@ -54,6 +54,7 @@ import {
   describeExistingPriceRefusal,
   evaluateExistingPrice,
   mergeEffectiveDefinitions,
+  parseQuantityInput,
 } from "../../core/addItem";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
@@ -593,7 +594,8 @@ export function computeAddDisabledReason(input: AddDisabledInput): string | null
   }
   if (input.mode === "qty") {
     if (!input.qtyRaw.trim()) return "Uzupełnij: Ilość.";
-    if (!/^\d+$/.test(input.qtyRaw.trim())) return "Ilość musi być liczbą całkowitą (np. 100).";
+    const parsedQty = parseQuantityInput(input.qtyRaw);
+    if (!parsedQty.ok) return parsedQty.message;
   } else if (!input.labelRaw.trim()) {
     return "Uzupełnij: Nazwa wariantu / produktu.";
   }
@@ -1118,6 +1120,27 @@ function updateAddTargetBar(
   }
   bar.textContent = `Dodajesz do: ${categoryLabel} → ${target}`;
   bar.hidden = false;
+}
+
+/**
+ * Komunikat o błędnej ilości pod polem „Ilość” (D-246 E/G). Pola zakresów m²
+ * (Wlepki: „Do” widoczne) zostają bez zmian — tam „Od” nie jest ilością sztuk.
+ */
+function updateQtyFieldError(root: HTMLElement): void {
+  const error = root.querySelector<HTMLElement>("#new-price-qty-error");
+  const input = root.querySelector<HTMLInputElement>("#new-price-qty");
+  const wrapper = root.querySelector<HTMLElement>("#new-price-qty-wrapper");
+  const maxWrapper = root.querySelector<HTMLElement>("#new-price-max-wrapper");
+  if (!error || !input) return;
+  const qtyVisible = Boolean(wrapper) && wrapper!.style.display !== "none";
+  const rangeMode = Boolean(maxWrapper) && maxWrapper!.style.display !== "none";
+  const raw = input.value;
+  const parsed = parseQuantityInput(raw);
+  const show = qtyVisible && !rangeMode && raw.trim() !== "" && !parsed.ok && !input.readOnly;
+  error.hidden = !show;
+  error.textContent = show && !parsed.ok ? parsed.message : "";
+  input.classList.toggle("settings-input--error", show);
+  input.setAttribute("aria-invalid", show ? "true" : "false");
 }
 
 function getEffectiveVariantDefinitions(): VariantDefinition[] {
@@ -2830,7 +2853,17 @@ function showAddErrorModal(message: string, focusAfter?: HTMLElement | null): vo
 }
 
 /**
- * Okno pytania „Zmienić cenę?” (D-246 B) — wzorzec showAddErrorModal z dwoma
+ * Ilość z pola kreatora w postaci kanonicznej (D-246 E): „1 000 szt” → „1000”.
+ * Gdy tekstu nie da się odczytać jako ilości, zwraca go bez zmian (pola
+ * zakresów m² i późniejsze walidacje działają jak dotąd).
+ */
+function canonicalQtyText(raw: string): string {
+  const parsed = parseQuantityInput(raw);
+  return parsed.ok ? String(parsed.qty) : raw.trim();
+}
+
+/**
+ * Okno pytania „Zmienić cenę?" (D-246 B) — wzorzec showAddErrorModal z dwoma
  * przyciskami: alertdialog, pułapka fokusu, Esc = Anuluj, fokus startowy na
  * „Anuluj”, bez window.confirm. Po pierwszym kliknięciu oba przyciski są
  * wyłączone, więc podwójny klik albo Enter nie wykona akcji dwa razy.
@@ -6571,7 +6604,8 @@ export const UstawieniaView: View = {
 
                 <div id="new-price-qty-wrapper" class="settings-field" style="display:none">
                   <span id="new-price-qty-label" class="settings-action-label">3. Ilość (szt.)</span>
-                  <input id="new-price-qty" type="text" inputmode="numeric" class="settings-input" placeholder="np. 500">
+                  <input id="new-price-qty" type="text" inputmode="numeric" class="settings-input" placeholder="np. 500" aria-describedby="new-price-qty-error">
+                  <div id="new-price-qty-error" class="hint kreator-field-error" hidden></div>
                 </div>
 
                 <div id="new-price-max-wrapper" class="settings-field" style="display:none">
@@ -7198,7 +7232,9 @@ export const UstawieniaView: View = {
         "nowa-";
       const subgroupName = addSubgroupInput?.value.trim() || "";
       const productLabel = addLabelInput?.value.trim() || "";
-      const qty = container.querySelector<HTMLInputElement>("#new-price-qty")?.value.trim() || "";
+      const qty = canonicalQtyText(
+        container.querySelector<HTMLInputElement>("#new-price-qty")?.value ?? ""
+      );
 
       // Canvas — kreator "Dodaj rozmiar": kształt klucza (dynamicMaterials)
       // jest inny niż buildUniqueQuantityKey/buildUniquePriceKey poniżej, więc
@@ -7370,7 +7406,9 @@ export const UstawieniaView: View = {
       const evaluation = evaluateWlepkiTierInput({
         target,
         nameRaw: container.querySelector<HTMLInputElement>("#new-price-label")?.value ?? "",
-        fromRaw: container.querySelector<HTMLInputElement>("#new-price-qty")?.value ?? "",
+        fromRaw: canonicalQtyText(
+          container.querySelector<HTMLInputElement>("#new-price-qty")?.value ?? ""
+        ),
         toRaw: container.querySelector<HTMLInputElement>("#new-price-max")?.value ?? "",
         price: parsePriceInput(
           container.querySelector<HTMLInputElement>("#new-price-value")?.value ?? ""
@@ -7396,6 +7434,7 @@ export const UstawieniaView: View = {
       const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
       const subgroupInput = container.querySelector<HTMLInputElement>("#new-price-subgroup");
       updateAddTargetBar(container, categorySelect, prefixSelect, subgroupInput);
+      updateQtyFieldError(container);
       const schemeSelect = container.querySelector<HTMLSelectElement>("#new-subgroup-scheme");
       const qtyInput = container.querySelector<HTMLInputElement>("#new-price-qty");
       const labelInput = container.querySelector<HTMLInputElement>("#new-price-label");
@@ -7449,7 +7488,7 @@ export const UstawieniaView: View = {
 
       // Broszury (D-218): liczba stron, nakład i cena > 0 wymagane.
       if (chosenCategoryId === "broszury-katalogi" && parseBroszuryPrefix(selectedPrefix)) {
-        const qtyRaw = qtyInput?.value.trim() ?? "";
+        const qtyRaw = canonicalQtyText(qtyInput?.value ?? "");
         const priceInput = parsePriceInput(priceInputEl?.value ?? "");
         const reason =
           readBroszuryPagesField(container) === null
@@ -7645,7 +7684,7 @@ export const UstawieniaView: View = {
         container.querySelector<HTMLSelectElement>("#new-price-base-variant");
       const opSelect = container.querySelector<HTMLSelectElement>("#new-price-relative-op");
       const valueInput = container.querySelector<HTMLInputElement>("#new-price-relative-value");
-      const qty = addQtyInput?.value.trim() || "";
+      const qty = canonicalQtyText(addQtyInput?.value ?? "");
       const basePrefix = baseVariantSelect?.value || "";
       const op = opSelect?.value === "fixed" ? "fixed" : "percent";
       const rawValue = valueInput?.value.trim() || "";
@@ -7921,7 +7960,7 @@ export const UstawieniaView: View = {
       // `${prefiks}1`; ilość z formularza ignorowana.
       const isZaproszeniaSztPrefix =
         chosenCategoryId === "zaproszenia" && selectedPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX);
-      const rawQtyValue = addQtyInput?.value.trim() || "";
+      const rawQtyValue = canonicalQtyText(addQtyInput?.value ?? "");
       // Broszury: nakład w kluczu bez zer wiodących (klucz kanoniczny).
       const qtyValue = isZaproszeniaSztPrefix
         ? "1"
@@ -8062,7 +8101,8 @@ export const UstawieniaView: View = {
           addQtyInput?.focus();
           return;
         }
-        if (!/^\d+$/.test(qtyValue)) {
+        const parsedQtyValue = parseQuantityInput(addQtyInput?.value ?? "");
+        if (!parsedQtyValue.ok) {
           logVariantOperation({
             action: "skip",
             key: "",
@@ -8073,7 +8113,7 @@ export const UstawieniaView: View = {
             price: null,
             timestamp: new Date().toISOString(),
           });
-          showStatus("⚠️ Wpisz poprawną ilość (np. 100).", "error");
+          showStatus(`⚠️ ${parsedQtyValue.message}`, "error");
           addQtyInput?.focus();
           return;
         }

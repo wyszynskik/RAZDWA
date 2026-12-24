@@ -59,7 +59,7 @@ describe("computeAddDisabledReason (Etap 1b, R3 / D-106)", () => {
 
   it("tryb ilościowy: brak/niepoprawna ilość blokuje", () => {
     expect(computeAddDisabledReason({ ...valid, qtyRaw: "" })).toMatch(/Ilość/);
-    expect(computeAddDisabledReason({ ...valid, qtyRaw: "12a" })).toMatch(/całkowit/);
+    expect(computeAddDisabledReason({ ...valid, qtyRaw: "12a" })).toMatch(/poprawną ilość/);
   });
 
   it("tryb nazwowy: brak nazwy wariantu blokuje", () => {

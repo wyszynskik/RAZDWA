@@ -4712,3 +4712,10 @@ details[open] > .settings-wizard-header--collapsible::after {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* D-246: komunikat błędu pod konkretnym polem panelu Nowy wariant / produkt. */
+.kreator-field-error {
+  color: #b91c1c;
+  margin-top: 4px;
+  font-weight: 600;
+}
