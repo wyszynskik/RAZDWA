@@ -50,7 +50,11 @@ import {
 } from "../../core/variantKeys";
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
-import { mergeEffectiveDefinitions } from "../../core/addItem";
+import {
+  describeExistingPriceRefusal,
+  evaluateExistingPrice,
+  mergeEffectiveDefinitions,
+} from "../../core/addItem";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
   evaluateWlepkiTierInput,
@@ -2823,6 +2827,78 @@ function showAddErrorModal(message: string, focusAfter?: HTMLElement | null): vo
   });
   document.addEventListener("keydown", onKey, true);
   okBtn.focus();
+}
+
+/**
+ * Okno pytania „Zmienić cenę?” (D-246 B) — wzorzec showAddErrorModal z dwoma
+ * przyciskami: alertdialog, pułapka fokusu, Esc = Anuluj, fokus startowy na
+ * „Anuluj”, bez window.confirm. Po pierwszym kliknięciu oba przyciski są
+ * wyłączone, więc podwójny klik albo Enter nie wykona akcji dwa razy.
+ */
+function showAddConfirmModal(
+  message: string,
+  confirmLabel: string,
+  onConfirm: () => void,
+  focusAfter?: HTMLElement | null
+): void {
+  const prevActive = (document.activeElement as HTMLElement | null) ?? null;
+  const overlay = document.createElement("div");
+  overlay.className = "settings-modal-overlay";
+  const dialog = document.createElement("div");
+  dialog.className = "settings-modal";
+  dialog.setAttribute("role", "alertdialog");
+  dialog.setAttribute("aria-modal", "true");
+  const msg = document.createElement("p");
+  msg.className = "settings-modal-msg";
+  msg.id = `settings-modal-msg-${Date.now()}`;
+  msg.textContent = message;
+  dialog.setAttribute("aria-labelledby", msg.id);
+
+  const buttons = document.createElement("div");
+  buttons.className = "kreator-confirm-buttons";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn-secondary settings-modal-ok";
+  cancelBtn.textContent = "Anuluj";
+  const confirmBtn = document.createElement("button");
+  confirmBtn.type = "button";
+  confirmBtn.className = "btn-primary settings-modal-ok";
+  confirmBtn.textContent = confirmLabel;
+  buttons.append(cancelBtn, confirmBtn);
+  dialog.append(msg, buttons);
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+
+  let settled = false;
+  function close(): void {
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    (focusAfter ?? prevActive)?.focus?.();
+  }
+  function settle(confirmed: boolean): void {
+    if (settled) return;
+    settled = true;
+    cancelBtn.disabled = true;
+    confirmBtn.disabled = true;
+    close();
+    if (confirmed) onConfirm();
+  }
+  function onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      settle(false);
+    } else if (e.key === "Tab") {
+      const order = [cancelBtn, confirmBtn];
+      const idx = order.indexOf(document.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      const next = e.shiftKey ? (idx <= 0 ? order.length - 1 : idx - 1) : (idx + 1) % order.length;
+      order[next].focus();
+    }
+  }
+  cancelBtn.addEventListener("click", () => settle(false));
+  confirmBtn.addEventListener("click", () => settle(true));
+  document.addEventListener("keydown", onKey, true);
+  cancelBtn.focus();
 }
 
 /** Rodziny progów (zakres od–do, otwarty „N+”): klucz = {seria}-{próg}. */
@@ -7891,7 +7967,11 @@ export const UstawieniaView: View = {
           Number(qtyValue)
         );
         if (isBroszuryKeyTaken(prices, broszuryKey)) {
-          showStatus("⚠️ Ta cena już istnieje — zmień ją w tabeli poniżej.", "error");
+          const takenPrice = prices[broszuryKey];
+          showStatus(
+            `⚠️ ${describeExistingPriceRefusal(typeof takenPrice === "number" ? takenPrice : null)}`,
+            "error"
+          );
           return;
         }
       }
@@ -7911,8 +7991,9 @@ export const UstawieniaView: View = {
         }
         // Istniejąca cena za sztukę NIE jest nadpisywana (zamiast upsertu).
         if (isZaproszeniaSztKeyTaken(prices, `${selectedPrefix}1`)) {
+          const takenPrice = prices[`${selectedPrefix}1`];
           showStatus(
-            "⚠️ Cena za 1 szt. dla tej kombinacji już istnieje — zmień ją w tabeli cennika poniżej.",
+            `⚠️ ${describeExistingPriceRefusal(typeof takenPrice === "number" ? takenPrice : null)}`,
             "error"
           );
           return;
@@ -8013,6 +8094,7 @@ export const UstawieniaView: View = {
       }
 
       let chosenPrefix = selectedPrefix;
+      let pendingSubgroupRegistry: typeof customPriceSubgroups | null = null;
       if (selectedPrefix === CUSTOM_PREFIX_VALUE) {
         if (!subgroupName) {
           logVariantOperation({
@@ -8169,7 +8251,9 @@ export const UstawieniaView: View = {
           prices,
           customPriceSubgroups[chosenCategory.id] ?? {}
         );
-        customPriceSubgroups = createSubgroupRegistryEntry(
+        // D-246 B: rejestr podgrup przypisujemy dopiero przy zapisie progu —
+        // odrzucony zakres, Anuluj albo błąd walidacji nie zostawiają osieroconej podgrupy.
+        pendingSubgroupRegistry = createSubgroupRegistryEntry(
           chosenCategory.id,
           chosenPrefix,
           subgroupName,
@@ -8205,207 +8289,258 @@ export const UstawieniaView: View = {
       // Kategorie natywnie ilościowe (vouchery/wizytówki mają własny format klucza) idą przez
       // findVariantBySignature jak dotychczas; nowe podgrupy w kategoriach nieilościowych (np.
       // Plakaty A4-A3) mają zawsze prosty format {prefix}{qty}, więc nie mogą użyć tej samej ścieżki.
-      const existingKey =
-        useQtyMode && !isQuantityBasedCategory(chosenCategoryId)
-          ? findExistingQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
-          : findVariantBySignature(chosenCategoryId, chosenPrefix, productLabel, qtyValue, prices);
-      const isUpdate = existingKey !== null;
-      const newKey = isUpdate
-        ? existingKey
-        : useQtyMode
-          ? buildUniqueQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
-          : buildUniquePriceKey(chosenPrefix, productLabel, prices);
-
-      // Draft: tylko aktualizacja in-memory; localStorage nie jest dotykany do momentu "Zapisz cennik"
-      const existingDef = isUpdate
-        ? (_draftVariantDefs.find((v) => v.key === newKey) ??
-          getVariantDefinitions().find((v) => v.key === newKey))
-        : undefined;
-      const _now = new Date().toISOString();
-      const _variantDef: VariantDefinition = {
-        key: newKey,
-        categoryId: chosenCategoryId,
-        subcategoryPrefix: chosenPrefix,
-        subgroupLabel:
-          selectedPrefix === CUSTOM_PREFIX_VALUE
-            ? subgroupName
-            : (customPriceSubgroups[chosenCategory.id]?.[chosenPrefix]?.label ??
-              existingDef?.subgroupLabel ??
-              ""),
-        label: resolveVariantLabel(
-          legendText,
-          productLabel,
-          isQtyTieredCustomSubgroupTier,
-          qtyValue,
-          getPriceLabel(newKey)
-        ),
-        legend: legendText,
-        visibleInSettings: true,
-        visibleInCalculator: true,
-        sortOrder:
-          existingDef?.sortOrder ??
-          nextVariantSortOrderInSubgroup(chosenCategoryId, chosenPrefix, [
-            ...getVariantDefinitions(),
-            ..._draftVariantDefs,
-          ]),
-        createdAt: existingDef?.createdAt ?? _now,
-        updatedAt: _now,
-        calcScheme: isGenericCustomSubgroupTier ? effectiveScheme : existingDef?.calcScheme,
-        // Pozycja CAŁEJ podgrupy w kategorii, zdenormalizowana na progu — jedyna
-        // droga, którą kolejność podgrup dojeżdża do arkusza (rejestr podgrup
-        // zostaje wyłącznie lokalny). Bierzemy ją z rejestru, żeby nowy próg
-        // dołożony do istniejącej podgrupy nie zmienił jej miejsca.
-        subgroupSortOrder:
-          customPriceSubgroups[chosenCategory.id]?.[chosenPrefix]?.sortOrder ??
-          existingDef?.subgroupSortOrder,
-        materialSizeOptions: isGenericCustomSubgroupTier
-          ? buildMaterialSizeOptionsFromInputs(
-              addSubgroupMaterialInput?.value ?? "",
-              addSubgroupSizeInput?.value ?? ""
-            )
-          : existingDef?.materialSizeOptions,
-        priceFormula: effectivePriceFormula,
-      };
-
-      const _variantValidation = variantSchema.safeParse(_variantDef);
-      if (!_variantValidation.success) {
-        showStatus(
-          `⚠️ Nieprawidłowe dane wariantu: ${_variantValidation.error.issues[0]?.message ?? "nieznany błąd"}`,
-          "error"
-        );
-        return;
-      }
-
-      // prices/customPriceLabels dopisywane dopiero PO udanej walidacji, żeby
-      // odrzucony wariant nie zostawiał osieroconego klucza w prices bez
-      // odpowiadającego VariantDefinition (audyt: ten sam bug, który łapie
-      // orphanedPriceKeys.ts).
-      prices[newKey] = newVariantPrice;
-      // LIFT znacznika trwałego usunięcia: jawne dodanie ceny o tym samym kluczu
-      // zdejmuje ewentualny __deleted__ (inaczej nowa cena byłaby tłumiona).
-      delete prices[buildTombstoneKey(newKey)];
-      _lastAddedKey = newKey;
-      if (legendText || productLabel) {
-        customPriceLabels[newKey] = legendText || productLabel;
-      }
-
-      _draftVariantDefs = _draftVariantDefs
-        .filter((d) => d.key !== _variantDef.key)
-        .concat(_variantDef);
-
-      // materialSizeOptions i calcScheme są zdenormalizowane na KAŻDYM progu
-      // podgrupy (ten sam wzorzec co subgroupLabel) — formularz edytuje je na
-      // poziomie podgrupy, więc zapis musi rozpropagować nowe wartości na
-      // wszystkie POZOSTAŁE progi tej samej (categoryId, subcategoryPrefix),
-      // nie tylko na próg właśnie dodawany/edytowany. Spójny calcScheme jest
-      // konieczny, by klasyfikacja nie uznała progów za sprzeczne (needs-review).
-      if (isGenericCustomSubgroupTier) {
-        const siblingKeys = getEffectiveVariantDefinitions()
-          .filter(
-            (v) =>
-              v.categoryId === chosenCategoryId &&
-              v.subcategoryPrefix === chosenPrefix &&
-              v.key !== newKey
-          )
-          .map((v) => v.key);
-        const siblingDefs = siblingKeys
-          .map(
-            (key) =>
-              _draftVariantDefs.find((d) => d.key === key) ??
-              getVariantDefinitions().find((v) => v.key === key)
-          )
-          .filter((v): v is VariantDefinition => Boolean(v));
-        const updatedSiblings = propagateMaterialSizeOptionsToSiblings(
-          siblingDefs,
-          _variantDef.materialSizeOptions,
-          _now
-        ).map((v) => ({
-          ...v,
-          calcScheme: _variantDef.calcScheme,
-          priceFormula: _variantDef.priceFormula,
-        }));
-        for (const updated of updatedSiblings) {
-          _draftVariantDefs = _draftVariantDefs
-            .filter((d) => d.key !== updated.key)
-            .concat(updated);
+      // D-246 B: istniejąca cena zmienia się tylko po „Zmień”. Po potwierdzeniu
+      // sprawdzamy jeszcze raz, czy pozycja ma nadal tę cenę, którą pokazało pytanie
+      // (synchronizacja mogła ją zmienić) — jeśli nie, pytamy ponownie.
+      const attemptAdd = (confirmed: { key: string; oldPrice: number | null } | null): void => {
+        const existingKey: string | null =
+          useQtyMode && !isQuantityBasedCategory(chosenCategoryId)
+            ? findExistingQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
+            : findVariantBySignature(
+                chosenCategoryId,
+                chosenPrefix,
+                productLabel,
+                qtyValue,
+                prices
+              );
+        if (
+          existingKey !== null &&
+          existingKey in prices &&
+          !(buildTombstoneKey(existingKey) in prices)
+        ) {
+          const storedPrice = prices[existingKey];
+          const oldPrice = typeof storedPrice === "number" ? storedPrice : null;
+          if (!(confirmed && confirmed.key === existingKey && confirmed.oldPrice === oldPrice)) {
+            const decision = evaluateExistingPrice({
+              oldPrice,
+              newPrice: newVariantPrice,
+              itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
+              subgroupLabel:
+                (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
+                  ?.label ||
+                addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
+                chosenPrefix,
+            });
+            if (decision.kind === "ask") {
+              showAddConfirmModal(
+                decision.message,
+                "Zmień",
+                () => attemptAdd({ key: existingKey, oldPrice }),
+                addPriceInput
+              );
+            } else {
+              showStatus(
+                decision.kind === "same" ? `ℹ️ ${decision.message}` : `⚠️ ${decision.message}`,
+                decision.kind === "same" ? undefined : "error"
+              );
+            }
+            return;
+          }
         }
-      }
-      logVariantOperation({
-        action: isUpdate ? "update" : "add",
-        key: newKey,
-        categoryId: chosenCategoryId,
-        prefix: chosenPrefix,
-        label: productLabel || legendText,
-        qty: qtyValue,
-        price: newVariantPrice,
-        timestamp: _now,
-      });
+        const isUpdate = existingKey !== null;
+        const newKey = isUpdate
+          ? existingKey
+          : useQtyMode
+            ? buildUniqueQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
+            : buildUniquePriceKey(chosenPrefix, productLabel, prices);
 
-      // D-249 pkt 9: ostrzeżenie o właśnie dodanym progu (tańszy od mniejszej / droższy od większej ilości).
-      const addedThresholdWarning = describeThresholdWarning(
-        prices as Record<string, number | null | undefined>,
-        [newKey]
-      );
-      showStatus(
-        `${isUpdate ? `✓ Zaktualizowano (niezapisane): ${newKey}` : `✓ Dodano (niezapisane): ${newKey}`}${addedThresholdWarning ? ` ${addedThresholdWarning}` : ""}`
-      );
-      updateDraftIndicator();
+        // Draft: tylko aktualizacja in-memory; localStorage nie jest dotykany do momentu "Zapisz cennik"
+        const existingDef = isUpdate
+          ? (_draftVariantDefs.find((v) => v.key === newKey) ??
+            getVariantDefinitions().find((v) => v.key === newKey))
+          : undefined;
+        const _now = new Date().toISOString();
+        const _variantDef: VariantDefinition = {
+          key: newKey,
+          categoryId: chosenCategoryId,
+          subcategoryPrefix: chosenPrefix,
+          subgroupLabel:
+            selectedPrefix === CUSTOM_PREFIX_VALUE
+              ? subgroupName
+              : ((pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[
+                  chosenPrefix
+                ]?.label ??
+                existingDef?.subgroupLabel ??
+                ""),
+          label: resolveVariantLabel(
+            legendText,
+            productLabel,
+            isQtyTieredCustomSubgroupTier,
+            qtyValue,
+            getPriceLabel(newKey)
+          ),
+          legend: legendText,
+          visibleInSettings: true,
+          visibleInCalculator: true,
+          sortOrder:
+            existingDef?.sortOrder ??
+            nextVariantSortOrderInSubgroup(chosenCategoryId, chosenPrefix, [
+              ...getVariantDefinitions(),
+              ..._draftVariantDefs,
+            ]),
+          createdAt: existingDef?.createdAt ?? _now,
+          updatedAt: _now,
+          calcScheme: isGenericCustomSubgroupTier ? effectiveScheme : existingDef?.calcScheme,
+          // Pozycja CAŁEJ podgrupy w kategorii, zdenormalizowana na progu — jedyna
+          // droga, którą kolejność podgrup dojeżdża do arkusza (rejestr podgrup
+          // zostaje wyłącznie lokalny). Bierzemy ją z rejestru, żeby nowy próg
+          // dołożony do istniejącej podgrupy nie zmienił jej miejsca.
+          subgroupSortOrder:
+            (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
+              ?.sortOrder ?? existingDef?.subgroupSortOrder,
+          materialSizeOptions: isGenericCustomSubgroupTier
+            ? buildMaterialSizeOptionsFromInputs(
+                addSubgroupMaterialInput?.value ?? "",
+                addSubgroupSizeInput?.value ?? ""
+              )
+            : existingDef?.materialSizeOptions,
+          priceFormula: effectivePriceFormula,
+        };
 
-      // Po utworzeniu nowej podgrupy przełącz selektor na jej realny prefiks, żeby kolejne
-      // "Dodaj wariant" (bez dotykania selektora) dopisywały kolejne progi do TEJ SAMEJ podgrupy,
-      // zamiast tworzyć nową podgrupę o tej samej nazwie za każdym razem (buildUniqueSubgroupPrefix
-      // dostałby ponownie CUSTOM_PREFIX_VALUE i wygenerowałby "-2", "-3"...).
-      // (D-246 A) Przypisanie wartości PRZED przebudową listy nie działało — opcji
-      // jeszcze nie było, więc sync wybierał pierwszą pozycję. Docelową podgrupę
-      // przekazujemy do sync, który wybiera ją PO zbudowaniu listy.
-      renderTabs();
-      renderTable();
-      syncAddCategorySelection({
-        categoryId: chosenCategoryId,
-        prefix: selectedPrefix === CUSTOM_PREFIX_VALUE ? chosenPrefix : pickedPrefix,
-      });
-      ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+        const _variantValidation = variantSchema.safeParse(_variantDef);
+        if (!_variantValidation.success) {
+          showStatus(
+            `⚠️ Nieprawidłowe dane wariantu: ${_variantValidation.error.issues[0]?.message ?? "nieznany błąd"}`,
+            "error"
+          );
+          return;
+        }
 
-      if (addLabelInput) addLabelInput.value = "";
-      if (addPriceInput) addPriceInput.value = "";
-      if (addLegendInput) addLegendInput.value = "";
-      if (addQtyInput) addQtyInput.value = "";
-      const priceModeSelectAfterAdd = container.querySelector<HTMLSelectElement>("#new-price-mode");
-      if (priceModeSelectAfterAdd) priceModeSelectAfterAdd.value = "manual";
-      const relativeWrapperAfterAdd = container.querySelector<HTMLElement>(
-        "#new-price-relative-wrapper"
-      );
-      if (relativeWrapperAfterAdd) relativeWrapperAfterAdd.style.display = "none";
-      const relativeValueAfterAdd = container.querySelector<HTMLInputElement>(
-        "#new-price-relative-value"
-      );
-      if (relativeValueAfterAdd) relativeValueAfterAdd.value = "";
-      refreshWizardState();
+        if (pendingSubgroupRegistry) customPriceSubgroups = pendingSubgroupRegistry;
 
-      // Podświetlenie + przewinięcie nowo dodanego wiersza (R8). Odczyt
-      // _lastAddedKey (ustawianego wyżej) zamienia dawną martwą zmienną w żywe
-      // źródło celu. Klucze są slug-bezpieczne (a-z0-9-), więc bezpośredni
-      // selektor atrybutowy jest bezpieczny. Gdy wariant trafił do innej
-      // kategorii niż aktywna zakładka, wiersza nie ma — highlight pomijany.
-      const addedRow = _lastAddedKey
-        ? container.querySelector<HTMLTableRowElement>(`tbody tr[data-key="${_lastAddedKey}"]`)
-        : null;
-      if (addedRow) {
-        addedRow.scrollIntoView({ behavior: "smooth", block: "center" });
-        addedRow.classList.add("settings-row--just-added");
-        window.setTimeout(() => addedRow.classList.remove("settings-row--just-added"), 2000);
-        const addedPriceInput = addedRow.querySelector<HTMLInputElement>(
-          "input[data-field='unitPrice']"
+        // prices/customPriceLabels dopisywane dopiero PO udanej walidacji, żeby
+        // odrzucony wariant nie zostawiał osieroconego klucza w prices bez
+        // odpowiadającego VariantDefinition (audyt: ten sam bug, który łapie
+        // orphanedPriceKeys.ts).
+        prices[newKey] = newVariantPrice;
+        // LIFT znacznika trwałego usunięcia: jawne dodanie ceny o tym samym kluczu
+        // zdejmuje ewentualny __deleted__ (inaczej nowa cena byłaby tłumiona).
+        delete prices[buildTombstoneKey(newKey)];
+        _lastAddedKey = newKey;
+        if (legendText || productLabel) {
+          customPriceLabels[newKey] = legendText || productLabel;
+        }
+
+        _draftVariantDefs = _draftVariantDefs
+          .filter((d) => d.key !== _variantDef.key)
+          .concat(_variantDef);
+
+        // materialSizeOptions i calcScheme są zdenormalizowane na KAŻDYM progu
+        // podgrupy (ten sam wzorzec co subgroupLabel) — formularz edytuje je na
+        // poziomie podgrupy, więc zapis musi rozpropagować nowe wartości na
+        // wszystkie POZOSTAŁE progi tej samej (categoryId, subcategoryPrefix),
+        // nie tylko na próg właśnie dodawany/edytowany. Spójny calcScheme jest
+        // konieczny, by klasyfikacja nie uznała progów za sprzeczne (needs-review).
+        if (isGenericCustomSubgroupTier) {
+          const siblingKeys = getEffectiveVariantDefinitions()
+            .filter(
+              (v) =>
+                v.categoryId === chosenCategoryId &&
+                v.subcategoryPrefix === chosenPrefix &&
+                v.key !== newKey
+            )
+            .map((v) => v.key);
+          const siblingDefs = siblingKeys
+            .map(
+              (key) =>
+                _draftVariantDefs.find((d) => d.key === key) ??
+                getVariantDefinitions().find((v) => v.key === key)
+            )
+            .filter((v): v is VariantDefinition => Boolean(v));
+          const updatedSiblings = propagateMaterialSizeOptionsToSiblings(
+            siblingDefs,
+            _variantDef.materialSizeOptions,
+            _now
+          ).map((v) => ({
+            ...v,
+            calcScheme: _variantDef.calcScheme,
+            priceFormula: _variantDef.priceFormula,
+          }));
+          for (const updated of updatedSiblings) {
+            _draftVariantDefs = _draftVariantDefs
+              .filter((d) => d.key !== updated.key)
+              .concat(updated);
+          }
+        }
+        logVariantOperation({
+          action: isUpdate ? "update" : "add",
+          key: newKey,
+          categoryId: chosenCategoryId,
+          prefix: chosenPrefix,
+          label: productLabel || legendText,
+          qty: qtyValue,
+          price: newVariantPrice,
+          timestamp: _now,
+        });
+
+        // D-249 pkt 9: ostrzeżenie o właśnie dodanym progu (tańszy od mniejszej / droższy od większej ilości).
+        const addedThresholdWarning = describeThresholdWarning(
+          prices as Record<string, number | null | undefined>,
+          [newKey]
         );
-        if (addedPriceInput) {
-          addedPriceInput.focus();
-          addedPriceInput.select();
+        showStatus(
+          `${isUpdate ? `✓ Zaktualizowano (niezapisane): ${newKey}` : `✓ Dodano (niezapisane): ${newKey}`}${addedThresholdWarning ? ` ${addedThresholdWarning}` : ""}`
+        );
+        updateDraftIndicator();
+
+        // Po utworzeniu nowej podgrupy przełącz selektor na jej realny prefiks, żeby kolejne
+        // "Dodaj wariant" (bez dotykania selektora) dopisywały kolejne progi do TEJ SAMEJ podgrupy,
+        // zamiast tworzyć nową podgrupę o tej samej nazwie za każdym razem (buildUniqueSubgroupPrefix
+        // dostałby ponownie CUSTOM_PREFIX_VALUE i wygenerowałby "-2", "-3"...).
+        // (D-246 A) Przypisanie wartości PRZED przebudową listy nie działało — opcji
+        // jeszcze nie było, więc sync wybierał pierwszą pozycję. Docelową podgrupę
+        // przekazujemy do sync, który wybiera ją PO zbudowaniu listy.
+        renderTabs();
+        renderTable();
+        syncAddCategorySelection({
+          categoryId: chosenCategoryId,
+          prefix: selectedPrefix === CUSTOM_PREFIX_VALUE ? chosenPrefix : pickedPrefix,
+        });
+        ctx?.emit?.("prices-updated", { timestamp: Date.now() });
+
+        if (addLabelInput) addLabelInput.value = "";
+        if (addPriceInput) addPriceInput.value = "";
+        if (addLegendInput) addLegendInput.value = "";
+        if (addQtyInput) addQtyInput.value = "";
+        const priceModeSelectAfterAdd =
+          container.querySelector<HTMLSelectElement>("#new-price-mode");
+        if (priceModeSelectAfterAdd) priceModeSelectAfterAdd.value = "manual";
+        const relativeWrapperAfterAdd = container.querySelector<HTMLElement>(
+          "#new-price-relative-wrapper"
+        );
+        if (relativeWrapperAfterAdd) relativeWrapperAfterAdd.style.display = "none";
+        const relativeValueAfterAdd = container.querySelector<HTMLInputElement>(
+          "#new-price-relative-value"
+        );
+        if (relativeValueAfterAdd) relativeValueAfterAdd.value = "";
+        refreshWizardState();
+
+        // Podświetlenie + przewinięcie nowo dodanego wiersza (R8). Odczyt
+        // _lastAddedKey (ustawianego wyżej) zamienia dawną martwą zmienną w żywe
+        // źródło celu. Klucze są slug-bezpieczne (a-z0-9-), więc bezpośredni
+        // selektor atrybutowy jest bezpieczny. Gdy wariant trafił do innej
+        // kategorii niż aktywna zakładka, wiersza nie ma — highlight pomijany.
+        const addedRow = _lastAddedKey
+          ? container.querySelector<HTMLTableRowElement>(`tbody tr[data-key="${_lastAddedKey}"]`)
+          : null;
+        if (addedRow) {
+          addedRow.scrollIntoView({ behavior: "smooth", block: "center" });
+          addedRow.classList.add("settings-row--just-added");
+          window.setTimeout(() => addedRow.classList.remove("settings-row--just-added"), 2000);
+          const addedPriceInput = addedRow.querySelector<HTMLInputElement>(
+            "input[data-field='unitPrice']"
+          );
+          if (addedPriceInput) {
+            addedPriceInput.focus();
+            addedPriceInput.select();
+          } else {
+            addLabelInput?.focus();
+          }
         } else {
           addLabelInput?.focus();
         }
-      } else {
-        addLabelInput?.focus();
-      }
+      };
+      attemptAdd(null);
     });
 
     // ── Przełącznik "Cena za m² / Cena za sztukę" — czysto wizualny toggle

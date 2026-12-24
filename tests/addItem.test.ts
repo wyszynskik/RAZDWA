@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   describeNeighbourWarning,
+  describeExistingPriceRefusal,
   describePlacement,
+  evaluateExistingPrice,
   formatUnitPriceLine,
   mergeEffectiveDefinitions,
   parseQuantityInput,
@@ -152,5 +154,34 @@ describe("mergeEffectiveDefinitions (D-246 A2)", () => {
     const merged = mergeEffectiveDefinitions(saved, drafts);
     expect(merged.filter((v) => v.key === "a-10")).toEqual([{ key: "a-10", material: "nowy" }]);
     expect(merged).toHaveLength(2);
+  });
+});
+
+describe("evaluateExistingPrice (D-246 B)", () => {
+  const base = { itemText: "1000 szt.", subgroupLabel: "Teczki A4" };
+  it("pyta o zmianę istniejącej ceny", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: 650 })).toEqual({
+      kind: "ask",
+      message: "1000 szt. w „Teczki A4” ma już cenę 500,00 zł. Zmienić na 650,00 zł?",
+    });
+  });
+  it("pozycja bez ceny", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: null, newPrice: 650 })).toEqual({
+      kind: "ask",
+      message: "1000 szt. w „Teczki A4” nie ma jeszcze ceny. Ustawić 650,00 zł?",
+    });
+  });
+  it("ta sama cena nie zapisuje", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: 500 }).kind).toBe("same");
+  });
+  it("pusta nowa cena nie zeruje istniejącej", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: null }).kind).toBe(
+      "blocked-empty"
+    );
+  });
+  it("odmowa z kwotą", () => {
+    expect(describeExistingPriceRefusal(5)).toBe(
+      "Ta cena już istnieje: 5,00 zł. Zmień ją w tabeli cennika."
+    );
   });
 });
