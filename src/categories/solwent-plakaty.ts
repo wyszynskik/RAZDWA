@@ -96,7 +96,12 @@ export function calculateSolwentPlakaty(input: SolwentPlakatyInput): Calculation
 
   const result = calculatePrice(priceTable, input.areaM2, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("solwent", result.totalPrice, input.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "solwent",
+      result.totalPrice,
+      input.checkedSurchargeIds ?? [],
+      !!input.express
+    ).toFixed(2)
   );
   return result;
 }

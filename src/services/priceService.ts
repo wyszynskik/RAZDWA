@@ -15,6 +15,7 @@ import {
 } from "../core/subgroupOrder";
 import { markConfigDirty } from "./configSyncState";
 import { stripTombstonedOriginals } from "../core/tombstones";
+import { resolveBindowanieLabel } from "../core/bindowanieLabels";
 
 export type { SubgroupInfo, SubgroupEntryInput } from "../core/subgroupOrder";
 
@@ -204,7 +205,14 @@ export function resetPrices(): void {
 }
 
 export function getPriceLabels(): Record<string, string> {
-  return readStoredJsonMap(PRICE_LABELS_STORAGE_KEY);
+  const stored = readStoredJsonMap(PRICE_LABELS_STORAGE_KEY);
+  // D-249 pkt 6: stara domyślna etykieta Bindowania plastik → nowa (tylko przy odczycie).
+  for (const key of Object.keys(stored)) {
+    if (key.startsWith("laminowanie-bindowanie-plastik-") && typeof stored[key] === "string") {
+      stored[key] = resolveBindowanieLabel(key, stored[key]);
+    }
+  }
+  return stored;
 }
 
 export function setPriceLabels(labels: Record<string, string>): void {

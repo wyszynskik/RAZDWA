@@ -95,7 +95,12 @@ export function calculateDrukA4A3Skan(
   if (options.express) {
     finalTotal = baseTotal * (1 + resolveStoredPrice("modifier-express", 0.2));
   }
-  finalTotal = applySurcharges("druk-a4-a3", finalTotal, options.checkedSurchargeIds ?? []);
+  finalTotal = applySurcharges(
+    "druk-a4-a3",
+    finalTotal,
+    options.checkedSurchargeIds ?? [],
+    !!options.express
+  );
 
   return {
     totalPrice: parseFloat(finalTotal.toFixed(2)),

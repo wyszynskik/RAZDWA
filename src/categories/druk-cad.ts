@@ -30,7 +30,12 @@ export function calculateDrukCAD(options: DrukCADOptions, _pricing?: any) {
   if (options.express) {
     totalPrice = res.total * (1 + resolveStoredPrice("modifier-express", 0.2));
   }
-  totalPrice = applySurcharges("druk-cad", totalPrice, options.checkedSurchargeIds ?? []);
+  totalPrice = applySurcharges(
+    "druk-cad",
+    totalPrice,
+    options.checkedSurchargeIds ?? [],
+    !!options.express
+  );
 
   return {
     totalPrice: parseFloat(totalPrice.toFixed(2)),

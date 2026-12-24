@@ -4,6 +4,7 @@ import { calculatePrice } from "../core/pricing";
 import { PriceTable, CalculationResult } from "../core/types";
 import { mergeStoredNumericTiers, resolveStoredPrice } from "../core/compat";
 import { finalizeSatynaPrice } from "../core/satynaPricing";
+import { interpolateUlotkiBase } from "../core/ulotkiPricing";
 
 export interface UlotkiDwustronneOptions {
   qty: number;
@@ -61,6 +62,12 @@ export function getUlotkiDwustronneTable(formatKey: string): PriceTable {
 export function quoteUlotkiDwustronne(options: UlotkiDwustronneOptions): CalculationResult {
   const table = getUlotkiDwustronneTable(options.format);
   const result = calculatePrice(table, options.qty, []);
+  // D-249 pkt 4: ilość bez własnego progu = interpolacja liniowa między progami.
+  const interpolated = interpolateUlotkiBase(table.tiers as any, options.qty);
+  if (interpolated !== null) {
+    result.basePrice = interpolated;
+    result.tierPrice = interpolated;
+  }
 
   const { total } = finalizeSatynaPrice({
     base: result.basePrice,

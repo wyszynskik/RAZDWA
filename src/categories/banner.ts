@@ -76,7 +76,12 @@ export function calculateBanner(options: BannerOptions): CalculationResult {
 
   const result = calculatePrice(priceTable, options.areaM2, activeModifiers);
   result.totalPrice = parseFloat(
-    applySurcharges("banner", result.totalPrice, options.checkedSurchargeIds ?? []).toFixed(2)
+    applySurcharges(
+      "banner",
+      result.totalPrice,
+      options.checkedSurchargeIds ?? [],
+      !!options.express
+    ).toFixed(2)
   );
   return result;
 }

@@ -22,7 +22,7 @@ const NOWE_PROGI: Array<[string, string]> = [
   ["laminowanie-a4-201-300", "Laminowanie A4 – 201–300 szt."],
   [
     "laminowanie-bindowanie-plastik-201-300-21-100",
-    "BINDOWANIE PLASTIK • 201–300 szt. • 21–100 kartek",
+    "BINDOWANIE PLASTIK • 201–300 kartek • 51–100 szt.",
   ],
   ["plakaty-duzy-canon-a4-200-kreda-200-250", "Plakaty duży Canon A4 200g – 250 szt."],
   ["rollup-100x200-11-20", "Roll-up 100×200 cm – 11–20 szt."],

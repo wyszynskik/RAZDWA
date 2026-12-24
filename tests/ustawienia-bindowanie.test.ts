@@ -7,16 +7,16 @@ import {
 describe("Ustawienia bindowanie grouping", () => {
   it("maps bindowanie keys into table-based subgroups", () => {
     expect(getBindowanieSubgroupTitle("laminowanie-bindowanie-plastik-1-50-do20-listwa")).toBe(
-      "PLASTIK • DO 20 KARTEK"
+      "PLASTIK • DO 50 SZT."
     );
     expect(getBindowanieSubgroupTitle("laminowanie-bindowanie-plastik-1-50-do20-spirala")).toBe(
-      "PLASTIK • DO 20 KARTEK"
+      "PLASTIK • DO 50 SZT."
     );
     expect(getBindowanieSubgroupTitle("laminowanie-bindowanie-plastik-51-100-do20")).toBe(
-      "PLASTIK • DO 20 KARTEK"
+      "PLASTIK • DO 50 SZT."
     );
     expect(getBindowanieSubgroupTitle("laminowanie-bindowanie-plastik-51-100-21-100")).toBe(
-      "PLASTIK • 21–100 KARTEK"
+      "PLASTIK • 51–100 SZT."
     );
     expect(getBindowanieSubgroupTitle("laminowanie-bindowanie-metal-51-100-do80")).toBe(
       "METAL (SPIRALA METALOWA) • DO 80 KARTEK"
