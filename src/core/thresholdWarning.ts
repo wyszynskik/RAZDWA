@@ -6,7 +6,7 @@
  *
  * Czysta funkcja: nie czyta localStorage/GAS, nic nie zapisuje ani nie blokuje.
  */
-import { formatPriceAlternative } from "./money";
+import { joinNeighbourIssues, neighbourIssues } from "./addItem/neighbourWarning";
 
 interface ThresholdKey {
   group: string;
@@ -84,28 +84,14 @@ export function describeThresholdWarning(
     const value = prices[key];
     if (!parsed || typeof value !== "number" || !Number.isFinite(value) || value <= 0) continue;
     const list = byGroup.get(parsed.group) ?? [];
-    const lower = [...list].reverse().find((t) => t.qty < parsed.qty);
-    const higher = list.find((t) => t.qty > parsed.qty);
-    const mark = (text: string): void => {
+    for (const text of neighbourIssues(list, parsed.qty)) {
       if (!seen.has(text)) {
         seen.add(text);
         issues.push(text);
       }
-    };
-    if (lower && value + 0.005 < lower.price) {
-      mark(
-        `${parsed.qty} szt. kosztuje mniej (${formatPriceAlternative(value)}) niż ${lower.qty} szt. (${formatPriceAlternative(lower.price)})`
-      );
-    }
-    if (higher && value > higher.price + 0.005) {
-      mark(
-        `${parsed.qty} szt. kosztuje więcej (${formatPriceAlternative(value)}) niż ${higher.qty} szt. (${formatPriceAlternative(higher.price)})`
-      );
     }
   }
-  if (issues.length === 0) return null;
-  const rest = issues.length - 1;
-  return `Sprawdź: ${issues[0]}${rest > 0 ? ` oraz ${rest} innych` : ""}.`;
+  return joinNeighbourIssues(issues);
 }
 
 /** Klucze, których wartość różni się między stanem sprzed i po zapisie. */
