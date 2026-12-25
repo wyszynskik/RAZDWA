@@ -7632,7 +7632,9 @@ export const UstawieniaView: View = {
         addBtn?.disabled && !addBtn.title.startsWith("Kalkulator nie użyje") ? addBtn.title : "";
       let route = "";
       if (reason) {
-        if (/podgrup|Nazwa nie może|Nazwa zaczyna się/i.test(reason)) route = "subgroup";
+        if (reason === SUBGROUP_PLACEHOLDER_REASON) route = "general";
+        else if (/^Wpisz cenę|^Cena /.test(reason)) route = "price";
+        else if (/podgrup|Nazwa nie może|Nazwa zaczyna się/i.test(reason)) route = "subgroup";
         else if (/ilo[śs]ć|nakład/i.test(reason)) route = "qty";
         else if (/cen[aęy]/i.test(reason)) route = "price";
         else if (/nazw|rozmiar|opis/i.test(reason)) route = "label";
@@ -7900,7 +7902,7 @@ export const UstawieniaView: View = {
             : !/^\d+$/.test(qtyRaw) || !(Number(qtyRaw) >= 1)
               ? "Wpisz nakład (liczba całkowita większa od 0)."
               : priceInput.state !== "ok" || !((priceInput.value ?? 0) > 0)
-                ? "Wpisz cenę za cały nakład (liczba większa od 0)."
+                ? "Wpisz cenę za wpisaną ilość sztuk (liczba większa od 0)."
                 : null;
         addRowBtn.disabled = reason !== null;
         addRowBtn.title = reason ?? "";
@@ -8435,7 +8437,7 @@ export const UstawieniaView: View = {
           return;
         }
         if (priceInput.state !== "ok" || !((priceInput.value ?? 0) > 0)) {
-          showStatus("⚠️ Wpisz cenę za cały nakład (liczba większa od 0).", "error");
+          showStatus("⚠️ Wpisz cenę za wpisaną ilość sztuk (liczba większa od 0).", "error");
           addPriceInput?.focus();
           return;
         }
