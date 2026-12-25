@@ -66,7 +66,9 @@ test.describe("Broszury — cennik papier × format × liczba stron × nakład",
 
     await expect(page.locator("#new-price-pages-wrapper")).toBeVisible();
     await expect(page.locator("#new-price-qty-label")).toHaveText("3. Nakład (szt.)");
-    await expect(page.locator("#new-price-value-label")).toHaveText("4. Cena za cały nakład (zł)");
+    await expect(page.locator("#new-price-value-label")).toHaveText(
+      "4. Cena za wpisaną ilość sztuk (zł)"
+    );
     await expect(page.locator("#new-price-pages-custom")).toBeHidden();
     await page.selectOption("#new-price-pages-select", "__other__");
     await expect(page.locator("#new-price-pages-custom")).toBeVisible();

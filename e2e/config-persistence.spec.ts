@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * Trwałość konfiguracji podgrup + kopia zapasowa JSON.
@@ -78,6 +79,7 @@ async function addSubgroupWithTier(page: Page, name: string): Promise<void> {
   await page.selectOption("#new-price-category", CATEGORY_ID);
   await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
   await page.fill("#new-price-subgroup", name);
+  await openExtraFields(page);
   await page.fill("#new-price-label", `${name} – próg`);
   await page.fill("#new-price-qty", "100");
   await page.fill("#new-price-value", "42");
@@ -483,6 +485,7 @@ test.describe("Canvas: nowy format (Nowy materiał) trafia do kalkulatora po zap
     // zostały usunięte, to jedyna droga dodawania teraz.
     await page.selectOption("#new-price-category", "canvas");
     await page.selectOption("#new-price-prefix", { label: "Canvas – z oprawą" });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "60x90");
     await page.fill("#new-price-value", "199");
     await page.click("#btn-add-row");
@@ -762,6 +765,7 @@ test.describe("Laminowanie: Bindowanie/Oprawy — nowa pozycja poza macierzą (e
     await page.selectOption("#new-price-prefix", {
       label: "Bindowanie – nowa pozycja (etykieta + cena, poza macierzą)",
     });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "ZZZ-E2E Bindowanie Twarde");
     await page.fill("#new-price-value", "12");
     await page.click("#btn-add-row");
@@ -793,6 +797,7 @@ test.describe("Laminowanie: Bindowanie/Oprawy — nowa pozycja poza macierzą (e
     await page.selectOption("#new-price-prefix", {
       label: "Oprawy – nowa pozycja (etykieta + cena, poza macierzą)",
     });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "ZZZ-E2E Oprawa Specjalna");
     await page.fill("#new-price-value", "9");
     await page.click("#btn-add-row");
@@ -923,10 +928,13 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
     // Drugi papier, w trybie relatywnym: bazowy=Kreda, +20%, ta sama ilość.
     await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Satyna-250g");
+    await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
     await page.selectOption("#new-price-base-variant", { label: "ZZZ-E2E-Kreda-250g" });
     await page.fill("#new-price-qty", "100");
+    await openExtraFields(page);
     await page.selectOption("#new-price-relative-op", "percent");
+    await openExtraFields(page);
     await page.fill("#new-price-relative-value", "20");
 
     await expect(page.locator("#new-price-value")).toHaveValue("12");
@@ -971,10 +979,13 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
 
     await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Live-Satyna");
+    await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
     await page.selectOption("#new-price-base-variant", { label: "ZZZ-E2E-Live-Kreda" });
     await page.fill("#new-price-qty", "100");
+    await openExtraFields(page);
     await page.selectOption("#new-price-relative-op", "percent");
+    await openExtraFields(page);
     await page.fill("#new-price-relative-value", "20");
     await page.click("#btn-add-row");
     await expect(page.locator("#save-msg")).toBeVisible();
@@ -1015,10 +1026,13 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
 
     await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Pochodny2");
+    await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
     await page.selectOption("#new-price-base-variant", { label: "ZZZ-E2E-Bazowy2" });
     await page.fill("#new-price-qty", "999"); // brak progu 999 u bazowego
+    await openExtraFields(page);
     await page.selectOption("#new-price-relative-op", "percent");
+    await openExtraFields(page);
     await page.fill("#new-price-relative-value", "20");
 
     await expect(page.locator("#new-price-relative-error")).toBeVisible();

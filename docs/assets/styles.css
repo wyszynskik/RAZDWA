@@ -4699,3 +4699,117 @@ details[open] > .settings-wizard-header--collapsible::after {
 #wlepki-surcharges:empty {
   display: none;
 }
+
+/* D-246: pasek „Dodajesz do” w panelu Nowy wariant / produkt. Znaczenie także w tekście. */
+.kreator-add-target {
+  margin: -2px 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* D-246: komunikat błędu pod konkretnym polem panelu Nowy wariant / produkt. */
+.kreator-field-error {
+  color: #b91c1c;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+/* D-246: cena sztuki i żółta ramka „Sprawdź” pod polem ceny. Znaczenie także w tekście. */
+.kreator-unit-line {
+  margin-top: 4px;
+  font-weight: 600;
+  color: #1e3a8a;
+}
+
+.kreator-warning {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* D-246: ramka „gdzie się pojawi”. Zielona = kalkulator użyje ceny, czerwona = nie użyje, szara = nie wiadomo. */
+.kreator-placement {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kreator-placement--ok {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.kreator-placement--block {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #7f1d1d;
+}
+
+/* D-246: przycisk „Dodatkowe pola”, ukrywanie dodatkowych pól osobną klasą panelu, szczegóły techniczne. */
+.kreator-panel.kreator-collapsed .kreator-extra {
+  display: none !important;
+}
+
+.kreator-panel.kreator-collapsed:not(.kreator-new-sub) .kreator-extra-existing {
+  display: none !important;
+}
+
+.kreator-panel.kreator-collapsed:not(.kreator-label-required) .kreator-extra-optional {
+  display: none !important;
+}
+
+.kreator-extra-toggle {
+  width: 100%;
+  margin: 0 0 10px;
+  white-space: normal;
+  text-align: left;
+}
+
+.kreator-how {
+  margin-bottom: 8px;
+}
+
+.kreator-how > summary,
+.kreator-tech > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+}
+
+.kreator-tech {
+  flex: 1;
+  min-width: 0;
+}
+
+.kreator-tech-body {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+/* D-246: przyciski okna pytania „Zmienić cenę?”. */
+.kreator-confirm-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}

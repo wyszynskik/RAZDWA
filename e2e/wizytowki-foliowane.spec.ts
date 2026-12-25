@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmPriceChangeIfAsked } from "./helpers/kreatorPrepare";
 
 /**
  * PR-W: widok Foliowane pokazuje wyłącznie foliowane.
@@ -62,6 +63,7 @@ async function addWizytowkiVariant(
   await page.fill("#new-price-qty", qty);
   await page.fill("#new-price-value", value);
   await page.click("#btn-add-row");
+  await confirmPriceChangeIfAsked(page);
 }
 
 async function openCalculator(page: Page): Promise<void> {

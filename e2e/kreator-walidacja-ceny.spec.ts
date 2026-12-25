@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmPriceChangeIfAsked } from "./helpers/kreatorPrepare";
 
 /**
  * Etap 1b kreatora „Dodaj cenę / wariant" (plan-kreator-wariantow.md, sekcja 3
@@ -87,16 +88,18 @@ test.describe("Kreator — walidacja ceny i duplikatu (Etap 1b)", () => {
     await page.fill("#new-price-value", "0");
     await expect(page.locator("#btn-add-row")).toBeEnabled();
     await page.click("#btn-add-row");
+    await confirmPriceChangeIfAsked(page);
     await expect(
       page.locator('tbody tr[data-key="ulotki-jed-a5-100"] .settings-product-todo')
     ).toBeVisible();
 
-    await page.fill("#new-price-qty", "200");
+    await page.fill("#new-price-qty", "233");
     await page.fill("#new-price-value", "");
     await expect(page.locator("#btn-add-row")).toBeEnabled();
     await page.click("#btn-add-row");
+    await confirmPriceChangeIfAsked(page);
     await expect(
-      page.locator('tbody tr[data-key="ulotki-jed-a5-200"] .settings-product-todo')
+      page.locator('tbody tr[data-key="ulotki-jed-a5-233"] .settings-product-todo')
     ).toBeVisible();
 
     await page.click("#btn-save");
@@ -105,9 +108,9 @@ test.describe("Kreator — walidacja ceny i duplikatu (Etap 1b)", () => {
     const prices = await readPrices(page);
     const variants = await readVariants(page);
     expect(prices["ulotki-jed-a5-100"]).toBe(0);
-    expect(prices["ulotki-jed-a5-200"]).toBeNull();
+    expect(prices["ulotki-jed-a5-233"]).toBeNull();
     expect(variants.some((v) => v.key === "ulotki-jed-a5-100")).toBe(true);
-    expect(variants.some((v) => v.key === "ulotki-jed-a5-200")).toBe(true);
+    expect(variants.some((v) => v.key === "ulotki-jed-a5-233")).toBe(true);
   });
 
   test("„Dodaj” nieaktywny bez ilości, aktywny po uzupełnieniu, nowy wiersz podświetlony", async ({

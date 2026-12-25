@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * D-231 (Plan E, reszta): trwałe ✕ w pozostałych kategoriach i pozycjach płaskich.
@@ -165,6 +166,7 @@ test.describe("D-231 — trwałe ✕ w pozostałych kategoriach", () => {
     await page.selectOption("#new-price-prefix", {
       label: "Usługi CAD (inne: skanowanie, paski, klienci)",
     });
+    await openExtraFields(page);
     await page.fill("#new-price-label", "klient-skladanie");
     await page.fill("#new-price-value", "5");
     await page.click("#btn-add-row");

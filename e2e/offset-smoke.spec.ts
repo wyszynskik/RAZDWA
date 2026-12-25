@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * OFFSET — nowa, pusta kategoria (D-220) renderowana przez GENERYCZNY mechanizm
@@ -136,6 +137,7 @@ test.describe("OFFSET — pusta kategoria z kreatora (D-220)", () => {
       await materialField.fill("");
       await page.locator("#new-subgroup-size").fill("");
     }
+    await openExtraFields(page);
     await page.fill("#new-price-label", "10 szt.");
     await page.fill("#new-price-qty", "10");
     await page.fill("#new-price-value", "100");

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * Rozmiar Canvas dodany kreatorem „Dodaj wariant" (Canvas → „Canvas – bez
@@ -55,6 +56,7 @@ async function addUnframedSizeAndSave(page: Page): Promise<void> {
   await expect(page.locator("#new-price-category")).toBeVisible();
   await page.selectOption("#new-price-category", "canvas");
   await page.selectOption("#new-price-prefix", { label: "Canvas – bez oprawy" });
+  await openExtraFields(page);
   await page.fill("#new-price-label", SIZE);
   await page.fill("#new-price-value", "150");
   await page.click("#btn-add-row");

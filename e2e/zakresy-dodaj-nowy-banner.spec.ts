@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openExtraFields } from "./helpers/kreatorPrepare";
 
 /**
  * Prompt 17, część B: nowy zakres dopisany w Ustawieniach (Banner powlekany) jest
@@ -39,11 +40,16 @@ function readPrices(page: Page): Promise<Record<string, number | null>> {
   return page.evaluate(() => JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}"));
 }
 
-async function addRange(page: Page, label: string, price: string): Promise<void> {
+async function fillRange(page: Page, label: string, price: string): Promise<void> {
   await page.selectOption("#new-price-category", "banner");
   await page.selectOption("#new-price-prefix", { label: "Banner powlekany (m²)" });
+  await openExtraFields(page);
   await page.fill("#new-price-label", label);
   await page.fill("#new-price-value", price);
+}
+
+async function addRange(page: Page, label: string, price: string): Promise<void> {
+  await fillRange(page, label, price);
   await page.click("#btn-add-row");
 }
 
@@ -58,8 +64,10 @@ test("Banner powlekany: nachodzący zakres odrzucony, wolny zakres po ✕ czytan
   await expect(page.locator("#new-price-category")).toBeVisible();
 
   // Nachodzi na aktywny 26-50 → komunikat, brak klucza.
-  await addRange(page, "30-40", "9");
-  await expect(page.locator("#save-msg")).toContainText("nakłada się");
+  // D-246 F: powód widać przed dodaniem (ramka „gdzie się pojawi”), „Dodaj” jest nieaktywne.
+  await fillRange(page, "30-40", "9");
+  await expect(page.locator("#new-price-placement")).toContainText("nakłada się");
+  await expect(page.locator("#btn-add-row")).toBeDisabled();
   await page.click("#btn-save");
   await expect(page.locator("#save-msg")).toBeVisible();
   expect((await readPrices(page))["banner-powlekany-30-40"]).toBeUndefined();

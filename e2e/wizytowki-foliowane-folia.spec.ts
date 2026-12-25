@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { confirmPriceChangeIfAsked } from "./helpers/kreatorPrepare";
 
 /**
  * D-247: Wizytówki Foliowane — sprzedawca wybiera folię mat / błysk. Wybór nie
@@ -47,6 +48,7 @@ async function addPrice(page: Page, prefix: { label?: string; value?: string }, 
   await page.fill("#new-price-qty", "100");
   await page.fill("#new-price-value", price);
   await page.click("#btn-add-row");
+  await confirmPriceChangeIfAsked(page);
 }
 
 async function seedPrices(page: Page): Promise<void> {
