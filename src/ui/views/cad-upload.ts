@@ -712,6 +712,17 @@ export const CadUploadView: View = {
         return (print + recalculated.foldingPrice + recalculated.scanPrice) * printQty;
       }
 
+      /** D-102/D-251: brak stawki w tym trybie (✕ albo format własny bez stawki) = null („—”). */
+      function calculateRowTotalOrNull(
+        file: CadUploadFileEntry,
+        mode: "color" | "bw",
+        surcharge: number
+      ): number | null {
+        return isCadPrintRateUnavailable(file.format, file.isFormatowy, mode)
+          ? null
+          : calculateRowTotal(file, mode, surcharge);
+      }
+
       function renderCalculations(): void {
         if (!calculationsList) return;
 
@@ -782,6 +793,8 @@ export const CadUploadView: View = {
             const colorPrintAfterSurcharge = colorPrintBase * surcharge;
             const bwPrintAfterSurcharge = bwPrintBase * surcharge;
 
+            const colorOff = isCadPrintRateUnavailable(file.format, file.isFormatowy, "color");
+            const bwOff = isCadPrintRateUnavailable(file.format, file.isFormatowy, "bw");
             const rowColor = colorPrintAfterSurcharge + file.foldingPrice + file.scanPrice;
             const rowBw = bwPrintAfterSurcharge + file.foldingPrice + file.scanPrice;
 
@@ -799,16 +812,16 @@ export const CadUploadView: View = {
                 Metoda: ${methodText}${surchargeText}
               </div>
               <div class="obliczenie-text">
-                🎨 Kolor: ${isMb ? `${lengthMeters.toFixed(3)} × ${colorUnit.toFixed(2)} × ${file.pageCount}` : `${colorUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(colorPrintBase)} → po opcjach ${formatPLN(colorPrintAfterSurcharge)}
+                🎨 Kolor: ${colorOff ? "— (brak stawki)" : `${isMb ? `${lengthMeters.toFixed(3)} × ${colorUnit.toFixed(2)} × ${file.pageCount}` : `${colorUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(colorPrintBase)} → po opcjach ${formatPLN(colorPrintAfterSurcharge)}`}
               </div>
               <div class="obliczenie-text">
-                ⚫ Czarny: ${isMb ? `${lengthMeters.toFixed(3)} × ${bwUnit.toFixed(2)} × ${file.pageCount}` : `${bwUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(bwPrintBase)} → po opcjach ${formatPLN(bwPrintAfterSurcharge)}
+                ⚫ Czarny: ${bwOff ? "— (brak stawki)" : `${isMb ? `${lengthMeters.toFixed(3)} × ${bwUnit.toFixed(2)} × ${file.pageCount}` : `${bwUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(bwPrintBase)} → po opcjach ${formatPLN(bwPrintAfterSurcharge)}`}
               </div>
               <div class="obliczenie-text">
                 Dodatki: składanie ${file.folding ? `${file.pageCount} × stawka formatu = ${formatPLN(file.foldingPrice)}` : formatPLN(file.foldingPrice)}, skan ${formatPLN(file.scanPrice)}
               </div>
               <div class="obliczenie-cena">
-                🎨 ${formatPLN(rowColor)} &nbsp;|&nbsp; ⚫ ${formatPLN(rowBw)}
+                🎨 ${colorOff ? "—" : formatPLN(rowColor)} &nbsp;|&nbsp; ⚫ ${bwOff ? "—" : formatPLN(rowBw)}
               </div>
               ${buildSourceFileBreakdownHtml(file)}
             </div>
@@ -833,10 +846,10 @@ export const CadUploadView: View = {
             const isFA4 = f.format === "A4";
             const fColor = isFA4
               ? calculateA4RowPrice(f, "color")
-              : calculateRowTotal(f, "color", surcharge);
+              : calculateRowTotalOrNull(f, "color", surcharge);
             const fBw = isFA4
               ? calculateA4RowPrice(f, "bw")
-              : calculateRowTotal(f, "bw", surcharge);
+              : calculateRowTotalOrNull(f, "bw", surcharge);
             return `<div class="cad-source-breakdown-row">${escapeHtml(formatLabel(f.format))}: ${f.pageCount} str. — 🎨 ${formatA4Price(fColor)} / ⚫ ${formatA4Price(fBw)}</div>`;
           })
           .join("");
@@ -1387,11 +1400,11 @@ export const CadUploadView: View = {
           const rowColor =
             file.format === "A4"
               ? calculateA4RowPrice(file, "color")
-              : calculateRowTotal(file, "color", surcharge);
+              : calculateRowTotalOrNull(file, "color", surcharge);
           const rowBw =
             file.format === "A4"
               ? calculateA4RowPrice(file, "bw")
-              : calculateRowTotal(file, "bw", surcharge);
+              : calculateRowTotalOrNull(file, "bw", surcharge);
           const priceCell = rowEl.querySelector<HTMLElement>(".cad-price-cell");
           if (priceCell) {
             priceCell.innerHTML =
