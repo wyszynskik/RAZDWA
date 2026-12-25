@@ -537,7 +537,10 @@ export function updateCadFileEntry(
           // Plik rozbity na kilka formatów (mix A3+A4 w jednym PDF) — etykieta
           // formatu w nazwie, żeby osoba obsługująca zamówienie widziała która
           // pozycja to który kawałek tego samego pliku.
-          name: groups.length > 1 ? `${file.name} [${group.format}]` : file.name,
+          name:
+            groups.length > 1
+              ? `${file.name} [${getCustomCadFormat(group.format)?.label ?? group.format}]`
+              : file.name,
           widthPx: group.widthPx,
           heightPx: group.heightPx,
           widthMm: group.widthMm,

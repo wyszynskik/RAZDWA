@@ -9,7 +9,13 @@ import {
   isCadPrintRateUnavailable,
   isCadFoldRateUnavailable,
   isCadScanRateUnavailable,
+  getCadFormatDisplayLabel,
 } from "../../categories/cad-upload";
+import {
+  cadRateKey,
+  getCombinedCadPrice,
+  getDynamicCadFormats,
+} from "../../core/dynamicCadFormats";
 import { formatPLN } from "../../core/money";
 import { resolveOptionalRate, resolveZadruk25Rate } from "../../core/compat";
 import { formatRateOrDash } from "../../core/rateLabels";
@@ -316,11 +322,24 @@ export const CadUploadView: View = {
           ekranObliczen.appendChild(legend);
         }
 
-        const displayCadFormat = (format: string): string => {
-          if (format === "A0p") return "A0+";
-          if (format === "A1p") return "A1+";
-          if (format === "R1067") return "Rolka 1067";
-          return format;
+        const displayCadFormat = (format: string): string => getCadFormatDisplayLabel(format);
+
+        // D-251: formaty własne (z szerokością, czyli używane w CAD Upload) —
+        // klucz stawki z cadRateKey, nie z mangla „0p/1p/r1067”; nazwa przez escapeHtml.
+        const collectCustomRowsForMode = (mode: "bw" | "color", modeLabel: string) => {
+          const combined = getCombinedCadPrice()[mode];
+          return getDynamicCadFormats()
+            .filter((f) => f.baseWidthMm != null)
+            .map((f) => {
+              const fmtBase = (combined.formatowe as Record<string, number>)[f.id];
+              const mbBase = (combined.mb as Record<string, number>)[f.id];
+              const fmtPrice =
+                fmtBase == null ? "-" : formatRateOrDash(cadRateKey(mode, "fmt", f.id), fmtBase);
+              const mbPrice =
+                mbBase == null ? "-" : formatRateOrDash(cadRateKey(mode, "mb", f.id), mbBase);
+              return `<tr><td>${modeLabel}</td><td>${escapeHtml(f.label)}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
+            })
+            .join("");
         };
 
         const collectRowsForMode = (mode: "bw" | "color", modeLabel: string) => {
@@ -345,13 +364,15 @@ export const CadUploadView: View = {
               const mbPrice =
                 (mbMap as any)[format] == null ? "-" : formatRateOrDash(mbKey, mbBase);
 
-              return `<tr><td>${modeLabel}</td><td>${displayCadFormat(String(format))}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
+              return `<tr><td>${modeLabel}</td><td>${escapeHtml(displayCadFormat(String(format)))}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
             })
             .join("");
         };
 
-        const bwRows = collectRowsForMode("bw", "Czarno-biały");
-        const colorRows = collectRowsForMode("color", "Kolorowy");
+        const bwRows =
+          collectRowsForMode("bw", "Czarno-biały") + collectCustomRowsForMode("bw", "Czarno-biały");
+        const colorRows =
+          collectRowsForMode("color", "Kolorowy") + collectCustomRowsForMode("color", "Kolorowy");
 
         legend.innerHTML = `        <div class="legend-head">
           <div>
@@ -382,10 +403,7 @@ export const CadUploadView: View = {
       }
 
       function formatLabel(fmt: string): string {
-        if (fmt === "A0p") return "A0+";
-        if (fmt === "A1p") return "A1+";
-        if (fmt === "R1067") return "Rolka 1067";
-        return fmt;
+        return getCadFormatDisplayLabel(fmt);
       }
 
       function formatPlikCount(count: number): string {
@@ -1684,9 +1702,35 @@ export const CadUploadView: View = {
       renderFiles();
       renderLegend();
 
+      // D-251: zmiana cennika (dodanie/usunięcie formatu własnego, stawki) —
+      // wgrane pliki rozpoznają się ponownie z zapisanych wymiarów, bez wgrywania.
+      const redetectFilesAfterPriceChange = (): void => {
+        let changed = false;
+        files = files.map((f) => {
+          if (f.format === "A4" && f.widthMm <= 0) return f;
+          const fmt = detectFormatFromDimensions(f.widthMm, f.heightMm, true);
+          if (fmt.format === f.format && fmt.isFormatowy === f.isFormatowy) return f;
+          changed = true;
+          return recalculateFile({
+            ...f,
+            format: fmt.format,
+            isFormatowy: fmt.isFormatowy,
+            isStandardWidth: fmt.isStandardWidth,
+          });
+        });
+        if (changed) renderFiles();
+      };
+
       ctx?.on?.("prices-updated", () => {
+        // Widok mógł zostać już odmontowany (handler nie jest wyrejestrowywany).
+        if (!container.isConnected) return;
         try {
           renderLegend();
+        } catch (_) {
+          /* ignore */
+        }
+        try {
+          redetectFilesAfterPriceChange();
         } catch (_) {
           /* ignore */
         }
