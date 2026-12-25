@@ -27,6 +27,7 @@ const CAD_PRICE_KEYS = [
   "druk-cad-bw-mb-zzz-test",
   "druk-cad-kolor-fmt-zzz-test",
   "druk-cad-kolor-mb-zzz-test",
+  "druk-cad-baza-szerokosc-zzz-test",
 ];
 
 // Sieroty: kategoria spoza selecta „Usuń materiał" / format bez długości bazowej

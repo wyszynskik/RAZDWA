@@ -94,6 +94,7 @@ import {
   CAD_FORMAT_ASSIGNMENT_PREFIX,
   cadRateKey,
   cadBaseLengthKey,
+  cadBaseWidthKey,
 } from "../../core/dynamicCadFormats";
 import {
   getSurchargeDefinitions,
@@ -3090,6 +3091,10 @@ function getSeriesAutoLabel(key: string): string | null {
  */
 export function getAutoPriceLabel(key: string): string {
   if (PRICE_LABELS[key]) return PRICE_LABELS[key];
+
+  // D-251: szerokość formatu CAD dodanego w Ustawieniach (wartość w mm, nie cena).
+  const cadWidthMatch = key.match(/^druk-cad-baza-szerokosc-(.+)$/);
+  if (cadWidthMatch) return `Szerokość formatu CAD (mm) – ${cadWidthMatch[1]}`;
 
   // Wizytówki (standard / foliowane / Soft touch): jeden wzorzec z klucza.
   const wizytowkiLabel = wizytowkiItemLabelFromKey(key);
@@ -6859,6 +6864,12 @@ export const UstawieniaView: View = {
                 </label>
 
                 <label class="settings-field">
+                  <span class="settings-action-label">Szerokość (mm) — do rozpoznania w CAD Upload</span>
+                  <input id="new-cad-format-base-width" type="number" min="1" step="1" class="settings-input" placeholder="np. 1372">
+                  <span class="hint">Plik wgrany w CAD Upload dostanie ten format, gdy jego krótszy bok pasuje do szerokości (±3 mm).</span>
+                </label>
+
+                <label class="settings-field">
                   <span class="settings-action-label">Długość bazowa (mm) — do rozpoznania formatowe/za mb</span>
                   <input id="new-cad-format-base-length" type="number" min="1" step="1" class="settings-input" placeholder="np. 1000">
                 </label>
@@ -9620,6 +9631,9 @@ export const UstawieniaView: View = {
       const baseLengthInput = container.querySelector<HTMLInputElement>(
         "#new-cad-format-base-length"
       );
+      const baseWidthInput = container.querySelector<HTMLInputElement>(
+        "#new-cad-format-base-width"
+      );
       const bwFmtInput = container.querySelector<HTMLInputElement>("#new-cad-format-bw-fmt");
       const bwMbInput = container.querySelector<HTMLInputElement>("#new-cad-format-bw-mb");
       const colorFmtInput = container.querySelector<HTMLInputElement>("#new-cad-format-color-fmt");
@@ -9644,6 +9658,13 @@ export const UstawieniaView: View = {
       const baseLengthMm = Number.parseFloat(baseLengthRaw);
       if (!Number.isFinite(baseLengthMm) || baseLengthMm <= 0) {
         showAddErrorModal("⚠️ Podaj poprawną długość bazową (mm).", baseLengthInput);
+        return;
+      }
+
+      const baseWidthRaw = (baseWidthInput?.value ?? "").replace(",", ".");
+      const baseWidthMm = Number.parseFloat(baseWidthRaw);
+      if (!Number.isFinite(baseWidthMm) || baseWidthMm <= 0) {
+        showAddErrorModal("⚠️ Podaj poprawną szerokość (mm).", baseWidthInput);
         return;
       }
 
@@ -9706,6 +9727,7 @@ export const UstawieniaView: View = {
         .concat(variantDef);
 
       prices[cadBaseLengthKey(formatId)] = baseLengthMm;
+      prices[cadBaseWidthKey(formatId)] = baseWidthMm;
       if (bwFmt !== null) prices[cadRateKey("bw", "fmt", formatId)] = bwFmt;
       if (bwMb !== null) prices[cadRateKey("bw", "mb", formatId)] = bwMb;
       if (colorFmt !== null) prices[cadRateKey("color", "fmt", formatId)] = colorFmt;
@@ -9729,6 +9751,7 @@ export const UstawieniaView: View = {
 
       if (nameInput) nameInput.value = "";
       if (baseLengthInput) baseLengthInput.value = "";
+      if (baseWidthInput) baseWidthInput.value = "";
       if (bwFmtInput) bwFmtInput.value = "";
       if (bwMbInput) bwMbInput.value = "";
       if (colorFmtInput) colorFmtInput.value = "";
@@ -9842,8 +9865,15 @@ export const UstawieniaView: View = {
         btnDeleteCadFormat.disabled = true;
         return;
       }
+      // D-251: format bez szerokości (dodany przed D-251) nie działa w CAD Upload.
       deleteCadFormatSelect.innerHTML = formats
-        .map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.label)}</option>`)
+        .map((f) => {
+          const note =
+            f.baseWidthMm == null
+              ? " — bez szerokości: nie działa w CAD Upload, dodaj go ponownie"
+              : "";
+          return `<option value="${escapeHtml(f.id)}">${escapeHtml(f.label + note)}</option>`;
+        })
         .join("");
       deleteCadFormatSelect.disabled = false;
       btnDeleteCadFormat.disabled = false;
@@ -9855,7 +9885,10 @@ export const UstawieniaView: View = {
       const formatId = deleteCadFormatSelect?.value ?? "";
       if (!formatId) return;
 
-      const formatLabel = deleteCadFormatSelect?.selectedOptions[0]?.textContent ?? formatId;
+      const formatLabel =
+        getDynamicCadFormats().find((f) => f.id === formatId)?.label ??
+        deleteCadFormatSelect?.selectedOptions[0]?.textContent ??
+        formatId;
       if (!confirmDelete(formatLabel)) {
         return;
       }
@@ -9863,6 +9896,7 @@ export const UstawieniaView: View = {
 
       const keysToDelete = [
         cadBaseLengthKey(formatId),
+        cadBaseWidthKey(formatId),
         cadRateKey("bw", "fmt", formatId),
         cadRateKey("bw", "mb", formatId),
         cadRateKey("color", "fmt", formatId),

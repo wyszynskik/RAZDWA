@@ -9,7 +9,13 @@ import {
   isCadPrintRateUnavailable,
   isCadFoldRateUnavailable,
   isCadScanRateUnavailable,
+  getCadFormatDisplayLabel,
 } from "../../categories/cad-upload";
+import {
+  cadRateKey,
+  getCombinedCadPrice,
+  getDynamicCadFormats,
+} from "../../core/dynamicCadFormats";
 import { formatPLN } from "../../core/money";
 import { resolveOptionalRate, resolveZadruk25Rate } from "../../core/compat";
 import { formatRateOrDash } from "../../core/rateLabels";
@@ -316,11 +322,24 @@ export const CadUploadView: View = {
           ekranObliczen.appendChild(legend);
         }
 
-        const displayCadFormat = (format: string): string => {
-          if (format === "A0p") return "A0+";
-          if (format === "A1p") return "A1+";
-          if (format === "R1067") return "Rolka 1067";
-          return format;
+        const displayCadFormat = (format: string): string => getCadFormatDisplayLabel(format);
+
+        // D-251: formaty własne (z szerokością, czyli używane w CAD Upload) —
+        // klucz stawki z cadRateKey, nie z mangla „0p/1p/r1067”; nazwa przez escapeHtml.
+        const collectCustomRowsForMode = (mode: "bw" | "color", modeLabel: string) => {
+          const combined = getCombinedCadPrice()[mode];
+          return getDynamicCadFormats()
+            .filter((f) => f.baseWidthMm != null)
+            .map((f) => {
+              const fmtBase = (combined.formatowe as Record<string, number>)[f.id];
+              const mbBase = (combined.mb as Record<string, number>)[f.id];
+              const fmtPrice =
+                fmtBase == null ? "-" : formatRateOrDash(cadRateKey(mode, "fmt", f.id), fmtBase);
+              const mbPrice =
+                mbBase == null ? "-" : formatRateOrDash(cadRateKey(mode, "mb", f.id), mbBase);
+              return `<tr><td>${modeLabel}</td><td>${escapeHtml(f.label)}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
+            })
+            .join("");
         };
 
         const collectRowsForMode = (mode: "bw" | "color", modeLabel: string) => {
@@ -345,13 +364,15 @@ export const CadUploadView: View = {
               const mbPrice =
                 (mbMap as any)[format] == null ? "-" : formatRateOrDash(mbKey, mbBase);
 
-              return `<tr><td>${modeLabel}</td><td>${displayCadFormat(String(format))}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
+              return `<tr><td>${modeLabel}</td><td>${escapeHtml(displayCadFormat(String(format)))}</td><td>${fmtPrice}</td><td>${mbPrice}</td></tr>`;
             })
             .join("");
         };
 
-        const bwRows = collectRowsForMode("bw", "Czarno-biały");
-        const colorRows = collectRowsForMode("color", "Kolorowy");
+        const bwRows =
+          collectRowsForMode("bw", "Czarno-biały") + collectCustomRowsForMode("bw", "Czarno-biały");
+        const colorRows =
+          collectRowsForMode("color", "Kolorowy") + collectCustomRowsForMode("color", "Kolorowy");
 
         legend.innerHTML = `        <div class="legend-head">
           <div>
@@ -382,10 +403,7 @@ export const CadUploadView: View = {
       }
 
       function formatLabel(fmt: string): string {
-        if (fmt === "A0p") return "A0+";
-        if (fmt === "A1p") return "A1+";
-        if (fmt === "R1067") return "Rolka 1067";
-        return fmt;
+        return getCadFormatDisplayLabel(fmt);
       }
 
       function formatPlikCount(count: number): string {
@@ -694,6 +712,17 @@ export const CadUploadView: View = {
         return (print + recalculated.foldingPrice + recalculated.scanPrice) * printQty;
       }
 
+      /** D-102/D-251: brak stawki w tym trybie (✕ albo format własny bez stawki) = null („—”). */
+      function calculateRowTotalOrNull(
+        file: CadUploadFileEntry,
+        mode: "color" | "bw",
+        surcharge: number
+      ): number | null {
+        return isCadPrintRateUnavailable(file.format, file.isFormatowy, mode)
+          ? null
+          : calculateRowTotal(file, mode, surcharge);
+      }
+
       function renderCalculations(): void {
         if (!calculationsList) return;
 
@@ -764,6 +793,8 @@ export const CadUploadView: View = {
             const colorPrintAfterSurcharge = colorPrintBase * surcharge;
             const bwPrintAfterSurcharge = bwPrintBase * surcharge;
 
+            const colorOff = isCadPrintRateUnavailable(file.format, file.isFormatowy, "color");
+            const bwOff = isCadPrintRateUnavailable(file.format, file.isFormatowy, "bw");
             const rowColor = colorPrintAfterSurcharge + file.foldingPrice + file.scanPrice;
             const rowBw = bwPrintAfterSurcharge + file.foldingPrice + file.scanPrice;
 
@@ -781,16 +812,16 @@ export const CadUploadView: View = {
                 Metoda: ${methodText}${surchargeText}
               </div>
               <div class="obliczenie-text">
-                🎨 Kolor: ${isMb ? `${lengthMeters.toFixed(3)} × ${colorUnit.toFixed(2)} × ${file.pageCount}` : `${colorUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(colorPrintBase)} → po opcjach ${formatPLN(colorPrintAfterSurcharge)}
+                🎨 Kolor: ${colorOff ? "— (brak stawki)" : `${isMb ? `${lengthMeters.toFixed(3)} × ${colorUnit.toFixed(2)} × ${file.pageCount}` : `${colorUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(colorPrintBase)} → po opcjach ${formatPLN(colorPrintAfterSurcharge)}`}
               </div>
               <div class="obliczenie-text">
-                ⚫ Czarny: ${isMb ? `${lengthMeters.toFixed(3)} × ${bwUnit.toFixed(2)} × ${file.pageCount}` : `${bwUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(bwPrintBase)} → po opcjach ${formatPLN(bwPrintAfterSurcharge)}
+                ⚫ Czarny: ${bwOff ? "— (brak stawki)" : `${isMb ? `${lengthMeters.toFixed(3)} × ${bwUnit.toFixed(2)} × ${file.pageCount}` : `${bwUnit.toFixed(2)} × ${file.pageCount}`} = ${formatPLN(bwPrintBase)} → po opcjach ${formatPLN(bwPrintAfterSurcharge)}`}
               </div>
               <div class="obliczenie-text">
                 Dodatki: składanie ${file.folding ? `${file.pageCount} × stawka formatu = ${formatPLN(file.foldingPrice)}` : formatPLN(file.foldingPrice)}, skan ${formatPLN(file.scanPrice)}
               </div>
               <div class="obliczenie-cena">
-                🎨 ${formatPLN(rowColor)} &nbsp;|&nbsp; ⚫ ${formatPLN(rowBw)}
+                🎨 ${colorOff ? "—" : formatPLN(rowColor)} &nbsp;|&nbsp; ⚫ ${bwOff ? "—" : formatPLN(rowBw)}
               </div>
               ${buildSourceFileBreakdownHtml(file)}
             </div>
@@ -815,10 +846,10 @@ export const CadUploadView: View = {
             const isFA4 = f.format === "A4";
             const fColor = isFA4
               ? calculateA4RowPrice(f, "color")
-              : calculateRowTotal(f, "color", surcharge);
+              : calculateRowTotalOrNull(f, "color", surcharge);
             const fBw = isFA4
               ? calculateA4RowPrice(f, "bw")
-              : calculateRowTotal(f, "bw", surcharge);
+              : calculateRowTotalOrNull(f, "bw", surcharge);
             return `<div class="cad-source-breakdown-row">${escapeHtml(formatLabel(f.format))}: ${f.pageCount} str. — 🎨 ${formatA4Price(fColor)} / ⚫ ${formatA4Price(fBw)}</div>`;
           })
           .join("");
@@ -844,6 +875,7 @@ export const CadUploadView: View = {
             id: file.id,
             sourceFileId: file.sourceFileId,
             name: file.name,
+            baseName: file.baseName,
             widthPx: file.widthPx,
             heightPx: file.heightPx,
             widthMm: pxToMm(file.widthPx),
@@ -1369,11 +1401,11 @@ export const CadUploadView: View = {
           const rowColor =
             file.format === "A4"
               ? calculateA4RowPrice(file, "color")
-              : calculateRowTotal(file, "color", surcharge);
+              : calculateRowTotalOrNull(file, "color", surcharge);
           const rowBw =
             file.format === "A4"
               ? calculateA4RowPrice(file, "bw")
-              : calculateRowTotal(file, "bw", surcharge);
+              : calculateRowTotalOrNull(file, "bw", surcharge);
           const priceCell = rowEl.querySelector<HTMLElement>(".cad-price-cell");
           if (priceCell) {
             priceCell.innerHTML =
@@ -1684,9 +1716,35 @@ export const CadUploadView: View = {
       renderFiles();
       renderLegend();
 
+      // D-251: zmiana cennika (dodanie/usunięcie formatu własnego, stawki) —
+      // wgrane pliki rozpoznają się ponownie z zapisanych wymiarów, bez wgrywania.
+      const redetectFilesAfterPriceChange = (): void => {
+        let changed = false;
+        files = files.map((f) => {
+          if (f.format === "A4" && f.widthMm <= 0) return f;
+          const fmt = detectFormatFromDimensions(f.widthMm, f.heightMm, true);
+          if (fmt.format === f.format && fmt.isFormatowy === f.isFormatowy) return f;
+          changed = true;
+          return recalculateFile({
+            ...f,
+            format: fmt.format,
+            isFormatowy: fmt.isFormatowy,
+            isStandardWidth: fmt.isStandardWidth,
+          });
+        });
+        if (changed) renderFiles();
+      };
+
       ctx?.on?.("prices-updated", () => {
+        // Widok mógł zostać już odmontowany (handler nie jest wyrejestrowywany).
+        if (!container.isConnected) return;
         try {
           renderLegend();
+        } catch (_) {
+          /* ignore */
+        }
+        try {
+          redetectFilesAfterPriceChange();
         } catch (_) {
           /* ignore */
         }

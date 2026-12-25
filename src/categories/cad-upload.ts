@@ -9,6 +9,12 @@ import {
 import { money } from "../core/compat";
 import { PDFDocument } from "pdf-lib";
 import { resolveExpressRate } from "../core/modifiers";
+import {
+  cadRateKey,
+  getCombinedCadPrice,
+  getDynamicCadFormats,
+  type CadFormatDefinition,
+} from "../core/dynamicCadFormats";
 
 export const CAD_PDF_WARN_PAGES = 30;
 export const CAD_PDF_HARD_PAGES = 100;
@@ -28,6 +34,8 @@ export interface CadUploadFileEntry {
   /** Wspólne dla wszystkich pozycji powstałych z JEDNEGO wgranego pliku (mix formatów = fan-out). Liczba unikalnych sourceFileId, nie liczba wierszy, jest tym co liczy się do MAX_CAD_FILES. */
   sourceFileId: number;
   name: string;
+  /** Nazwa pliku bez przyrostka „[format]” — tylko gdy plik rozbito na kilka formatów; pozwala odnowić przyrostek po zmianie formatu. */
+  baseName?: string;
   widthPx: number;
   heightPx: number;
   widthMm: number;
@@ -58,7 +66,7 @@ export interface CadFormatDetection {
  * Legacy API (tests): returns format string or "nieformatowy".
  * Use detectFormatFromDimensions(width, height, true) for full details.
  */
-function detectFormatDetailsFromDimensions(widthMm: number, heightMm: number): CadFormatDetection {
+function detectBuiltInFormatDetails(widthMm: number, heightMm: number): CadFormatDetection {
   const FORMAT_TOLERANCE_CLASSIFY = 3; // +3mm dla klasyfikacji do najbliższej rolki
 
   const shorter = Math.min(widthMm, heightMm);
@@ -125,6 +133,130 @@ function detectFormatDetailsFromDimensions(widthMm: number, heightMm: number): C
     isFormatowy: false,
     isStandardWidth: rollKey !== "R1067",
   };
+}
+
+const CUSTOM_FORMAT_TOLERANCE_MM = 3;
+const FACTORY_MAX_ROLL_WIDTH_MM = 1067;
+
+function hasOwn(obj: unknown, key: string): boolean {
+  return obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/** D-251: format fabryczny (z prices.json) wygrywa z własnym o tym samym id. */
+function isFactoryCadFormat(format: string): boolean {
+  return hasOwn(getCadBase(), format);
+}
+
+/** D-251: format dodany w Ustawieniach (nigdy nie przesłania fabrycznego). */
+function getCustomCadFormat(format: string): CadFormatDefinition | null {
+  if (isFactoryCadFormat(format)) return null;
+  return getDynamicCadFormats().find((f) => f.id === format) ?? null;
+}
+
+/**
+ * D-251: wiersz z id formatu, który nie jest ani fabryczny, ani A4, ani istniejącym
+ * własnym (format usunięty z cennika) — nie ma już stawki, więc nie wolno go liczyć
+ * jak fabrycznego (0 zł, składanie za darmo). „unknown” to dotychczasowy domyślny.
+ */
+function isOrphanedCustomFormat(format: string): boolean {
+  if (format === "A4" || format === "unknown") return false;
+  return !isFactoryCadFormat(format) && getCustomCadFormat(format) === null;
+}
+
+/** D-251: przyrostek „[format]” w nazwie pozycji (fabryczne jak dotąd, własne po nazwie z cennika). */
+function cadNameSuffix(format: string): string {
+  return getCustomCadFormat(format)?.label ?? format;
+}
+
+/** Formaty własne uczestniczące w rozpoznawaniu: tylko z szerokością, w stałej kolejności id. */
+function getDetectableCustomFormats(): CadFormatDefinition[] {
+  return getDynamicCadFormats()
+    .filter((f) => f.baseWidthMm != null && !isFactoryCadFormat(f.id))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** D-251: nazwa formatu do pokazania (fabryczne jak dotąd, własne z cennika). */
+export function getCadFormatDisplayLabel(format: string): string {
+  if (format === "A0p") return "A0+";
+  if (format === "A1p") return "A1+";
+  if (format === "R1067") return "Rolka 1067";
+  if (isFactoryCadFormat(format)) return format;
+  return getCustomCadFormat(format)?.label || format;
+}
+
+/**
+ * D-251: własny format dla pliku o danych bokach (krótszy bok = szerokość),
+ * reguły 2–4 w tej kolejności; null = „jak dziś". Remis szerokości: pasująca
+ * długość, potem najbliższa długość, potem id (lista jest już posortowana).
+ */
+function matchCustomCadFormat(
+  shorter: number,
+  longer: number,
+  customs: CadFormatDefinition[]
+): CadFormatDetection | null {
+  const tol = CUSTOM_FORMAT_TOLERANCE_MM;
+  const lengthGap = (f: CadFormatDefinition) => Math.abs(longer - f.baseLengthMm);
+  const pickBest = (list: CadFormatDefinition[]): CadFormatDefinition | null => {
+    let best: CadFormatDefinition | null = null;
+    for (const f of list) {
+      if (!best) {
+        best = f;
+        continue;
+      }
+      const fMatches = lengthGap(f) <= tol;
+      const bMatches = lengthGap(best) <= tol;
+      if (fMatches !== bMatches ? fMatches : lengthGap(f) < lengthGap(best)) best = f;
+    }
+    return best;
+  };
+  const result = (f: CadFormatDefinition, isFormatowy: boolean): CadFormatDetection => ({
+    format: f.id,
+    isFormatowy,
+    isStandardWidth: true,
+  });
+
+  const sameWidth = customs.filter((f) => Math.abs(shorter - (f.baseWidthMm as number)) <= tol);
+
+  // 2. oba boki pasują do własnego formatu
+  const both = pickBest(sameWidth.filter((f) => lengthGap(f) <= tol));
+  if (both) {
+    const hasFmtRate = both.rates.bwFormatowe != null || both.rates.colorFormatowe != null;
+    return result(both, hasFmtRate);
+  }
+
+  // 3. szerokość własna niepokrywająca się z fabryczną
+  const factoryWidths = Object.values((getCadBase() ?? {}) as Record<string, { w?: number }>)
+    .map((b) => b?.w)
+    .filter((w): w is number => typeof w === "number");
+  const notFactory = sameWidth.filter(
+    (f) => !factoryWidths.some((fw) => Math.abs((f.baseWidthMm as number) - fw) <= tol)
+  );
+  const byWidth = pickBest(notFactory);
+  if (byWidth) return result(byWidth, false);
+
+  // 4. szersze niż fabryczna rolka, mieści się w szerokości własnego formatu
+  if (shorter > FACTORY_MAX_ROLL_WIDTH_MM + tol) {
+    const fitting = customs.filter((f) => shorter <= (f.baseWidthMm as number) + tol);
+    if (fitting.length > 0) {
+      const narrowest = Math.min(...fitting.map((f) => f.baseWidthMm as number));
+      const best = pickBest(fitting.filter((f) => f.baseWidthMm === narrowest));
+      if (best) return result(best, false);
+    }
+  }
+  return null;
+}
+
+function detectFormatDetailsFromDimensions(
+  widthMm: number,
+  heightMm: number,
+  customs: CadFormatDefinition[] = getDetectableCustomFormats()
+): CadFormatDetection {
+  const builtIn = detectBuiltInFormatDetails(widthMm, heightMm);
+  // 1. A4 i mniejsze oraz pełny format fabryczny: jak dotąd
+  if (customs.length === 0 || builtIn.format === "A4" || builtIn.isFormatowy) return builtIn;
+  const shorter = Math.min(widthMm, heightMm);
+  const longer = Math.max(widthMm, heightMm);
+  return matchCustomCadFormat(shorter, longer, customs) ?? builtIn;
 }
 
 export function detectFormatFromDimensions(widthMm: number, heightMm: number): string;
@@ -245,13 +377,44 @@ export function isCadPrintRateUnavailable(
   mode: "bw" | "color"
 ): boolean {
   if (format === "A4") return false;
+  const custom = getCustomCadFormat(format);
+  if (custom) return resolveCustomCadRate(custom.id, isFormatowy, mode) === null;
   return isStoredPriceTombstoned(_cadStorageKey(mode, isFormatowy ? "fmt" : "mb", format));
 }
 
-/** D-231: składanie formatu z ✕ — opcja per plik niedostępna (reguła 2). */
+/**
+ * D-251: stawka druku własnego formatu — klucz zawsze z cadRateKey (nie
+ * _cadStorageKey, który przerabia „0p”/„1p”/„r1067” w id). Format rozpoznany po
+ * obu bokach: stawka formatowa, a gdy jej nie ma (nigdy gdy zdjęta ✕) — za metr.
+ * null = brak stawki w tym trybie → „—” i blokada (D-102), nigdy 0 zł.
+ */
+function resolveCustomCadRate(
+  formatId: string,
+  isFormatowy: boolean,
+  mode: "bw" | "color"
+): { type: "fmt" | "mb"; price: number } | null {
+  const prices = getCombinedCadPrice()[mode];
+  const types: Array<"fmt" | "mb"> = isFormatowy ? ["fmt", "mb"] : ["mb"];
+  for (const type of types) {
+    const key = cadRateKey(mode, type, formatId);
+    if (isStoredPriceTombstoned(key)) return null;
+    const map = type === "fmt" ? prices.formatowe : prices.mb;
+    const base = hasOwn(map, formatId) ? map[formatId] : undefined;
+    if (!base) continue;
+    const price = resolveStoredPriceOrNull(key, base);
+    return price != null && price > 0 ? { type, price } : null;
+  }
+  return null;
+}
+
+/**
+ * D-231: składanie formatu z ✕ — opcja per plik niedostępna (reguła 2).
+ * D-251: format własny nie ma ceny składania — zawsze niedostępne, nigdy 0 zł.
+ */
 export function isCadFoldRateUnavailable(format: string): boolean {
-  const key = FOLD_STORAGE_KEY[format];
-  return Boolean(key) && isStoredPriceTombstoned(key);
+  if (getCustomCadFormat(format)) return true;
+  if (!hasOwn(FOLD_STORAGE_KEY, format)) return false;
+  return isStoredPriceTombstoned(FOLD_STORAGE_KEY[format]);
 }
 
 /** D-231: skanowanie CAD z ✕ — opcja per plik niedostępna (reguła 2). */
@@ -272,6 +435,14 @@ function calculateCadPrintPriceWithDimensions(
   // kategorią). Explicit guard zamiast polegać na braku klucza "A4" w
   // tabelach cen — ten brak mógłby kiedyś przestać być prawdziwy.
   if (format === "A4") return 0;
+
+  const custom = getCustomCadFormat(format);
+  if (custom) {
+    const rate = resolveCustomCadRate(custom.id, isFormatowy, mode);
+    if (!rate) return 0;
+    if (rate.type === "fmt") return qty * rate.price;
+    return qty * (Math.max(widthMm, heightMm) / 1000) * rate.price;
+  }
 
   const prices = getCadPrice()[mode];
 
@@ -315,6 +486,7 @@ export function calculateCadFoldingPrice(
 ): number {
   if (!folding) return 0;
   if (format === "A4") return 0; // patrz guard w calculateCadPrintPriceWithDimensions
+  if (getCustomCadFormat(format)) return 0; // D-251: niedostępne (isCadFoldRateUnavailable)
 
   const storageKey = FOLD_STORAGE_KEY[format];
   const foldPrice = getFoldPrice();
@@ -382,7 +554,8 @@ export function updateCadFileEntry(
           // Plik rozbity na kilka formatów (mix A3+A4 w jednym PDF) — etykieta
           // formatu w nazwie, żeby osoba obsługująca zamówienie widziała która
           // pozycja to który kawałek tego samego pliku.
-          name: groups.length > 1 ? `${file.name} [${group.format}]` : file.name,
+          name: groups.length > 1 ? `${file.name} [${cadNameSuffix(group.format)}]` : file.name,
+          ...(groups.length > 1 ? { baseName: file.name } : {}),
           widthPx: group.widthPx,
           heightPx: group.heightPx,
           widthMm: group.widthMm,
@@ -409,8 +582,17 @@ export function updateCadFileEntry(
   const mode = (arg2 as "bw" | "color") || "bw";
   const widthMm = entry.widthMm || 0;
   const heightMm = entry.heightMm || 0;
-  const format = entry.format || "unknown";
-  const isFormatowy = entry.isFormatowy || false;
+  let format = entry.format || "unknown";
+  let isFormatowy = entry.isFormatowy || false;
+  let isStandardWidth = entry.isStandardWidth || false;
+  // D-251: format własny usunięty z cennika → ponowne rozpoznanie z wymiarów
+  // (jak bez niego), zamiast liczenia po nieistniejących stawkach.
+  if (isOrphanedCustomFormat(format) && widthMm > 0 && heightMm > 0) {
+    const redetected = detectFormatDetailsFromDimensions(widthMm, heightMm);
+    format = redetected.format;
+    isFormatowy = redetected.isFormatowy;
+    isStandardWidth = redetected.isStandardWidth;
+  }
   const qty = entry.pageCount || 1;
   const foldingQty = entry.folding ? qty : 0;
 
@@ -435,14 +617,16 @@ export function updateCadFileEntry(
   return {
     id: entry.id || 0,
     sourceFileId: entry.sourceFileId || 0,
-    name: entry.name || "",
+    // D-251: przyrostek formatu odnawiany po ponownym rozpoznaniu (usunięty format własny).
+    name: entry.baseName ? `${entry.baseName} [${cadNameSuffix(format)}]` : entry.name || "",
+    ...(entry.baseName ? { baseName: entry.baseName } : {}),
     widthPx: entry.widthPx || 0,
     heightPx: entry.heightPx || 0,
     widthMm,
     heightMm,
     format,
     isFormatowy,
-    isStandardWidth: entry.isStandardWidth || false,
+    isStandardWidth,
     pageCount: entry.pageCount || 1,
     isPdf: entry.isPdf || false,
     mode: entry.mode || mode,
@@ -542,19 +726,25 @@ interface PageFormatGroup {
 function groupPagesByFormat(pages: PageDims[]): PageFormatGroup[] {
   const groups: PageFormatGroup[] = [];
   const indexByFormat = new Map<string, number>();
+  const customs = getDetectableCustomFormats();
 
   for (const page of pages) {
     const widthMm = pxToMm(page.widthPx);
     const heightMm = pxToMm(page.heightPx);
-    const fmt = detectFormatDetailsFromDimensions(widthMm, heightMm);
+    const fmt = detectFormatDetailsFromDimensions(widthMm, heightMm, customs);
 
-    const existingIndex = indexByFormat.get(fmt.format);
+    // D-251: dla formatu własnego strony „oba boki” (za format) i „tylko szerokość”
+    // (za metr) to osobne pozycje; formaty fabryczne grupują się po samym formacie.
+    const groupKey = getCustomCadFormat(fmt.format)
+      ? `${fmt.format}|${fmt.isFormatowy ? "fmt" : "mb"}`
+      : fmt.format;
+    const existingIndex = indexByFormat.get(groupKey);
     if (existingIndex !== undefined) {
       groups[existingIndex].pageCount += 1;
       continue;
     }
 
-    indexByFormat.set(fmt.format, groups.length);
+    indexByFormat.set(groupKey, groups.length);
     groups.push({
       format: fmt.format,
       isFormatowy: fmt.isFormatowy,
