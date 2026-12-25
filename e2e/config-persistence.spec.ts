@@ -690,6 +690,7 @@ test.describe("Druk CAD: nowy format (bespoke formularz) trafia do kalkulatora p
     await openSettings(page);
 
     await page.fill("#new-cad-format-name", "ZZZ-E2E Rolka 1372");
+    await page.fill("#new-cad-format-base-width", "1372");
     await page.fill("#new-cad-format-base-length", "1000");
     await page.fill("#new-cad-format-bw-fmt", "15");
     await page.click("#btn-add-cad-format");
@@ -718,6 +719,7 @@ test.describe("Druk CAD: nowy format (bespoke formularz) trafia do kalkulatora p
     await openSettings(page);
 
     await page.fill("#new-cad-format-name", "ZZZ-E2E Rolka MB-only");
+    await page.fill("#new-cad-format-base-width", "1372");
     await page.fill("#new-cad-format-base-length", "1000");
     await page.fill("#new-cad-format-bw-mb", "12");
     await page.click("#btn-add-cad-format");

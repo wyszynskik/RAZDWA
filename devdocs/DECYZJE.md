@@ -17,6 +17,25 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-251 CAD Upload rozpoznaje formaty dodane w Ustawieniach (szerokość + długość + stawki)
+
+- **Data:** 2026-12-25 (zadanie Karola, prompt 40).
+- **Decyzja:** format CAD dodany w „Dodaj format CAD” działa nie tylko w Druku CAD, ale też przy wgrywaniu plików w CAD Upload: plik o pasujących wymiarach dostaje jego nazwę i stawkę. Plik, który do niego nie pasuje, kosztuje tyle co dotąd (wzorzec 2310 wierszy: 0 różnic bez formatów własnych).
+- **Nowy klucz:** `druk-cad-baza-szerokosc-{id}` (szerokość w mm, wartość, nie cena; `cadBaseWidthKey` obok `cadBaseLengthKey`). Pole „Szerokość (mm)” jest wymagane, liczba > 0, zapisuje się tą samą drogą co długość; „Usuń format CAD” usuwa też szerokość. Etykieta klucza: „Szerokość formatu CAD (mm) – {id}”. `CadFormatDefinition.baseWidthMm: number | null`; format dodany przed D-251 (bez szerokości) działa w Druku CAD bez zmian, CAD Upload go pomija, a przy usuwaniu ma dopisek „bez szerokości: nie działa w CAD Upload, dodaj go ponownie”.
+- **Rozpoznawanie (krótszy bok pliku = szerokość, tolerancja ±3 mm), w tej kolejności:**
+  1. A4 i mniejsze oraz pełny format fabryczny (oba boki pasują, dotychczasowe `isFormatowy`) → jak dotąd.
+  2. Oba boki pasują do własnego formatu → własny format, stawka za format; gdy ma tylko stawki za metr → za metr.
+  3. Krótszy bok równy szerokości własnego formatu, a ta szerokość nie pokrywa się (±3 mm) z żadną fabryczną (w tym 1067) → własny format, stawka za metr.
+  4. Krótszy bok większy niż 1067 + 3 mm i mieszczący się w szerokości własnego formatu (≤ szerokość + 3 mm) → najwęższy pasujący własny format, stawka za metr.
+  5. W każdym innym przypadku → jak dotąd (w tym plik szerszy niż każdy własny format = Rolka 1067).
+  - Remis (ta sama szerokość): wygrywa pasująca długość (±3 mm), potem najbliższa długość, potem id (porównanie leksykalne). Wynik nie zależy od kolejności wierszy.
+  - Format fabryczny o tym samym id wygrywa z własnym.
+- **Cena:** stawki własnego formatu przez `getCombinedCadPrice` i `cadRateKey` (nie `_cadStorageKey`, który przerabia „0p”, „1p”, „r1067” w id). Stawka formatowa → gdy jej nie ma (i nie zdjęto jej ✕) → za metr. Brak potrzebnej stawki w danym trybie = „—” i zablokowany wariant (jak po ✕, D-231, D-102), nigdy 0,00 zł. Składanie własnego formatu niedostępne (wyszarzone, „Składanie niedostępne”), nigdy za 0 zł. Skanowanie, zadruk, powiększanie, EXPRESS i minimum (D-242) bez zmian; CAD Upload nadal bez dopłat globalnych.
+- **Widok:** nazwa własnego formatu w wierszu pliku, podsumowaniu, opisie koszyka, nazwie pozycji z pliku wielostronicowego i legendzie (zawsze przez `escapeHtml`/`textContent`). Po zmianie cennika (`prices-updated`) wgrane pliki rozpoznają się ponownie z zapisanych wymiarów, także PDF; usunięty format = powrót do dotychczasowego liczenia.
+- **Poza zakresem:** szerokości fabryczne i ich ceny, plik szerszy niż 1067 mm bez własnego formatu (dalej liczony jak Rolka 1067), dopłaty w CAD Upload, cena składania dla własnych formatów, edycja formatu, formularz Druk CAD, okno „Dodaj nową rzecz”, ceny, GAS i kolumny arkusza. Własny format, którego długość jest mniejsza niż szerokość, rozpoznaje się wg reguł 3 i 4 (reguła 2 porównuje krótszy bok z szerokością, dłuższy z długością).
+- **Powiązane:** D-102, D-231, D-232, D-233, D-237, D-242, D-243, D-250.
+- **Status:** OBOWIĄZUJE.
+
 ### D-239 EXPRESS: trwałe ✕ (tryb znika) i etykiety z aktualnej stawki
 
 - **Data:** 2026-12-24 (zadanie Karola, prompt 22).
