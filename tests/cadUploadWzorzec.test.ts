@@ -26,7 +26,13 @@ function buildRows(): string[] {
         [l, w],
       ]) {
         const fmt = detectFormatFromDimensions(a, b, true);
-        const parts: Array<string | number> = [a, b, fmt.format, +fmt.isFormatowy, +fmt.isStandardWidth];
+        const parts: Array<string | number> = [
+          a,
+          b,
+          fmt.format,
+          +fmt.isFormatowy,
+          +fmt.isStandardWidth,
+        ];
         for (const mode of ["bw", "color"] as const) {
           const e = updateCadFileEntry(
             {

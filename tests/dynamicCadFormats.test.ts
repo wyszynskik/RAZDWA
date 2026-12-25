@@ -87,6 +87,7 @@ describe("getDynamicCadFormats", () => {
       id: formatId,
       label: "Rolka 1372",
       baseLengthMm: 1000,
+      baseWidthMm: null,
       rates: { bwFormatowe: 15, bwMb: 12, colorFormatowe: 25, colorMb: 20 },
     });
   });

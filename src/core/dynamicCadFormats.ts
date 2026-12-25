@@ -23,6 +23,8 @@ export interface CadFormatDefinition {
   id: string;
   label: string;
   baseLengthMm: number;
+  /** D-251: szerokość rolki; null = format dodany przed D-251 (CAD Upload go pomija). */
+  baseWidthMm: number | null;
   rates: {
     bwFormatowe: number | null;
     bwMb: number | null;
@@ -50,6 +52,11 @@ export function cadBaseLengthKey(formatId: string): string {
   return `druk-cad-baza-dlugosc-${formatId}`;
 }
 
+/** D-251: szerokość formatu (krótszy bok pliku), obok długości bazowej. */
+export function cadBaseWidthKey(formatId: string): string {
+  return `druk-cad-baza-szerokosc-${formatId}`;
+}
+
 function reconstructDynamicCadFormat(
   formatId: string,
   label: string,
@@ -57,6 +64,10 @@ function reconstructDynamicCadFormat(
 ): CadFormatDefinition | null {
   const baseLengthMm = defaultPrices[cadBaseLengthKey(formatId)];
   if (typeof baseLengthMm !== "number" || !Number.isFinite(baseLengthMm)) return null;
+
+  const rawWidth = defaultPrices[cadBaseWidthKey(formatId)];
+  const baseWidthMm =
+    typeof rawWidth === "number" && Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : null;
 
   const readRate = (mode: "bw" | "color", type: "fmt" | "mb"): number | null => {
     const value = defaultPrices[cadRateKey(mode, type, formatId)];
@@ -67,6 +78,7 @@ function reconstructDynamicCadFormat(
     id: formatId,
     label,
     baseLengthMm,
+    baseWidthMm,
     rates: {
       bwFormatowe: readRate("bw", "fmt"),
       bwMb: readRate("bw", "mb"),
@@ -115,7 +127,11 @@ export function getCombinedCadBase(): Record<string, { w?: number; l: number; la
   const staticBase = (getPrice("drukCAD.base") as Record<string, any>) ?? {};
   const merged: Record<string, { w?: number; l: number; label: string }> = { ...staticBase };
   for (const format of getDynamicCadFormats()) {
-    merged[format.id] = { l: format.baseLengthMm, label: format.label };
+    merged[format.id] = {
+      ...(format.baseWidthMm != null ? { w: format.baseWidthMm } : {}),
+      l: format.baseLengthMm,
+      label: format.label,
+    };
   }
   return merged;
 }
