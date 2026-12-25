@@ -99,3 +99,45 @@ describe("D-251 — format usunięty z cennika, wiersz zostaje", () => {
     expect(fold.foldingPrice).toBe(refFold.foldingPrice);
   });
 });
+
+describe("D-251 — nazwa usuniętego formatu znika z opisu pozycji", () => {
+  beforeEach(() => stubStorage());
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+  });
+
+  it("przyrostek [nazwa] w pozycji z pliku wielostronicowego przelicza się po usunięciu formatu, kwoty bez zmian", async () => {
+    const ref = await session();
+    const refFmt = ref.cad.detectFormatFromDimensions(1372, 2000, true);
+    const refEntry = recalc(ref, refFmt, false);
+
+    stubStorage();
+    const s = await session();
+    addFormat(s);
+    const custom = s.cad.detectFormatFromDimensions(1372, 2000, true);
+    const before = s.cad.updateCadFileEntry(
+      {
+        widthMm: 1372,
+        heightMm: 2000,
+        pageCount: 1,
+        format: custom.format,
+        isFormatowy: custom.isFormatowy,
+        isStandardWidth: custom.isStandardWidth,
+        baseName: "plik.pdf",
+        name: "plik.pdf [Rolka 1372]",
+      },
+      "color"
+    );
+    expect(before.name).toBe("plik.pdf [Rolka 1372]");
+
+    removeFormat(s);
+    const after = s.cad.updateCadFileEntry(before, "color");
+    expect(after.name).not.toContain("Rolka 1372");
+    expect(after.name).not.toContain(ID);
+    expect(after.name).toBe(`plik.pdf [${refEntry.format}]`);
+    expect(after.printPrice).toBe(refEntry.printPrice);
+    expect(after.totalPrice).toBe(refEntry.totalPrice);
+    expect(s.cad.getCadFormatDisplayLabel(after.format)).not.toContain("Rolka 1372");
+  });
+});

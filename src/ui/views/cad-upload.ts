@@ -875,6 +875,7 @@ export const CadUploadView: View = {
             id: file.id,
             sourceFileId: file.sourceFileId,
             name: file.name,
+            baseName: file.baseName,
             widthPx: file.widthPx,
             heightPx: file.heightPx,
             widthMm: pxToMm(file.widthPx),

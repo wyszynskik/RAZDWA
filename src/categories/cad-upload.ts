@@ -34,6 +34,8 @@ export interface CadUploadFileEntry {
   /** Wspólne dla wszystkich pozycji powstałych z JEDNEGO wgranego pliku (mix formatów = fan-out). Liczba unikalnych sourceFileId, nie liczba wierszy, jest tym co liczy się do MAX_CAD_FILES. */
   sourceFileId: number;
   name: string;
+  /** Nazwa pliku bez przyrostka „[format]” — tylko gdy plik rozbito na kilka formatów; pozwala odnowić przyrostek po zmianie formatu. */
+  baseName?: string;
   widthPx: number;
   heightPx: number;
   widthMm: number;
@@ -159,6 +161,11 @@ function getCustomCadFormat(format: string): CadFormatDefinition | null {
 function isOrphanedCustomFormat(format: string): boolean {
   if (format === "A4" || format === "unknown") return false;
   return !isFactoryCadFormat(format) && getCustomCadFormat(format) === null;
+}
+
+/** D-251: przyrostek „[format]” w nazwie pozycji (fabryczne jak dotąd, własne po nazwie z cennika). */
+function cadNameSuffix(format: string): string {
+  return getCustomCadFormat(format)?.label ?? format;
 }
 
 /** Formaty własne uczestniczące w rozpoznawaniu: tylko z szerokością, w stałej kolejności id. */
@@ -547,10 +554,8 @@ export function updateCadFileEntry(
           // Plik rozbity na kilka formatów (mix A3+A4 w jednym PDF) — etykieta
           // formatu w nazwie, żeby osoba obsługująca zamówienie widziała która
           // pozycja to który kawałek tego samego pliku.
-          name:
-            groups.length > 1
-              ? `${file.name} [${getCustomCadFormat(group.format)?.label ?? group.format}]`
-              : file.name,
+          name: groups.length > 1 ? `${file.name} [${cadNameSuffix(group.format)}]` : file.name,
+          ...(groups.length > 1 ? { baseName: file.name } : {}),
           widthPx: group.widthPx,
           heightPx: group.heightPx,
           widthMm: group.widthMm,
@@ -612,7 +617,9 @@ export function updateCadFileEntry(
   return {
     id: entry.id || 0,
     sourceFileId: entry.sourceFileId || 0,
-    name: entry.name || "",
+    // D-251: przyrostek formatu odnawiany po ponownym rozpoznaniu (usunięty format własny).
+    name: entry.baseName ? `${entry.baseName} [${cadNameSuffix(format)}]` : entry.name || "",
+    ...(entry.baseName ? { baseName: entry.baseName } : {}),
     widthPx: entry.widthPx || 0,
     heightPx: entry.heightPx || 0,
     widthMm,
