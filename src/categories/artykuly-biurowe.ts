@@ -153,11 +153,13 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function renderArticleItem(item: RenderedArticleItem): string {
+export function renderArticleItem(item: RenderedArticleItem): string {
   const itemPrice = typeof item.price === "number" ? item.price : 0;
-  const priceDisplay = typeof item.price === "number" ? `${itemPrice.toFixed(2)} zł` : "—";
-  const priceColor = typeof item.price === "number" ? "#0066cc" : "#9aa7b2";
-  const addDisabled = !(typeof item.price === "number" && item.price > 0);
+  // D-102: cena 0 (np. Koperty bez zapisanej ceny) = brak ceny, nie „0.00 zł".
+  const hasPrice = typeof item.price === "number" && item.price > 0;
+  const priceDisplay = hasPrice ? `${itemPrice.toFixed(2)} zł` : "—";
+  const priceColor = hasPrice ? "#0066cc" : "#9aa7b2";
+  const addDisabled = !hasPrice;
 
   return `
     <div>
@@ -166,7 +168,7 @@ function renderArticleItem(item: RenderedArticleItem): string {
           <span style="font-size: 0.93em; line-height: 1.2;">${escapeHtml(item.name)}</span>
         </label>
         <input type="number" data-qty-for="${item.id}" value="1" min="1" max="999" style="width: 54px; padding: 4px; font-size: 0.9em;" class="item-quantity">
-        <span class="item-price" data-item-id="${item.id}" data-base-price="${itemPrice}" data-has-price="${typeof item.price === "number" ? "1" : "0"}" style="font-weight: bold; color: ${priceColor}; min-width: 68px; text-align: right; font-size: 0.9em;">${priceDisplay}</span>
+        <span class="item-price" data-item-id="${item.id}" data-base-price="${itemPrice}" data-has-price="${hasPrice ? "1" : "0"}" style="font-weight: bold; color: ${priceColor}; min-width: 68px; text-align: right; font-size: 0.9em;">${priceDisplay}</span>
         <button type="button" data-add-item-id="${item.id}" data-item-name="${escapeHtml(item.name)}" data-price="${itemPrice}" class="btn btn-success item-add-btn add-pill-btn" aria-label="Dodaj artykuł ${escapeHtml(item.name)} do koszyka" ${addDisabled ? "disabled" : ""}>+</button>
       </div>
       ${addDisabled ? '<small style="display:block; margin-top:3px; padding-left:4px; font-size:0.78em; color:#9aa7b2;">Brak ceny — wycena indywidualna.</small>' : ""}
