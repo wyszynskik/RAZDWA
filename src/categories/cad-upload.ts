@@ -151,6 +151,16 @@ function getCustomCadFormat(format: string): CadFormatDefinition | null {
   return getDynamicCadFormats().find((f) => f.id === format) ?? null;
 }
 
+/**
+ * D-251: wiersz z id formatu, który nie jest ani fabryczny, ani A4, ani istniejącym
+ * własnym (format usunięty z cennika) — nie ma już stawki, więc nie wolno go liczyć
+ * jak fabrycznego (0 zł, składanie za darmo). „unknown” to dotychczasowy domyślny.
+ */
+function isOrphanedCustomFormat(format: string): boolean {
+  if (format === "A4" || format === "unknown") return false;
+  return !isFactoryCadFormat(format) && getCustomCadFormat(format) === null;
+}
+
 /** Formaty własne uczestniczące w rozpoznawaniu: tylko z szerokością, w stałej kolejności id. */
 function getDetectableCustomFormats(): CadFormatDefinition[] {
   return getDynamicCadFormats()
@@ -567,8 +577,17 @@ export function updateCadFileEntry(
   const mode = (arg2 as "bw" | "color") || "bw";
   const widthMm = entry.widthMm || 0;
   const heightMm = entry.heightMm || 0;
-  const format = entry.format || "unknown";
-  const isFormatowy = entry.isFormatowy || false;
+  let format = entry.format || "unknown";
+  let isFormatowy = entry.isFormatowy || false;
+  let isStandardWidth = entry.isStandardWidth || false;
+  // D-251: format własny usunięty z cennika → ponowne rozpoznanie z wymiarów
+  // (jak bez niego), zamiast liczenia po nieistniejących stawkach.
+  if (isOrphanedCustomFormat(format) && widthMm > 0 && heightMm > 0) {
+    const redetected = detectFormatDetailsFromDimensions(widthMm, heightMm);
+    format = redetected.format;
+    isFormatowy = redetected.isFormatowy;
+    isStandardWidth = redetected.isStandardWidth;
+  }
   const qty = entry.pageCount || 1;
   const foldingQty = entry.folding ? qty : 0;
 
@@ -600,7 +619,7 @@ export function updateCadFileEntry(
     heightMm,
     format,
     isFormatowy,
-    isStandardWidth: entry.isStandardWidth || false,
+    isStandardWidth,
     pageCount: entry.pageCount || 1,
     isPdf: entry.isPdf || false,
     mode: entry.mode || mode,
