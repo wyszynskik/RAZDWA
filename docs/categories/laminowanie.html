@@ -167,6 +167,63 @@
     border-bottom-color: #2B8A3E;
   }
 
+  /* Kolumna widoku nie rośnie od treści (inaczej 5 zakładek i pola wychodzą poza
+     #viewContainer i są ucinane przez jego overflow-x: hidden). Blok <style>
+     zostaje w dokumencie po wyjściu z kategorii, więc reguła działa tylko, gdy
+     w kontenerze jest ten widok (:has), a nie dla innych kategorii. */
+  #viewContainer:has(.lam-tabs) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tab-content > .form,
+  .tab-content > .form > .row {
+    min-width: 0;
+  }
+
+  /* Zakładki: zawijanie zamiast ucinania; odstęp między napisami 6 + 12 + 12 = 30 px.
+     !important tylko tam, gdzie wygrywa "#viewContainer .tab-btn" ze styles.css. */
+  #viewContainer .lam-tabs {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #viewContainer .lam-tabs .lam-tab-btn {
+    padding: 10px 12px !important;
+    min-height: 44px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  #viewContainer .lam-tabs .lam-tab-btn:first-child {
+    padding-left: 8px !important;
+  }
+
+  /* Kontener ucina krawędzie, więc obrys focusu rysujemy do środka. */
+  #viewContainer .lam-tabs .lam-tab-btn:focus-visible {
+    outline-offset: -3px;
+  }
+
+  #tab-bindowanie .bind-type-wrap,
+  #tab-oprawy .opr-clamp-options {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #tab-bindowanie .bind-type-line {
+    flex-wrap: wrap;
+  }
+
+  .tab-content .row select,
+  .tab-content .row input {
+    max-width: 100%;
+  }
+
+  /* Tabela cennika szersza niż kolumna przewija się we własnej ramce. */
+  #viewContainer .tab-content .opr-info-table-wrap,
+  #viewContainer .tab-content .pricing-legend {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
   .is-hidden { display: none; }
 
   .lam-result-box {

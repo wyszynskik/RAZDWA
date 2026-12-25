@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { quoteArtykulyBiurowe } from "../src/categories/artykuly-biurowe";
+import { describe, it, expect, beforeEach } from "vitest";
+import {
+  quoteArtykulyBiurowe,
+  renderArticleItem,
+  getRenderedArtykulyBiuroweCategories,
+} from "../src/categories/artykuly-biurowe";
+import { PRICES_STORAGE_KEY } from "../src/services/priceService";
 
 describe("Artykuły Biurowe Category", () => {
   it("should calculate single item", () => {
@@ -113,5 +118,61 @@ describe("Artykuły Biurowe Category", () => {
     expect(result.itemsCount).toBe(2);
     expect(result.totalQuantity).toBe(10);
     expect(result.totalPrice).toBe(81.0); // 3*13 + 7*6
+  });
+});
+
+describe("renderArticleItem — brak ceny (D-102)", () => {
+  const item = (price: number | null) => ({ id: "x-1", name: "Pozycja X", price });
+
+  it.each([0, null])("cena %s → „—” i wyłączony przycisk", (price) => {
+    const html = renderArticleItem(item(price));
+    expect(html).toContain(">—</span>");
+    expect(html).not.toContain("0.00 zł");
+    expect(html).toContain('data-has-price="0"');
+    expect(html).toMatch(/item-add-btn[^>]*disabled/);
+    expect(html).toContain("Brak ceny");
+  });
+
+  it("cena 4 → „4.00 zł” i aktywny przycisk", () => {
+    const html = renderArticleItem(item(4));
+    expect(html).toContain("4.00 zł");
+    expect(html).toContain('data-has-price="1"');
+    expect(html).not.toMatch(/item-add-btn[^>]*disabled/);
+    expect(html).not.toContain("Brak ceny");
+  });
+});
+
+describe("Koperty A–G — render", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {},
+      clear: () => {},
+    });
+  });
+
+  const koperta = () =>
+    getRenderedArtykulyBiuroweCategories()
+      .flatMap((c) => c.items)
+      .find((i) => i.id === "koperty-a")!;
+
+  it("Koperta A bez zapisanej ceny → „—”", () => {
+    const html = renderArticleItem(koperta());
+    expect(html).toContain(">—</span>");
+    expect(html).toMatch(/item-add-btn[^>]*disabled/);
+  });
+
+  it("Koperta A z zapisaną ceną 1,50 → „1.50 zł” i aktywny przycisk", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) =>
+        k === PRICES_STORAGE_KEY ? JSON.stringify({ "koperty-a": 1.5 }) : null,
+      setItem: () => {},
+      removeItem: () => {},
+      clear: () => {},
+    });
+    const html = renderArticleItem(koperta());
+    expect(html).toContain("1.50 zł");
+    expect(html).not.toMatch(/item-add-btn[^>]*disabled/);
   });
 });
