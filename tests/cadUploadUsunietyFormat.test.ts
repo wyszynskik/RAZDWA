@@ -141,3 +141,60 @@ describe("D-251 — nazwa usuniętego formatu znika z opisu pozycji", () => {
     expect(s.cad.getCadFormatDisplayLabel(after.format)).not.toContain("Rolka 1372");
   });
 });
+
+describe("D-251 — PDF wielostronicowy: strony własnego formatu grupują się też po rodzaju stawki", () => {
+  beforeEach(() => stubStorage());
+  afterEach(() => {
+    storage = {};
+    vi.unstubAllGlobals();
+  });
+
+  const MM_TO_PT = 72 / 25.4;
+  async function pdfFile(pagesMm: Array<[number, number]>): Promise<File> {
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    for (const [w, h] of pagesMm) doc.addPage([w * MM_TO_PT, h * MM_TO_PT]);
+    const bytes = await doc.save();
+    return new File([new Uint8Array(bytes)], "plik.pdf", { type: "application/pdf" });
+  }
+
+  it("strona „oba boki” (za format) i „tylko szerokość” (za metr) to osobne pozycje", async () => {
+    const s = await session();
+    s.ps.setVariantDefinitions([s.dyn.buildCadFormatVariant(ID, "Rolka 1372")]);
+    const prices: PriceMap = { ...(s.ps.getPrice("defaultPrices") as PriceMap) };
+    prices[s.dyn.cadBaseLengthKey(ID)] = 2000;
+    prices[s.dyn.cadBaseWidthKey(ID)] = 1372;
+    prices[s.dyn.cadRateKey("color", "fmt", ID)] = 50;
+    prices[s.dyn.cadRateKey("color", "mb", ID)] = 20;
+    s.ps.setPrice("defaultPrices", prices);
+
+    const rows = await s.cad.updateCadFileEntry(
+      await pdfFile([
+        [1372, 2000],
+        [1372, 3000],
+      ]),
+      true
+    );
+    expect(rows).toHaveLength(2);
+    const byFmt = rows.find((r) => r.isFormatowy)!;
+    const byMb = rows.find((r) => !r.isFormatowy)!;
+    expect(byFmt.format).toBe(ID);
+    expect(byMb.format).toBe(ID);
+    expect(byFmt.printPrice).toBe(50);
+    expect(byMb.printPrice).toBeCloseTo(60, 1);
+    expect(byFmt.name).toContain("[Rolka 1372]");
+  });
+
+  it("formaty fabryczne grupują się jak dotąd (po samym formacie)", async () => {
+    const s = await session();
+    const dims: Array<[number, number]> = [
+      [297, 420],
+      [297, 1200],
+    ];
+    const distinct = new Set(
+      dims.map(([w, h]) => s.cad.detectFormatFromDimensions(w, h, true).format)
+    );
+    const rows = await s.cad.updateCadFileEntry(await pdfFile(dims), true);
+    expect(rows).toHaveLength(distinct.size);
+  });
+});

@@ -733,13 +733,18 @@ function groupPagesByFormat(pages: PageDims[]): PageFormatGroup[] {
     const heightMm = pxToMm(page.heightPx);
     const fmt = detectFormatDetailsFromDimensions(widthMm, heightMm, customs);
 
-    const existingIndex = indexByFormat.get(fmt.format);
+    // D-251: dla formatu własnego strony „oba boki” (za format) i „tylko szerokość”
+    // (za metr) to osobne pozycje; formaty fabryczne grupują się po samym formacie.
+    const groupKey = getCustomCadFormat(fmt.format)
+      ? `${fmt.format}|${fmt.isFormatowy ? "fmt" : "mb"}`
+      : fmt.format;
+    const existingIndex = indexByFormat.get(groupKey);
     if (existingIndex !== undefined) {
       groups[existingIndex].pageCount += 1;
       continue;
     }
 
-    indexByFormat.set(fmt.format, groups.length);
+    indexByFormat.set(groupKey, groups.length);
     groups.push({
       format: fmt.format,
       isFormatowy: fmt.isFormatowy,
