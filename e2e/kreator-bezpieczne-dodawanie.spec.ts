@@ -132,9 +132,10 @@ test("etykieta ceny mówi, za co jest cena; cena sztuki i ostrzeżenie o tańszy
   await expect(page.locator("#new-price-empty-hint")).toHaveCount(1);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "500");
-  await expect(page.locator("#new-price-empty-hint")).toHaveText(
-    "Puste: klient zobaczy „—” i nie doda do koszyka."
+  await expect(page.locator("#new-price-placement")).toHaveText(
+    "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny pojawi się jako osobna karta pod formularzem."
   );
+  await expect(page.locator("#new-price-empty-hint")).toBeHidden();
   await page.fill("#new-price-value", "450");
   await expect(page.locator("#new-price-unit-line")).toHaveText("= 0,90 zł za sztukę");
   await page.click("#btn-add-row");

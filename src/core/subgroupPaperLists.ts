@@ -10,6 +10,7 @@
  * Pure, bez DOM.
  */
 import type { MaterialSizeOption, VariantCalcScheme } from "../services/priceService";
+import { describeMissingPrice, type PlacementPriceState } from "./addItem/placement";
 import { isDyplomyPaperTableProduct, parseDyplomyPaperOption } from "./dyplomyPaperTables";
 import { isVoucheryPaperTableProduct, parseVoucheryPaperVariant } from "./voucheryPaperTables";
 
@@ -70,6 +71,8 @@ export interface PaperTableHintInput {
   name: string;
   material: string;
   size: string;
+  /** Stan pola ceny (D-246 P1); brak = jak przy wpisanej cenie. */
+  price?: PlacementPriceState;
 }
 
 export interface PaperTableHint {
@@ -90,6 +93,19 @@ function voucheryPaperLabel(paper: string): string {
  * null dla kategorii bez listy albo gdy schemat nie jest znany.
  */
 export function describePaperTableHint(input: PaperTableHintInput): PaperTableHint | null {
+  const hint = resolvePaperTableHint(input);
+  if (!hint) return null;
+  // Bez ceny nie ma ani karty, ani działającej ceny w formularzu.
+  const afterPrice = hint.fitsForm
+    ? hint.text.replace(/^Cena zadziała/, "zadziała")
+    : "pojawi się jako osobna karta pod formularzem.";
+  return {
+    ...hint,
+    text: describeMissingPrice(input.price ?? "given", afterPrice) ?? hint.text,
+  };
+}
+
+function resolvePaperTableHint(input: PaperTableHintInput): PaperTableHint | null {
   const { categoryId, scheme, name, material, size } = input;
   if (!scheme) return null;
   const trimmedMaterial = material.trim();

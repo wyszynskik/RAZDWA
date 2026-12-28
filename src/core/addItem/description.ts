@@ -1,0 +1,39 @@
+/**
+ * Opis kategorii dla okna „Dodaj nową rzecz” (D-248). Same dane: musi przejść
+ * JSON.parse(JSON.stringify(opis)) bez zmian, żeby kiedyś mógł leżeć poza kodem.
+ * Nazwa i początek klucza kategorii NIE są tu powtarzane — podaje je wywołujący.
+ */
+import { priceFieldLabel, type PriceBasis } from "./priceLabel";
+
+export type AddItemScheme = "interpolated" | "flat-per-unit" | "flat-rate";
+
+export interface AddItemChoice {
+  id: string;
+  calcScheme: AddItemScheme;
+  title: string;
+  /** Jedno zdanie: jak policzy kalkulator. */
+  help: string;
+  priceBasis: PriceBasis;
+  /** Własna nazwa pola ceny; brak = nazwa z priceBasis. */
+  priceLabel?: string;
+}
+
+export interface AddItemCategoryDescription {
+  categoryId: string;
+  /** Jednostka ilości, np. „szt.”. */
+  unit: string;
+  namePlaceholder: string;
+  choices: AddItemChoice[];
+  /** Dopisywanie nakładów do istniejącego produktu; dotyczy sposobu „interpolated”. */
+  extend: { title: string; help: string };
+  extraFields: { material?: string; size?: string };
+}
+
+export function choicePriceLabel(choice: AddItemChoice): string {
+  return choice.priceLabel ?? priceFieldLabel(choice.priceBasis);
+}
+
+/** Czy przy tym sposobie liczenia podaje się tabelę nakładów. */
+export function usesQuantityTable(scheme: AddItemScheme): boolean {
+  return scheme === "interpolated";
+}

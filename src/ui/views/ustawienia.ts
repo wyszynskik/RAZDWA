@@ -12,7 +12,21 @@ import {
   type SubgroupListOption,
 } from "../../core/subgroupPaperLists";
 import { variantSchema } from "../../core/variantSchema";
-import { formatMaterialSizeOption } from "../dynamicSubgroups";
+import {
+  computeCartResult,
+  formatMaterialSizeOption,
+  getRenderableProducts,
+  hasDefinedPriceForQty,
+} from "../dynamicSubgroups";
+import {
+  openAddItemDialog,
+  type AddItemDialogHandle,
+  type AddItemPort,
+  type AddItemPreview,
+} from "../addItemDialog";
+import { getAddItemCategory } from "../../config/addItemCategories";
+import { CATEGORY_REGISTRY } from "../../core/categoryRegistry";
+import { evaluatePriceMinimum } from "../../core/priceMinimum";
 import {
   type PriceCategory,
   BASE_PRICE_CATEGORIES,
@@ -53,15 +67,21 @@ import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
 import {
   describeExistingPriceRefusal,
+  collectFieldChanges,
   evaluateExistingPrice,
   mergeEffectiveDefinitions,
   collectTiersByKeyShape,
   describeNeighbourWarning,
   describePlacement,
   formatUnitPriceLine,
+  formatExactPrice,
+  overlayPlan,
   parseQuantityInput,
   priceFieldLabel,
+  type PlacementPriceState,
   type PriceBasis,
+  type AddItemCatalog,
+  type AddItemPlan,
 } from "../../core/addItem";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
@@ -287,6 +307,13 @@ type PriceLabelMap = Record<string, string>;
 type PriceSubgroupMap = SubgroupRegistry;
 
 const CUSTOM_PREFIX_VALUE = "__custom_prefix__";
+
+/** Wynik zapisu cennika (D-248); `warning` = zapisano, ale z uwagą do pokazania. */
+export interface SaveCatalogOutcome {
+  status: "ok" | "konflikt" | "niezsynchronizowane" | "brak-sesji" | "zablokowane";
+  message: string;
+  warning?: string;
+}
 
 /**
  * Sentinel-wartości "Podgrupy" dla dodawania rozmiaru Canvas przez zwykły
@@ -5153,7 +5180,14 @@ export const UstawieniaView: View = {
         if (!showMaterialSize) {
           if (materialInput) materialInput.value = "";
           if (sizeInput) sizeInput.value = "";
-        } else if (!isCreatingNew) {
+        } else if (isCreatingNew) {
+          // Po istniejącej podgrupie pola trzymają JEJ materiał i rozmiar — nowa
+          // podgrupa ma zacząć od pustych. Wpisane już dla nowej zostają.
+          if (materialSizeWrapper.dataset.loadedFrom) {
+            if (materialInput) materialInput.value = "";
+            if (sizeInput) sizeInput.value = "";
+          }
+        } else {
           const existingVariant = getEffectiveVariantDefinitions().find(
             (v) => v.categoryId === chosenCatId && v.subcategoryPrefix === addPrefixSelect.value
           );
@@ -5161,6 +5195,8 @@ export const UstawieniaView: View = {
           if (materialInput) materialInput.value = existingOption?.material ?? "";
           if (sizeInput) sizeInput.value = existingOption?.size ?? "";
         }
+        materialSizeWrapper.dataset.loadedFrom =
+          showMaterialSize && !isCreatingNew ? addPrefixSelect.value : "";
         syncSubgroupMaterialSizeLists(container, chosenCatId, showMaterialSize);
         const panelEl = container.querySelector<HTMLElement>("#new-variant-panel");
         if (panelEl) {
@@ -5446,6 +5482,8 @@ export const UstawieniaView: View = {
       if (totalKeysEl) {
         totalKeysEl.textContent = String(Object.keys(prices).length);
       }
+      const addItemBtn = container.querySelector<HTMLButtonElement>("#btn-add-item");
+      if (addItemBtn) addItemBtn.hidden = getAddItemCategory(active.id) === null;
 
       if (!tbody) return;
 
@@ -6554,7 +6592,10 @@ export const UstawieniaView: View = {
                 <div id="active-category-label" class="settings-active-label">—</div>
                 <div id="active-category-desc" class="settings-active-desc"></div>
               </div>
-              <div class="settings-count-badge">Pozycji: <span id="prices-count">0</span></div>
+              <div class="add-item-meta">
+                <button type="button" id="btn-add-item" class="btn-primary" hidden>+ Dodaj nową rzecz</button>
+                <div class="settings-count-badge">Pozycji: <span id="prices-count">0</span></div>
+              </div>
             </div>
 
             <div class="settings-table-wrap">
@@ -7683,6 +7724,16 @@ export const UstawieniaView: View = {
       }
     }
 
+    /** Stan ceny do zdania „gdzie się pojawi” (D-246 P1). */
+    function readPlacementPriceState(categoryId: string): PlacementPriceState {
+      if (hasNativeSubgroupRenderer(categoryId)) return "given";
+      const price = parsePriceInput(
+        container.querySelector<HTMLInputElement>("#new-price-value")?.value ?? ""
+      );
+      if (price.state !== "do-uzupelnienia") return "given";
+      return price.value === null ? "empty" : "zero";
+    }
+
     // D-246 F: jedno zdanie „gdzie się pojawi” przed dodaniem; „kalkulator nie
     // użyje tej ceny” blokuje przycisk (powód widać w ramce, bez najeżdżania).
     function updatePlacementBox(): void {
@@ -7693,6 +7744,7 @@ export const UstawieniaView: View = {
         box.hidden = true;
         box.textContent = "";
         box.className = "kreator-placement";
+        box.dataset.missingPrice = "";
       };
       const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
@@ -7747,11 +7799,20 @@ export const UstawieniaView: View = {
         size: container.querySelector<HTMLInputElement>("#new-subgroup-size")?.value ?? "",
       });
       if (!placement) return hide();
-      const described = describePlacement(placement);
+      // P1: pozycja bez ceny nie daje karty. Kategorie, które pokazują ją z „—”,
+      // zostają przy zwykłym zdaniu i linii „Puste: …”.
+      const priceState = readPlacementPriceState(categoryId);
+      const described = describePlacement(placement, priceState);
+      const pricePlacement = placement.kind === "form" || placement.kind === "card";
+      box.dataset.missingPrice = pricePlacement && priceState !== "given" ? "1" : "";
       box.textContent = described.text;
       box.hidden = false;
       box.className = `kreator-placement kreator-placement--${
-        described.blocks ? "block" : placement.kind === "unknown" ? "unknown" : "ok"
+        described.blocks
+          ? "block"
+          : placement.kind === "unknown" || box.dataset.missingPrice
+            ? "unknown"
+            : "ok"
       }`;
       if (described.blocks && addBtn) {
         addBtn.disabled = true;
@@ -7813,7 +7874,13 @@ export const UstawieniaView: View = {
         unitEl.hidden = !line;
       }
       if (emptyEl) {
-        const show = priceEl.value.trim() === "" && Boolean(addBtn) && !addBtn!.disabled;
+        const saidAlready =
+          container.querySelector<HTMLElement>("#new-price-placement")?.dataset.missingPrice ===
+            "1" ||
+          container.querySelector<HTMLElement>("#new-subgroup-paper-hint")?.dataset.missingPrice ===
+            "1";
+        const show =
+          priceEl.value.trim() === "" && Boolean(addBtn) && !addBtn!.disabled && !saidAlready;
         emptyEl.textContent = show ? "Puste: klient zobaczy „—” i nie doda do koszyka." : "";
         emptyEl.hidden = !show;
       }
@@ -8002,8 +8069,11 @@ export const UstawieniaView: View = {
           name,
           material: addSubgroupMaterialInput?.value ?? "",
           size: addSubgroupSizeInput?.value ?? "",
+          price: readPlacementPriceState(categoryId),
         });
       }
+      hintEl.dataset.missingPrice =
+        hint && readPlacementPriceState(categoryId) !== "given" ? "1" : "";
       hintEl.textContent = hint?.text ?? "";
       hintEl.style.display = hint ? "" : "none";
     }
@@ -8782,7 +8852,9 @@ export const UstawieniaView: View = {
       // D-246 B: istniejąca cena zmienia się tylko po „Zmień”. Po potwierdzeniu
       // sprawdzamy jeszcze raz, czy pozycja ma nadal tę cenę, którą pokazało pytanie
       // (synchronizacja mogła ją zmienić) — jeśli nie, pytamy ponownie.
-      const attemptAdd = (confirmed: { key: string; oldPrice: number | null } | null): void => {
+      const attemptAdd = (
+        confirmed: { key: string; oldPrice: number | null; message: string } | null
+      ): void => {
         const existingKey: string | null =
           useQtyMode && !isQuantityBasedCategory(chosenCategoryId)
             ? findExistingQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
@@ -8793,29 +8865,78 @@ export const UstawieniaView: View = {
                 qtyValue,
                 prices
               );
-        if (
+        // P3: pozycja, która już jest w cenniku (nie usunięta ✕) — puste opisy
+        // znaczą dla niej „bez zmian”.
+        const isLiveExisting =
           existingKey !== null &&
           existingKey in prices &&
-          !(buildTombstoneKey(existingKey) in prices)
-        ) {
+          !(buildTombstoneKey(existingKey) in prices);
+        const savedDef = isLiveExisting
+          ? (_draftVariantDefs.find((v) => v.key === existingKey) ??
+            getVariantDefinitions().find((v) => v.key === existingKey))
+          : undefined;
+        const savedLabel = isLiveExisting ? (savedDef?.label ?? getPriceLabel(existingKey)) : "";
+        if (isLiveExisting) {
           const storedPrice = prices[existingKey];
           const oldPrice = typeof storedPrice === "number" ? storedPrice : null;
-          if (!(confirmed && confirmed.key === existingKey && confirmed.oldPrice === oldPrice)) {
-            const decision = evaluateExistingPrice({
-              oldPrice,
-              newPrice: newVariantPrice,
-              itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
-              subgroupLabel:
-                (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
-                  ?.label ||
-                addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
-                chosenPrefix,
-            });
+          const savedOption = getEffectiveVariantDefinitions().find(
+            (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
+          )?.materialSizeOptions?.[0];
+          const decision = evaluateExistingPrice({
+            oldPrice,
+            newPrice: newVariantPrice,
+            itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
+            subgroupLabel:
+              (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
+                ?.label ||
+              addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
+              chosenPrefix,
+            changedFields: collectFieldChanges([
+              ...(isGenericCustomSubgroupTier
+                ? [
+                    {
+                      name: "materiał",
+                      saved: savedOption?.material ?? "",
+                      typed: addSubgroupMaterialInput?.value ?? "",
+                      showsSaved: true,
+                    },
+                    {
+                      name: "rozmiar",
+                      saved: savedOption?.size ?? "",
+                      typed: addSubgroupSizeInput?.value ?? "",
+                      showsSaved: true,
+                    },
+                  ]
+                : []),
+              {
+                name: useQtyMode ? "opis wariantu" : "nazwa",
+                saved: savedLabel,
+                typed: productLabel
+                  ? resolveVariantLabel(
+                      "",
+                      productLabel,
+                      isQtyTieredCustomSubgroupTier,
+                      qtyValue,
+                      ""
+                    )
+                  : "",
+              },
+              { name: "opis legendy", saved: savedDef?.legend ?? "", typed: legendText },
+            ]),
+          });
+          // Zgoda dotyczy dokładnie tego, co pokazało okno: ta sama pozycja, cena i pola.
+          const agreed =
+            confirmed !== null &&
+            confirmed.key === existingKey &&
+            confirmed.oldPrice === oldPrice &&
+            confirmed.message === decision.message;
+          if (!agreed) {
             if (decision.kind === "ask") {
+              const { message } = decision;
               showAddConfirmModal(
-                decision.message,
-                "Zmień",
-                () => attemptAdd({ key: existingKey, oldPrice }),
+                message,
+                decision.confirmLabel,
+                () => attemptAdd({ key: existingKey, oldPrice, message }),
                 addPriceInput
               );
             } else {
@@ -8852,14 +8973,17 @@ export const UstawieniaView: View = {
                 ]?.label ??
                 existingDef?.subgroupLabel ??
                 ""),
-          label: resolveVariantLabel(
-            legendText,
-            productLabel,
-            isQtyTieredCustomSubgroupTier,
-            qtyValue,
-            getPriceLabel(newKey)
-          ),
-          legend: legendText,
+          label:
+            isLiveExisting && !productLabel
+              ? savedLabel
+              : resolveVariantLabel(
+                  legendText,
+                  productLabel,
+                  isQtyTieredCustomSubgroupTier,
+                  qtyValue,
+                  getPriceLabel(newKey)
+                ),
+          legend: legendText || (isLiveExisting ? (savedDef?.legend ?? "") : ""),
           visibleInSettings: true,
           visibleInCalculator: true,
           sortOrder:
@@ -8907,9 +9031,8 @@ export const UstawieniaView: View = {
         // zdejmuje ewentualny __deleted__ (inaczej nowa cena byłaby tłumiona).
         delete prices[buildTombstoneKey(newKey)];
         _lastAddedKey = newKey;
-        if (legendText || productLabel) {
-          customPriceLabels[newKey] = legendText || productLabel;
-        }
+        const typedLabel = isLiveExisting ? productLabel : legendText || productLabel;
+        if (typedLabel) customPriceLabels[newKey] = typedLabel;
 
         _draftVariantDefs = _draftVariantDefs
           .filter((d) => d.key !== _variantDef.key)
@@ -11422,18 +11545,25 @@ export const UstawieniaView: View = {
 
     renderPricesSync(readPricesSyncedAt() ? "synced" : null);
 
-    container.querySelector("#btn-save")?.addEventListener("click", async () => {
+    // Jedyna droga zapisu cennika (D-248): wołają ją przycisk „Zapisz cennik” i okno
+    // „Dodaj nową rzecz”. Wynik jest dla okna; przycisk go pomija.
+    async function saveCatalog(): Promise<SaveCatalogOutcome> {
       const saveBtn = container.querySelector<HTMLButtonElement>("#btn-save");
       const originalSaveLabel = saveBtn?.textContent ?? "💾 Zapisz cennik";
 
       // Błędna cena przerywa zapis zanim przycisk zmieni stan i zanim pojawi się
       // „Zapisywanie lokalnie…” (D-237); wpisany tekst zostaje w polu.
-      if (!flushOrReport()) return;
+      if (!flushOrReport()) {
+        return {
+          status: "zablokowane",
+          message: container.querySelector("#save-msg")?.textContent ?? "",
+        };
+      }
 
       // saveGuard.run() cicho pomija drugie wywołanie, dopóki poprzednie
       // trwa — to samo zabezpieczenie co przy PIN (router.ts), tu chroni
       // przed dwoma równoległymi catalog.save z dwóch szybkich kliknięć.
-      await saveGuard.run(async () => {
+      const run = await saveGuard.run<SaveCatalogOutcome>(async () => {
         if (saveBtn) {
           saveBtn.disabled = true;
           saveBtn.textContent = "⏳ Zapisuję…";
@@ -11442,6 +11572,15 @@ export const UstawieniaView: View = {
         // operacją asynchroniczną (IndexedDB, sieć) — inaczej klik przez cały
         // czas ich trwania sprawia wrażenie braku jakiejkolwiek reakcji.
         showStatus("⏳ Zapisywanie lokalnie…", "pending", true);
+
+        // Wynik niesie dokładnie ten tekst, który właśnie pokazał showStatus.
+        const outcome = (
+          status: SaveCatalogOutcome["status"],
+          warning = false
+        ): SaveCatalogOutcome => {
+          const message = container.querySelector("#save-msg")?.textContent ?? "";
+          return warning ? { status, message, warning: message } : { status, message };
+        };
 
         try {
           // Reset na starcie tej konkretnej operacji zapisu — inaczej nieskonsumowany
@@ -11573,7 +11712,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           showRetryRevisionAction(false);
@@ -11588,7 +11727,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("konflikt");
           }
 
           // Rewizja nieznana po stronie arkusza, choć stanowisko już ją znało → GAS
@@ -11602,7 +11741,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           if (revisionStatus.remoteRevision === null) {
@@ -11613,7 +11752,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           // Jedyna ścieżka zapisu: catalog.save z baseRevision. Stare prices_update /
@@ -11636,7 +11775,7 @@ export const UstawieniaView: View = {
               );
               clearAdminSession();
               window.location.hash = "#/";
-              return;
+              return { status: "brak-sesji", message: result.message ?? "" };
             }
 
             if (result.ok) {
@@ -11654,7 +11793,7 @@ export const UstawieniaView: View = {
                 "error",
                 true
               );
-              return;
+              return outcome("konflikt");
             } else {
               errorDetail = result.message;
             }
@@ -11693,6 +11832,7 @@ export const UstawieniaView: View = {
                 "error",
                 true
               );
+              return outcome("ok", true);
             } else {
               // D-249 pkt 9: bez blokady zapisu i bez okna; tylko dla właśnie zmienionych progów.
               const thresholdWarning = describeThresholdWarning(
@@ -11707,6 +11847,7 @@ export const UstawieniaView: View = {
                 "success",
                 true
               );
+              return outcome("ok", thresholdWarning !== null);
             }
           } else {
             renderPricesSync("unsynced", errorDetail);
@@ -11716,6 +11857,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
+            return outcome("niezsynchronizowane");
           }
         } finally {
           if (saveBtn) {
@@ -11724,7 +11866,12 @@ export const UstawieniaView: View = {
           }
         }
       });
-    });
+      return run.skipped
+        ? { status: "zablokowane", message: "Trwa już zapis cennika. Poczekaj, aż się skończy." }
+        : run.value;
+    }
+
+    container.querySelector("#btn-save")?.addEventListener("click", () => void saveCatalog());
 
     // Bezpieczny odpowiednik "#btn-fetch-remote" dla stanu "nieznana rewizja"
     // (patrz showRetryRevisionAction powyżej): wykonuje WYŁĄCZNIE GET
@@ -12104,6 +12251,229 @@ export const UstawieniaView: View = {
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
     });
 
+    // Okno „Dodaj nową rzecz” (D-248). Tu tylko łączymy okno ze stanem panelu:
+    // reguły kluczy, próba ceny i zapis są te same, co w kreatorze i kalkulatorze.
+    let addItemDialog: AddItemDialogHandle | null = null;
+
+    function buildAddItemCatalog(categoryId: string): AddItemCatalog {
+      return {
+        prices,
+        definitions: getEffectiveVariantDefinitions().filter((v) => v.categoryId === categoryId),
+        subgroups: customPriceSubgroups[categoryId] ?? {},
+      };
+    }
+
+    /** Ta sama droga, którą kalkulator buduje kartę i liczy pozycję koszyka. */
+    function previewAddItem(categoryId: string, plan: AddItemPlan, qty: number): AddItemPreview {
+      const overlay = overlayPlan(buildAddItemCatalog(categoryId), plan);
+      const product = getRenderableProducts(categoryId, {
+        prices: overlay.prices,
+        variants: overlay.definitions,
+        subgroups: { ...customPriceSubgroups, [categoryId]: overlay.subgroups },
+      }).find((p) => p.subcategoryPrefix === plan.prefix);
+      if (!product) return { total: null, note: "Kalkulator nie pokaże tego produktu." };
+      if (!hasDefinedPriceForQty(product.calcType, qty, product.tiers)) {
+        return {
+          total: null,
+          note: `Jest tylko jeden nakład, więc cena działa tylko dla ${product.tiers[0].qty} szt.`,
+        };
+      }
+      const result = computeCartResult(product, qty, false);
+      // Karta pokazuje „—” także wtedy, gdy kwota zaokrągla się do zera (D-102).
+      if (!result || result.totalPrice <= 0) {
+        return { total: null, note: "Brak ceny dla tej ilości." };
+      }
+      const violation = evaluatePriceMinimum(categoryId, result.totalPrice);
+      return {
+        total: result.totalPrice,
+        note: violation ? `${violation.message} Klient nie doda tej ilości do koszyka.` : null,
+      };
+    }
+
+    /** Niezapisane zmiany spoza okna, które ten sam zapis też wyśle do arkusza. */
+    function listUnsavedChanges(): string[] {
+      const savedPrices = loadPrices();
+      const savedDefs = new Map(getVariantDefinitions().map((v) => [v.key, v]));
+      const drafts = new Map(_draftVariantDefs.map((v) => [v.key, v]));
+      const savedLabels: PriceLabelMap = {
+        ...loadPriceLabels(),
+        ...variantsToPriceLabels([...savedDefs.values()]),
+      };
+      const describeKey = (key: string): string => {
+        const def = drafts.get(key) ?? savedDefs.get(key);
+        const label = def?.label || getPriceLabel(key);
+        return def?.subgroupLabel ? `${def.subgroupLabel}, ${label}` : label;
+      };
+      const priceText = (value: number | null | undefined): string =>
+        typeof value === "number" && value > 0 ? formatExactPrice(value) : "brak ceny";
+      const items: string[] = [];
+      const listed = new Set<string>();
+      for (const key of new Set([...Object.keys(savedPrices), ...Object.keys(prices)])) {
+        if (isTombstoneKey(key)) continue;
+        const before = savedPrices[key];
+        const after = prices[key];
+        if (key in savedPrices === key in prices && before === after) continue;
+        listed.add(key);
+        items.push(
+          !(key in prices)
+            ? `${describeKey(key)}: usunięte`
+            : key in savedPrices
+              ? `${describeKey(key)}: ${priceText(before)} → ${priceText(after)}`
+              : `${describeKey(key)}: nowa pozycja, ${priceText(after)}`
+        );
+      }
+      for (const key of drafts.keys()) {
+        // Nowa pozycja jest już na liście razem z ceną.
+        if (listed.has(key) && !savedDefs.has(key)) continue;
+        listed.add(key);
+        items.push(
+          `${describeKey(key)}: zmienione dane (nazwa, opis, materiał lub sposób liczenia)`
+        );
+      }
+      for (const key of new Set([...Object.keys(savedLabels), ...Object.keys(customPriceLabels)])) {
+        if (listed.has(key) || savedLabels[key] === customPriceLabels[key]) continue;
+        items.push(`${describeKey(key)}: zmieniona nazwa`);
+      }
+      return items;
+    }
+
+    /** Cała lista z okna albo nic: najpierw walidacja wszystkich wpisów, potem zmiany. */
+    function applyAddItemPlan(plan: AddItemPlan): ReturnType<AddItemPort["apply"]> {
+      const definitions = [...plan.changes.map((c) => c.definition), ...plan.siblings];
+      for (const definition of definitions) {
+        const validation = variantSchema.safeParse(definition);
+        if (!validation.success) {
+          return {
+            ok: false,
+            message: `Nic nie zapisano. Nieprawidłowe dane: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`,
+          };
+        }
+      }
+      const categoryId = plan.changes[0].definition.categoryId;
+      if (plan.newSubgroup) {
+        customPriceSubgroups = createSubgroupRegistryEntry(
+          categoryId,
+          plan.prefix,
+          plan.newSubgroup.label,
+          customPriceSubgroups
+        );
+      }
+      for (const change of plan.changes) {
+        prices[change.key] = change.price;
+        delete prices[buildTombstoneKey(change.key)];
+        if (change.priceLabel) customPriceLabels[change.key] = change.priceLabel;
+        logVariantOperation({
+          action: change.kind === "change" ? "update" : "add",
+          key: change.key,
+          categoryId,
+          prefix: plan.prefix,
+          label: change.definition.label,
+          qty: change.qty === null ? "" : String(change.qty),
+          price: change.price,
+          timestamp: change.definition.updatedAt,
+        });
+      }
+      const keys = new Set(definitions.map((d) => d.key));
+      _draftVariantDefs = _draftVariantDefs.filter((d) => !keys.has(d.key)).concat(definitions);
+      updateDraftIndicator();
+      renderTabs();
+      renderTable();
+      return { ok: true };
+    }
+
+    container.querySelector("#btn-add-item")?.addEventListener("click", (event) => {
+      const description = getAddItemCategory(activeCategory);
+      if (!description || !flushOrReport()) return;
+      const { categoryId } = description;
+      const category = getActiveCategory();
+      const catalog = (): AddItemCatalog => buildAddItemCatalog(categoryId);
+      const registryWith = (prefix: string, name: string): PriceSubgroupMap =>
+        createSubgroupRegistryEntry(categoryId, prefix, name, customPriceSubgroups);
+      addItemDialog?.destroy();
+      addItemDialog = openAddItemDialog(
+        {
+          description,
+          categoryLabel: category.label,
+          rules: {
+            categoryId,
+            keyPrefix: resolveNewSubgroupBasePrefix(categoryId),
+            defaultScheme: defaultCalcSchemeForCategory(categoryId),
+            keyForQty: (prefix, qty) => buildQuantityKey(categoryId, prefix, qty),
+            createSubgroup: (prefix, name) => registryWith(prefix, name)[categoryId][prefix],
+            nextSortOrder: (prefix, defs) =>
+              nextVariantSortOrderInSubgroup(categoryId, prefix, defs),
+            tierLabel: (qty) => resolveVariantLabel("", "", true, qty, ""),
+            fallbackLabel: getPriceLabel,
+            materialSizeOptions: buildMaterialSizeOptionsFromInputs,
+          },
+          getCatalog: catalog,
+          nameProblem: (name) =>
+            isEmptySubgroupSegment(name)
+              ? "Nazwa musi zawierać przynajmniej jedną literę lub cyfrę."
+              : computeAddDisabledReason({
+                  guardReason: null,
+                  isCustomSubgroup: true,
+                  subgroupNameRaw: name,
+                  categoryId,
+                  duplicateSubgroup: false,
+                  mode: "qty",
+                  qtyRaw: "1",
+                  labelRaw: name,
+                  priceState: "ok",
+                }),
+          describePlacement: (draft) => {
+            const prefix = draft.existingPrefix ?? CUSTOM_PREFIX_VALUE;
+            const placement = resolveAddPlacement({
+              categoryId,
+              categoryLabel: category.label,
+              prefix,
+              isCustomSubgroup: true,
+              scheme: draft.scheme,
+              useQtyMode: draft.scheme === "interpolated",
+              qty: null,
+              probeKey: "",
+              rangeEvaluation: { ok: true },
+              subgroupName: draft.name,
+              material: draft.material,
+              size: draft.size,
+            });
+            return describePlacement(placement ?? { kind: "unknown" }).text;
+          },
+          preview: (plan, qty) => previewAddItem(categoryId, plan, qty),
+          otherChanges: () => ({
+            items: listUnsavedChanges(),
+            earlierUnsent: readConfigDirtyAt() !== null,
+          }),
+          isSaving: () => saveGuard.isRunning(),
+          isSheetNewer: async () => {
+            try {
+              const newer = (await checkCatalogRevision()).state === "behind";
+              // Komunikat okna odsyła do tego przycisku, a domyślnie jest ukryty.
+              if (newer) showFetchRemoteAction(true);
+              return newer;
+            } catch (error) {
+              console.error("Nie udało się sprawdzić wersji cennika:", error);
+              return false;
+            }
+          },
+          apply: applyAddItemPlan,
+          save: async () => {
+            const outcome = await saveCatalog();
+            // Ogólne zdanie z panelu mówi o przycisku spoza okna — tu zostaje sam powód.
+            return { ...outcome, message: outcome.message.replace(UNSYNCED_MESSAGE, "").trim() };
+          },
+          openCalculator: () => {
+            const route = CATEGORY_REGISTRY.find((c) => c.baseId === categoryId)?.routeIds[0];
+            window.location.hash = `#/${route ?? categoryId}`;
+          },
+        },
+        event.currentTarget as HTMLElement,
+        () => {
+          addItemDialog = null;
+        }
+      );
+    });
+
     const onStorage = (event: StorageEvent) => {
       if (
         event.key !== STORAGE_KEY &&
@@ -12132,6 +12502,7 @@ export const UstawieniaView: View = {
     window.addEventListener("storage", onStorage);
     _cleanup = () => {
       window.removeEventListener("storage", onStorage);
+      addItemDialog?.destroy();
       scrollTopButton.remove();
       if (fetchRemoteCooldownTimer !== null) {
         clearInterval(fetchRemoteCooldownTimer);

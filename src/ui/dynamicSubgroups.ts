@@ -209,8 +209,10 @@ function productCalculatorCategory(product: Product): string {
  * plakaty-* (sprzed rozdziału) muszą zasilać etykietę/sortowanie zakładki
  * „Plakaty A3-A0". Dla pozostałych kategorii zwraca zwykły węzeł.
  */
-function getEffectiveFreshSubgroups(categoryId: string): Record<string, SubgroupInfo> {
-  const all = getPriceSubgroups();
+function getEffectiveFreshSubgroups(
+  categoryId: string,
+  all: Record<string, Record<string, SubgroupInfo>>
+): Record<string, SubgroupInfo> {
   if (categoryId !== "plakaty-wf" && categoryId !== "solwent") {
     return all[categoryId] ?? {};
   }
@@ -225,14 +227,27 @@ function getEffectiveFreshSubgroups(categoryId: string): Record<string, Subgroup
   return merged;
 }
 
-export function getRenderableProducts(categoryId: string): RenderableProduct[] {
-  const prices = getDefaultPricesMap();
-  const variants = getVariantDefinitions();
+/** Cennik podany z zewnątrz zamiast zapisanego (próba ceny przed zapisem, D-248). */
+export interface RenderableProductsSource {
+  prices: Record<string, number | null | undefined>;
+  variants: VariantDefinition[];
+  subgroups: Record<string, Record<string, SubgroupInfo>>;
+}
+
+export function getRenderableProducts(
+  categoryId: string,
+  source?: RenderableProductsSource
+): RenderableProduct[] {
+  const prices = source?.prices ?? getDefaultPricesMap();
+  const variants = source?.variants ?? getVariantDefinitions();
   const variantsByIdentity = new Map(
     variants.map((v) => [variantIdentity(v.categoryId, v.subcategoryPrefix, v.key), v])
   );
   const report = classifyVariantsIntoProducts(variants, prices);
-  const freshSubgroups = getEffectiveFreshSubgroups(categoryId);
+  const freshSubgroups = getEffectiveFreshSubgroups(
+    categoryId,
+    source?.subgroups ?? getPriceSubgroups()
+  );
 
   const eligible = report.migrated
     .filter((p) => productCalculatorCategory(p) === categoryId)
