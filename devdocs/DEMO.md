@@ -3,7 +3,8 @@
 `npm run build:demo` tworzy `dist-demo/`: statyczną stronę dla fikcyjnej „Drukarni Przykładowej”.
 
 - **Zapis:** build z `RAZDWA_ENV=demo` nie zna adresu arkusza (podany adres przerywa build). Zamówienia i PIN działają lokalnie, CSP blokuje połączenia poza własną domenę.
-- **Ceny:** przeliczane przy buildzie z cennika bazowego (`scripts/demo-prices.mjs`). Procenty, minima i kilka stałych dopłat zostają. Przeliczenie jest odwracalne, więc nie chroni cennika bazowego jako tajemnicy.
+- **Ceny:** wymyślone, zapisane jako reguły w `scripts/demo-prices.mjs`. Cena powstaje z klucza pozycji i progu ilości, bez udziału prawdziwej kwoty, więc z demo nie da się odtworzyć cennika bazowego. Bez zmian zostają procenty (EXPRESS, satyna, zadruk) i mnożniki rabatów za ilość.
+- **Nowa pozycja w cenniku:** bez reguły dostaje w demo „—”, a build wypisuje jej klucz. Zmiana kwoty wpisanej na stałe w HTML lub kodzie zatrzymuje build demo z nazwą pliku do poprawy.
 - **Panel cen:** otwarty bez PIN-u, zmiany zostają w przeglądarce odwiedzającego.
 - **Usunięte:** logo, analityka, link do dostawcy i protokół odbioru Raz Dwa.
 

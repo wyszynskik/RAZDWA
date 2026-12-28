@@ -36,9 +36,9 @@ test.describe("Demo sprzedażowe", () => {
     await expect(page.locator("body")).not.toContainText("Raz Dwa");
 
     await page.goto(`${DEMO_URL}#/druk-a4-a3-skan`);
-    // Cennik bazowy ma dla 1–5 stron cz-b A4 stawkę 0,90 zł.
+    // Cennik bazowy ma dla 1–5 stron cz-b A4 stawkę 0,90 zł, demo wymyśloną 0,70 zł.
     const firstRow = page.locator("tr", { hasText: "1-5 str." }).first();
-    await expect(firstRow).toContainText("1,10");
+    await expect(firstRow).toContainText("0,70");
     await expect(firstRow).not.toContainText("0,90");
   });
 

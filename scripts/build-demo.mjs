@@ -1,10 +1,10 @@
 // Buduje dist-demo/ — samodzielną, statyczną wersję demo dla fikcyjnej drukarni:
 // bez adresu arkusza, bez analityki, logo i cennika Raz Dwa.
 import { execFileSync } from "node:child_process";
-import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demoText, readDemoJson } from "./demo-prices.mjs";
+import { demoHtml, readDemoJson } from "./demo-prices.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist-demo");
@@ -14,25 +14,22 @@ rmSync(out, { recursive: true, force: true });
 cpSync(join(root, "docs"), out, {
   recursive: true,
   filter: (src) =>
-    !/([\\/]profilowe|favicon\.ico|DOKUMENT_ODBIOROWY_KARTA\.html|[\\/]assets[\\/]app\.js(\.map)?)$/.test(
+    !/([\\/]profilowe|favicon\.ico|DOKUMENT_ODBIOROWY_KARTA\.html|docs[\\/]data|[\\/]assets[\\/]app\.js(\.map)?)$/.test(
       src
     ),
 });
 
-for (const file of readdirSync(join(out, "data", "normalized"))) {
-  const path = join(out, "data", "normalized", file);
-  writeFileSync(path, JSON.stringify(readDemoJson(path)));
-}
-const categoriesPath = join(out, "data", "categories.json");
-writeFileSync(categoriesPath, JSON.stringify(readDemoJson(categoriesPath)));
+// Aplikacja dociąga w przeglądarce tylko ten plik z docs/data; reszta cen jest w app.js.
+mkdirSync(join(out, "data", "normalized"), { recursive: true });
+const cadUpload = join("data", "normalized", "cad-upload.json");
+writeFileSync(join(out, cadUpload), JSON.stringify(readDemoJson(join(root, "docs", cadUpload))));
 
 for (const file of readdirSync(join(out, "categories"))) {
-  // Dopłata za cięcie trymerem (1 i 2 zł) jest stałą w kodzie widoku.
   const path = join(out, "categories", file);
-  const html = readFileSync(path, "utf8");
-  if (file.startsWith("plakaty")) continue;
-  // Minimum 30 zł w wycinaniu folii to reguła, której demo nie zmienia.
-  writeFileSync(path, file === "wycinanie-folii.html" ? html : demoText(html));
+  writeFileSync(
+    path,
+    demoHtml(file, readFileSync(path, "utf8")).replace("Cennik Studio Raz Dwa", "Cennik")
+  );
 }
 
 function replaceOnce(text, pattern, value) {
