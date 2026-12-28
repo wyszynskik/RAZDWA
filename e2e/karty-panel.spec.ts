@@ -96,7 +96,10 @@ test.beforeEach(async ({ page }) => {
 
 async function saveCatalogChanges(page: Page): Promise<void> {
   await page.click("#btn-save");
-  await expect(page.locator("#save-msg")).toBeVisible();
+  // Czekamy na koniec zapisu, nie na pierwszy komunikat „Zapisywanie…”: zapis w tle jeszcze
+  // przerysowuje Ustawienia i karty kalkulatora, więc kasowałby wybór na kolejnym ekranie.
+  await expect(page.locator("#save-msg")).toContainText("✓ Cennik zapisany");
+  await expect(page.locator("#btn-save")).toBeEnabled();
 }
 
 const line = (page: Page, name: string) =>
