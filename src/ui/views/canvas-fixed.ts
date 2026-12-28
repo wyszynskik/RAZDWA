@@ -138,7 +138,7 @@ export const CanvasView: View = {
           framedMode?.customPricePerCmBorder ?? 0.22
         );
         const borderLabel = border !== null && border > 0 ? `${formatPLN(border)} / cm` : "—";
-        legendNote.innerText = `* Format niestandardowy wyceniany indywidualnie. Cena oprawy na zamówienie: ${borderLabel}.`;
+        legendNote.innerText = `* Własny rozmiar liczymy od powierzchni. Cena oprawy na zamówienie: ${borderLabel}.`;
       }
 
       if (priceTiersEl) {

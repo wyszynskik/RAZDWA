@@ -374,14 +374,14 @@ export const WlepkiView: View = {
       try {
         if (mode === "szt") {
           const selectedTable = pieceTableSelect.value;
-          const paperFinish = getSelectedValue(".wlepki-piece-paper") as
-            | "mat"
-            | "blysk"
-            | undefined;
-          const foilType = getSelectedValue(".wlepki-piece-foil") as
-            | "biala"
-            | "transparentna"
-            | undefined;
+          // Tylko pola widoczne dla wybranej tabeli: ukryte radio zachowuje stary wybór
+          // (np. po przejściu z Folii SRA3 na Papier SRA3).
+          const paperFinish = (
+            selectedTable === "papier-sra3" ? getSelectedValue(".wlepki-piece-paper") : undefined
+          ) as "mat" | "blysk" | undefined;
+          const foilType = (
+            selectedTable.includes("folia") ? getSelectedValue(".wlepki-piece-foil") : undefined
+          ) as "biala" | "transparentna" | undefined;
 
           if (selectedTable === "papier-sra3" && !paperFinish) {
             const msg = "Wybierz wykończenie: mat albo błysk.";
@@ -499,10 +499,9 @@ export const WlepkiView: View = {
             ".wlepki-mod:checked"
           ) as NodeListOf<HTMLInputElement>;
           const modifiers = Array.from(modCheckboxes).map((cb) => cb.value);
-          const foilType = getSelectedValue(".wlepki-area-foil") as
-            | "biala"
-            | "transparentna"
-            | undefined;
+          const foilType = (
+            groupSelect.value.includes("folia") ? getSelectedValue(".wlepki-area-foil") : undefined
+          ) as "biala" | "transparentna" | undefined;
 
           if (groupSelect.value.includes("folia") && !foilType) {
             const msg = "Wybierz kolor folii: biała albo transparentna.";
@@ -511,10 +510,11 @@ export const WlepkiView: View = {
             throw new Error(msg);
           }
 
-          const foilFinish = getSelectedValue(".wlepki-area-foil-finish") as
-            | "mat"
-            | "blysk"
-            | undefined;
+          const foilFinish = (
+            groupSelect.value.includes("folia")
+              ? getSelectedValue(".wlepki-area-foil-finish")
+              : undefined
+          ) as "mat" | "blysk" | undefined;
 
           if (groupSelect.value.includes("folia") && !foilFinish) {
             const msg = "Wybierz wykończenie: mat albo błysk.";

@@ -276,7 +276,10 @@ export const WycinanieFoliiView: View = {
       if (!currentOptions || !currentResult) return;
 
       const foilName = currentOptions.colorLabel
-        ? `Folia ${currentOptions.colorLabel}`
+        ? // Nazwa materiału bywa już „Folia …” — bez podwójnego słowa.
+          /^folia/i.test(currentOptions.colorLabel)
+          ? currentOptions.colorLabel
+          : `Folia ${currentOptions.colorLabel}`
         : "Wycinanie z folii";
       const areaM2 = (currentOptions.widthMm * currentOptions.heightMm) / 1_000_000;
       const colorHint = currentOptions.colorLabel ? `, kolor: ${currentOptions.colorLabel}` : "";
