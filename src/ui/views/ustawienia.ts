@@ -6674,6 +6674,7 @@ export const UstawieniaView: View = {
           </div>`
               : ""
           }
+          <button id="btn-price-overview" type="button" class="btn-secondary idb-sync-btn" style="min-height:44px">Podgląd cennika</button>
           <div class="settings-sync-mini">
             <span class="settings-sync-mini-status settings-sync-mini-status--${_hSyncStatus.code}">${_hSyncIcons[_hSyncStatus.code]} ${escapeHtml(_hSyncStatus.message)}</span>
             <span class="settings-sync-mini-ts">Sync: <strong>${escapeHtml(_hLastSync)}</strong></span>
@@ -12581,6 +12582,27 @@ export const UstawieniaView: View = {
       renderTable();
       return { ok: true };
     }
+
+    // Podgląd cennika (D-254): tylko odczyt. Nie woła flushOrReport/flushInputs, więc nie
+    // zatwierdza ani nie odrzuca wpisanych pól; „niezapisane” liczymy bez skutków ubocznych.
+    container
+      .querySelector<HTMLButtonElement>("#btn-price-overview")
+      ?.addEventListener("click", (event) => {
+        // listUnsavedChanges porównuje z cennikiem razem z cenami fabrycznymi, więc widzi też
+        // zmianę ceny fabrycznej, której klucza nie ma jeszcze w zapisie.
+        const hasUnsavedChanges = (): boolean =>
+          _draftVariantDefs.length > 0 ||
+          readConfigDirtyAt() !== null ||
+          hasUnflushedPrice() ||
+          listUnsavedChanges().length > 0;
+        void import("../priceOverview").then(({ openPriceOverview }) => {
+          openPriceOverview({
+            initialCategoryId: activeCategory,
+            opener: event.currentTarget as HTMLElement,
+            hasUnsavedChanges,
+          });
+        });
+      });
 
     container.querySelector("#btn-add-item")?.addEventListener("click", (event) => {
       openAddItem(activeCategory, event.currentTarget as HTMLElement, false);

@@ -11,6 +11,7 @@ import { buildRouteToBaseIdMap } from "../core/categoryRegistry";
 import { hydrateRateLabels } from "../core/rateLabels";
 import { applyUnavailableOptions } from "./optionUnavailable";
 import { hydrateRateOptgroups } from "./rateOptgroups";
+import { HOME_TILE_GROUPS } from "../core/homeTiles";
 
 /**
  * Route id -> price-category id, for views whose route id doesn't match
@@ -446,33 +447,7 @@ export class Router {
   private renderHome() {
     this.currentCategoryPath = null;
     const categoriesById = new Map(this.categories.map((cat: any) => [cat.id, cat]));
-    const groupedHomeTiles: Array<{ title: string; ids: string[] }> = [
-      {
-        title: "Druk Cyfrowy",
-        ids: [
-          "druk-a4-a3",
-          "ulotki-cyfrowe",
-          "wizytowki-druk-cyfrowy",
-          "dyplomy",
-          "zaproszenia-kreda",
-          "vouchery",
-          "plakaty-a4-a3",
-          "broszury-katalogi",
-        ],
-      },
-      {
-        title: "Ploter i Wielki Format",
-        ids: ["druk-cad", "cad-upload", "plakaty", "banner", "canvas", "roll-up"],
-      },
-      {
-        title: "Cięcie i Folie",
-        ids: ["wlepki-naklejki", "folia-szroniona", "wycinanie-folii"],
-      },
-      {
-        title: "Wykończenie i Inne",
-        ids: ["laminowanie", "artykuly-biurowe", "uslugi", "offset", "zamowienia-zewnetrzne"],
-      },
-    ];
+    const groupedHomeTiles: ReadonlyArray<{ title: string; ids: string[] }> = HOME_TILE_GROUPS;
 
     const fallbackMeta: Record<
       string,

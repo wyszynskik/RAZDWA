@@ -105,3 +105,12 @@ describe("Navigation consistency – view IDs", () => {
     });
   }
 });
+
+describe("Navigation consistency – wspólne źródło kafelków (D-254)", () => {
+  it("HOME_TILE_GROUPS to dokładnie kafelki strony głównej i paska bocznego", async () => {
+    const { HOME_TILE_GROUPS } = await import("../src/core/homeTiles");
+    const ids = HOME_TILE_GROUPS.flatMap((g) => g.ids);
+    expect(new Set(ids)).toEqual(ROUTER_TILE_IDS);
+    expect(ids.length).toBe(ROUTER_TILE_IDS.size);
+  });
+});
