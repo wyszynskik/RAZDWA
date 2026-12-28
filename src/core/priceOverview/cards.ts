@@ -1,6 +1,7 @@
 import { computeSubgroupPrice, getRenderableProducts } from "../../ui/dynamicSubgroups";
 import { getVariantDefinitions } from "../../services/priceService";
 import { getDefaultPricesMap } from "../compat";
+import { buildRouteToBaseIdMap } from "../categoryRegistry";
 import { classifyPlakatySolwentKey } from "../productCat";
 import { classifyVariantsIntoProducts } from "../productModel";
 import { cell, safeAmount } from "./common";
@@ -20,7 +21,9 @@ function calcSentence(calcType: string): string {
  * kalkulator pokazuje jako osobne karty (getRenderableProducts) i liczy tą samą
  * funkcją (computeSubgroupPrice). Produkt ukryty dostaje dopisek.
  */
-export function cardsGroup(categoryId: string): OverviewGroup | null {
+export function cardsGroup(tileOrCategoryId: string): OverviewGroup | null {
+  // Kafelek (trasa) → id kategorii, którego używa klasyfikacja produktów.
+  const categoryId = buildRouteToBaseIdMap()[tileOrCategoryId] ?? tileOrCategoryId;
   const rows: OverviewRow[] = [];
   const visible = getRenderableProducts(categoryId);
   const visibleIds = new Set(visible.map((p) => p.productId));

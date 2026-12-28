@@ -223,7 +223,7 @@ function getBindowaniePrices() {
   } as const;
 }
 
-function getOprawyPrices() {
+export function getOprawyPrices() {
   const data = getPrice("laminowanie") as any;
   const source = data?.oprawy ?? {};
 

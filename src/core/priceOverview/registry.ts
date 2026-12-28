@@ -3,6 +3,14 @@ import { voucheryAdapter } from "./vouchery";
 import { ulotkiAdapter } from "./ulotki";
 import { wizytowkiAdapter } from "./wizytowki";
 import { zaproszeniaAdapter } from "./zaproszenia";
+import { broszuryAdapter } from "./broszury";
+import { cadUploadAdapter, drukCadAdapter } from "./cad";
+import { canvasAdapter } from "./canvas";
+import { drukA4A3Adapter } from "./drukA4A3";
+import { laminowanieAdapter } from "./laminowanie";
+import { plakatyAdapter, solwentPlakatyAdapter } from "./plakaty";
+import { plakatyA4A3Adapter } from "./plakatyA4A3";
+import { wlepkiAdapter } from "./wlepki";
 import { artykulyAdapter, offsetAdapter, uslugiAdapter } from "./simple";
 import { bannerAdapter, foliaAdapter, rollUpAdapter, wycinanieAdapter } from "./m2";
 import { buildSurchargeNotes } from "./common";
@@ -22,6 +30,20 @@ export const PRICE_OVERVIEW_ADAPTERS: Readonly<Record<string, CategoryAdapter>> 
   "artykuly-biurowe": artykulyAdapter,
   uslugi: uslugiAdapter,
   offset: offsetAdapter,
+  "druk-a4-a3": drukA4A3Adapter,
+  "druk-cad": drukCadAdapter,
+  "cad-upload": cadUploadAdapter,
+  laminowanie: laminowanieAdapter,
+  "broszury-katalogi": broszuryAdapter,
+  "wlepki-naklejki": wlepkiAdapter,
+  canvas: canvasAdapter,
+  "plakaty-a4-a3": plakatyA4A3Adapter,
+  // Kafelek „Plakaty A3-A0” obejmuje też Solwent (osobna trasa bez własnego kafelka).
+  plakaty: () => {
+    const wf = plakatyAdapter();
+    const solwent = solwentPlakatyAdapter();
+    return { ...wf, groups: [...wf.groups, ...solwent.groups] };
+  },
 };
 
 /** Id kafelków, które mają adapter. */
