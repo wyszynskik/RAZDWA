@@ -290,6 +290,13 @@ type PriceSubgroupMap = SubgroupRegistry;
 
 const CUSTOM_PREFIX_VALUE = "__custom_prefix__";
 
+/** Wynik zapisu cennika (D-248); `warning` = zapisano, ale z uwagą do pokazania. */
+export interface SaveCatalogOutcome {
+  status: "ok" | "konflikt" | "niezsynchronizowane" | "brak-sesji" | "zablokowane";
+  message: string;
+  warning?: string;
+}
+
 /**
  * Sentinel-wartości "Podgrupy" dla dodawania rozmiaru Canvas przez zwykły
  * kreator "Dodaj wariant" (zamiast osobnego formularza "Dodaj rozmiar" czy
@@ -11502,18 +11509,25 @@ export const UstawieniaView: View = {
 
     renderPricesSync(readPricesSyncedAt() ? "synced" : null);
 
-    container.querySelector("#btn-save")?.addEventListener("click", async () => {
+    // Jedyna droga zapisu cennika (D-248): wołają ją przycisk „Zapisz cennik” i okno
+    // „Dodaj nową rzecz”. Wynik jest dla okna; przycisk go pomija.
+    async function saveCatalog(): Promise<SaveCatalogOutcome> {
       const saveBtn = container.querySelector<HTMLButtonElement>("#btn-save");
       const originalSaveLabel = saveBtn?.textContent ?? "💾 Zapisz cennik";
 
       // Błędna cena przerywa zapis zanim przycisk zmieni stan i zanim pojawi się
       // „Zapisywanie lokalnie…” (D-237); wpisany tekst zostaje w polu.
-      if (!flushOrReport()) return;
+      if (!flushOrReport()) {
+        return {
+          status: "zablokowane",
+          message: container.querySelector("#save-msg")?.textContent ?? "",
+        };
+      }
 
       // saveGuard.run() cicho pomija drugie wywołanie, dopóki poprzednie
       // trwa — to samo zabezpieczenie co przy PIN (router.ts), tu chroni
       // przed dwoma równoległymi catalog.save z dwóch szybkich kliknięć.
-      await saveGuard.run(async () => {
+      const run = await saveGuard.run<SaveCatalogOutcome>(async () => {
         if (saveBtn) {
           saveBtn.disabled = true;
           saveBtn.textContent = "⏳ Zapisuję…";
@@ -11522,6 +11536,15 @@ export const UstawieniaView: View = {
         // operacją asynchroniczną (IndexedDB, sieć) — inaczej klik przez cały
         // czas ich trwania sprawia wrażenie braku jakiejkolwiek reakcji.
         showStatus("⏳ Zapisywanie lokalnie…", "pending", true);
+
+        // Wynik niesie dokładnie ten tekst, który właśnie pokazał showStatus.
+        const outcome = (
+          status: SaveCatalogOutcome["status"],
+          warning = false
+        ): SaveCatalogOutcome => {
+          const message = container.querySelector("#save-msg")?.textContent ?? "";
+          return warning ? { status, message, warning: message } : { status, message };
+        };
 
         try {
           // Reset na starcie tej konkretnej operacji zapisu — inaczej nieskonsumowany
@@ -11653,7 +11676,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           showRetryRevisionAction(false);
@@ -11668,7 +11691,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("konflikt");
           }
 
           // Rewizja nieznana po stronie arkusza, choć stanowisko już ją znało → GAS
@@ -11682,7 +11705,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           if (revisionStatus.remoteRevision === null) {
@@ -11693,7 +11716,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
-            return;
+            return outcome("niezsynchronizowane");
           }
 
           // Jedyna ścieżka zapisu: catalog.save z baseRevision. Stare prices_update /
@@ -11716,7 +11739,7 @@ export const UstawieniaView: View = {
               );
               clearAdminSession();
               window.location.hash = "#/";
-              return;
+              return { status: "brak-sesji", message: result.message ?? "" };
             }
 
             if (result.ok) {
@@ -11734,7 +11757,7 @@ export const UstawieniaView: View = {
                 "error",
                 true
               );
-              return;
+              return outcome("konflikt");
             } else {
               errorDetail = result.message;
             }
@@ -11773,6 +11796,7 @@ export const UstawieniaView: View = {
                 "error",
                 true
               );
+              return outcome("ok", true);
             } else {
               // D-249 pkt 9: bez blokady zapisu i bez okna; tylko dla właśnie zmienionych progów.
               const thresholdWarning = describeThresholdWarning(
@@ -11787,6 +11811,7 @@ export const UstawieniaView: View = {
                 "success",
                 true
               );
+              return outcome("ok", thresholdWarning !== null);
             }
           } else {
             renderPricesSync("unsynced", errorDetail);
@@ -11796,6 +11821,7 @@ export const UstawieniaView: View = {
               "error",
               true
             );
+            return outcome("niezsynchronizowane");
           }
         } finally {
           if (saveBtn) {
@@ -11804,7 +11830,12 @@ export const UstawieniaView: View = {
           }
         }
       });
-    });
+      return run.skipped
+        ? { status: "zablokowane", message: "Trwa już zapis cennika. Poczekaj, aż się skończy." }
+        : run.value;
+    }
+
+    container.querySelector("#btn-save")?.addEventListener("click", () => void saveCatalog());
 
     // Bezpieczny odpowiednik "#btn-fetch-remote" dla stanu "nieznana rewizja"
     // (patrz showRetryRevisionAction powyżej): wykonuje WYŁĄCZNIE GET
