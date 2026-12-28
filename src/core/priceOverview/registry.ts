@@ -1,10 +1,18 @@
 import { dyplomyAdapter } from "./dyplomy";
+import { voucheryAdapter } from "./vouchery";
+import { ulotkiAdapter } from "./ulotki";
+import { wizytowkiAdapter } from "./wizytowki";
+import { zaproszeniaAdapter } from "./zaproszenia";
 import { buildSurchargeNotes } from "./common";
 import type { CategoryAdapter, CategoryOverview } from "./types";
 
 /** Rejestr adapterów kluczowany id kafelka kategorii (jak strona główna). */
 export const PRICE_OVERVIEW_ADAPTERS: Readonly<Record<string, CategoryAdapter>> = {
   dyplomy: dyplomyAdapter,
+  vouchery: voucheryAdapter,
+  "ulotki-cyfrowe": ulotkiAdapter,
+  "wizytowki-druk-cyfrowy": wizytowkiAdapter,
+  "zaproszenia-kreda": zaproszeniaAdapter,
 };
 
 /** Id kafelków, które mają adapter. */
