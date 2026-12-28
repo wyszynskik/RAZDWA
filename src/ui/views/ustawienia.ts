@@ -53,6 +53,7 @@ import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
 import {
   describeExistingPriceRefusal,
+  collectFieldChanges,
   evaluateExistingPrice,
   mergeEffectiveDefinitions,
   collectTiersByKeyShape,
@@ -61,6 +62,7 @@ import {
   formatUnitPriceLine,
   parseQuantityInput,
   priceFieldLabel,
+  type PlacementPriceState,
   type PriceBasis,
 } from "../../core/addItem";
 import {
@@ -7683,6 +7685,16 @@ export const UstawieniaView: View = {
       }
     }
 
+    /** Stan ceny do zdania „gdzie się pojawi” (D-246 P1). */
+    function readPlacementPriceState(categoryId: string): PlacementPriceState {
+      if (hasNativeSubgroupRenderer(categoryId)) return "given";
+      const price = parsePriceInput(
+        container.querySelector<HTMLInputElement>("#new-price-value")?.value ?? ""
+      );
+      if (price.state !== "do-uzupelnienia") return "given";
+      return price.value === null ? "empty" : "zero";
+    }
+
     // D-246 F: jedno zdanie „gdzie się pojawi” przed dodaniem; „kalkulator nie
     // użyje tej ceny” blokuje przycisk (powód widać w ramce, bez najeżdżania).
     function updatePlacementBox(): void {
@@ -7693,6 +7705,7 @@ export const UstawieniaView: View = {
         box.hidden = true;
         box.textContent = "";
         box.className = "kreator-placement";
+        box.dataset.missingPrice = "";
       };
       const categorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       const prefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
@@ -7747,7 +7760,12 @@ export const UstawieniaView: View = {
         size: container.querySelector<HTMLInputElement>("#new-subgroup-size")?.value ?? "",
       });
       if (!placement) return hide();
-      const described = describePlacement(placement);
+      // P1: pozycja bez ceny nie daje karty. Kategorie, które pokazują ją z „—”,
+      // zostają przy zwykłym zdaniu i linii „Puste: …”.
+      const priceState = readPlacementPriceState(categoryId);
+      const described = describePlacement(placement, priceState);
+      const pricePlacement = placement.kind === "form" || placement.kind === "card";
+      box.dataset.missingPrice = pricePlacement && priceState !== "given" ? "1" : "";
       box.textContent = described.text;
       box.hidden = false;
       box.className = `kreator-placement kreator-placement--${
@@ -7813,7 +7831,13 @@ export const UstawieniaView: View = {
         unitEl.hidden = !line;
       }
       if (emptyEl) {
-        const show = priceEl.value.trim() === "" && Boolean(addBtn) && !addBtn!.disabled;
+        const saidAlready =
+          container.querySelector<HTMLElement>("#new-price-placement")?.dataset.missingPrice ===
+            "1" ||
+          container.querySelector<HTMLElement>("#new-subgroup-paper-hint")?.dataset.missingPrice ===
+            "1";
+        const show =
+          priceEl.value.trim() === "" && Boolean(addBtn) && !addBtn!.disabled && !saidAlready;
         emptyEl.textContent = show ? "Puste: klient zobaczy „—” i nie doda do koszyka." : "";
         emptyEl.hidden = !show;
       }
@@ -8002,8 +8026,11 @@ export const UstawieniaView: View = {
           name,
           material: addSubgroupMaterialInput?.value ?? "",
           size: addSubgroupSizeInput?.value ?? "",
+          price: readPlacementPriceState(categoryId),
         });
       }
+      hintEl.dataset.missingPrice =
+        hint && readPlacementPriceState(categoryId) !== "given" ? "1" : "";
       hintEl.textContent = hint?.text ?? "";
       hintEl.style.display = hint ? "" : "none";
     }
@@ -8782,7 +8809,9 @@ export const UstawieniaView: View = {
       // D-246 B: istniejąca cena zmienia się tylko po „Zmień”. Po potwierdzeniu
       // sprawdzamy jeszcze raz, czy pozycja ma nadal tę cenę, którą pokazało pytanie
       // (synchronizacja mogła ją zmienić) — jeśli nie, pytamy ponownie.
-      const attemptAdd = (confirmed: { key: string; oldPrice: number | null } | null): void => {
+      const attemptAdd = (
+        confirmed: { key: string; oldPrice: number | null; message: string } | null
+      ): void => {
         const existingKey: string | null =
           useQtyMode && !isQuantityBasedCategory(chosenCategoryId)
             ? findExistingQuantityKey(chosenCategoryId, chosenPrefix, qtyValue, prices)
@@ -8793,29 +8822,78 @@ export const UstawieniaView: View = {
                 qtyValue,
                 prices
               );
-        if (
+        // P3: pozycja, która już jest w cenniku (nie usunięta ✕) — puste opisy
+        // znaczą dla niej „bez zmian”.
+        const isLiveExisting =
           existingKey !== null &&
           existingKey in prices &&
-          !(buildTombstoneKey(existingKey) in prices)
-        ) {
+          !(buildTombstoneKey(existingKey) in prices);
+        const savedDef = isLiveExisting
+          ? (_draftVariantDefs.find((v) => v.key === existingKey) ??
+            getVariantDefinitions().find((v) => v.key === existingKey))
+          : undefined;
+        const savedLabel = isLiveExisting ? (savedDef?.label ?? getPriceLabel(existingKey)) : "";
+        if (isLiveExisting) {
           const storedPrice = prices[existingKey];
           const oldPrice = typeof storedPrice === "number" ? storedPrice : null;
-          if (!(confirmed && confirmed.key === existingKey && confirmed.oldPrice === oldPrice)) {
-            const decision = evaluateExistingPrice({
-              oldPrice,
-              newPrice: newVariantPrice,
-              itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
-              subgroupLabel:
-                (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
-                  ?.label ||
-                addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
-                chosenPrefix,
-            });
+          const savedOption = getEffectiveVariantDefinitions().find(
+            (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
+          )?.materialSizeOptions?.[0];
+          const decision = evaluateExistingPrice({
+            oldPrice,
+            newPrice: newVariantPrice,
+            itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
+            subgroupLabel:
+              (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
+                ?.label ||
+              addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
+              chosenPrefix,
+            changedFields: collectFieldChanges([
+              ...(isGenericCustomSubgroupTier
+                ? [
+                    {
+                      name: "materiał",
+                      saved: savedOption?.material ?? "",
+                      typed: addSubgroupMaterialInput?.value ?? "",
+                      showsSaved: true,
+                    },
+                    {
+                      name: "rozmiar",
+                      saved: savedOption?.size ?? "",
+                      typed: addSubgroupSizeInput?.value ?? "",
+                      showsSaved: true,
+                    },
+                  ]
+                : []),
+              {
+                name: useQtyMode ? "opis wariantu" : "nazwa",
+                saved: savedLabel,
+                typed: productLabel
+                  ? resolveVariantLabel(
+                      "",
+                      productLabel,
+                      isQtyTieredCustomSubgroupTier,
+                      qtyValue,
+                      ""
+                    )
+                  : "",
+              },
+              { name: "opis legendy", saved: savedDef?.legend ?? "", typed: legendText },
+            ]),
+          });
+          // Zgoda dotyczy dokładnie tego, co pokazało okno: ta sama pozycja, cena i pola.
+          const agreed =
+            confirmed !== null &&
+            confirmed.key === existingKey &&
+            confirmed.oldPrice === oldPrice &&
+            confirmed.message === decision.message;
+          if (!agreed) {
             if (decision.kind === "ask") {
+              const { message } = decision;
               showAddConfirmModal(
-                decision.message,
-                "Zmień",
-                () => attemptAdd({ key: existingKey, oldPrice }),
+                message,
+                decision.confirmLabel,
+                () => attemptAdd({ key: existingKey, oldPrice, message }),
                 addPriceInput
               );
             } else {
@@ -8852,14 +8930,17 @@ export const UstawieniaView: View = {
                 ]?.label ??
                 existingDef?.subgroupLabel ??
                 ""),
-          label: resolveVariantLabel(
-            legendText,
-            productLabel,
-            isQtyTieredCustomSubgroupTier,
-            qtyValue,
-            getPriceLabel(newKey)
-          ),
-          legend: legendText,
+          label:
+            isLiveExisting && !productLabel
+              ? savedLabel
+              : resolveVariantLabel(
+                  legendText,
+                  productLabel,
+                  isQtyTieredCustomSubgroupTier,
+                  qtyValue,
+                  getPriceLabel(newKey)
+                ),
+          legend: legendText || (isLiveExisting ? (savedDef?.legend ?? "") : ""),
           visibleInSettings: true,
           visibleInCalculator: true,
           sortOrder:
@@ -8907,9 +8988,8 @@ export const UstawieniaView: View = {
         // zdejmuje ewentualny __deleted__ (inaczej nowa cena byłaby tłumiona).
         delete prices[buildTombstoneKey(newKey)];
         _lastAddedKey = newKey;
-        if (legendText || productLabel) {
-          customPriceLabels[newKey] = legendText || productLabel;
-        }
+        const typedLabel = isLiveExisting ? productLabel : legendText || productLabel;
+        if (typedLabel) customPriceLabels[newKey] = typedLabel;
 
         _draftVariantDefs = _draftVariantDefs
           .filter((d) => d.key !== _variantDef.key)

@@ -158,3 +158,31 @@ describe("podpowiedź, gdzie cena zadziała (D-241)", () => {
     );
   });
 });
+
+describe("describePaperTableHint — pusta cena (D-246 P1)", () => {
+  const base = { scheme: "interpolated" as const, name: "Test" };
+  it("nie obiecuje karty ani działającej ceny", () => {
+    expect(
+      describePaperTableHint({
+        ...base,
+        categoryId: "dyplomy",
+        material: "250g",
+        size: "A4",
+        price: "empty",
+      })?.text
+    ).toBe(
+      "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny zadziała w formularzu Dyplomy: A4, kreda 250g."
+    );
+    expect(
+      describePaperTableHint({
+        ...base,
+        categoryId: "vouchery",
+        material: "",
+        size: "",
+        price: "empty",
+      })?.text
+    ).toBe(
+      "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny pojawi się jako osobna karta pod formularzem."
+    );
+  });
+});

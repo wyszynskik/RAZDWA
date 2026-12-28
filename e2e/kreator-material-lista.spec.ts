@@ -47,7 +47,8 @@ function readVariants(page: Page): Promise<StoredVariant[]> {
   return page.evaluate(() => JSON.parse(localStorage.getItem("razdwa_variants") ?? "[]"));
 }
 
-const CARD_HINT = "Ta podgrupa będzie osobną kartą pod formularzem.";
+const NO_PRICE = "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny";
+const CARD_HINT = `${NO_PRICE} pojawi się jako osobna karta pod formularzem.`;
 
 test.describe("Kreator — materiał i format z listy (D-241)", () => {
   test.beforeEach(async ({ page }) => {
@@ -68,7 +69,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.selectOption("#new-subgroup-material-list", "250g");
     await page.selectOption("#new-subgroup-size-list", "A4");
     await expect(page.locator("#new-subgroup-paper-hint")).toHaveText(
-      "Cena zadziała w formularzu Dyplomy: A4, kreda 250g."
+      `${NO_PRICE} zadziała w formularzu Dyplomy: A4, kreda 250g.`
     );
 
     await page.fill("#new-price-qty", "20");
@@ -125,7 +126,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.fill("#new-price-subgroup", "Voucher lista");
     await page.selectOption("#new-subgroup-material-list", "250g");
     await expect(page.locator("#new-subgroup-paper-hint")).toHaveText(
-      "Cena zadziała w formularzu Vouchery: A4, kreda 250g."
+      `${NO_PRICE} zadziała w formularzu Vouchery: A4, kreda 250g.`
     );
     await page.fill("#new-price-subgroup", "Voucher dwustronne");
     await expect(page.locator("#new-subgroup-paper-hint")).toHaveText(CARD_HINT);

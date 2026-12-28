@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  collectFieldChanges,
   describeNeighbourWarning,
   describeExistingPriceRefusal,
   describePlacement,
@@ -162,12 +163,14 @@ describe("evaluateExistingPrice (D-246 B)", () => {
   it("pyta o zmianę istniejącej ceny", () => {
     expect(evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: 650 })).toEqual({
       kind: "ask",
+      confirmLabel: "Zmień",
       message: "1000 szt. w „Teczki A4” ma już cenę 500,00 zł. Zmienić na 650,00 zł?",
     });
   });
   it("pozycja bez ceny", () => {
     expect(evaluateExistingPrice({ ...base, oldPrice: null, newPrice: 650 })).toEqual({
       kind: "ask",
+      confirmLabel: "Zmień",
       message: "1000 szt. w „Teczki A4” nie ma jeszcze ceny. Ustawić 650,00 zł?",
     });
   });
@@ -183,5 +186,118 @@ describe("evaluateExistingPrice (D-246 B)", () => {
     expect(describeExistingPriceRefusal(5)).toBe(
       "Ta cena już istnieje: 5,00 zł. Zmień ją w tabeli cennika."
     );
+  });
+});
+
+describe("describePlacement — stan ceny (D-246 P1)", () => {
+  it("pusta cena nie obiecuje karty ani miejsca w formularzu", () => {
+    expect(describePlacement({ kind: "card" }, "empty")).toEqual({
+      text: "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny pojawi się jako osobna karta pod formularzem.",
+      blocks: false,
+    });
+    expect(describePlacement({ kind: "form", formName: "Ulotki" }, "empty").text).toBe(
+      "Bez ceny kalkulator nie użyje tej pozycji. Po wpisaniu ceny pojawi się w formularzu Ulotki."
+    );
+  });
+  it("wpisane 0 to brak ceny", () => {
+    expect(describePlacement({ kind: "card" }, "zero").text).toBe(
+      "Cena 0 to brak ceny: klient zobaczy „—” i nie doda do koszyka."
+    );
+  });
+  it("„nie wiadomo” i blokada bez zmian", () => {
+    for (const price of ["empty", "zero"] as const) {
+      expect(describePlacement({ kind: "unknown" }, price)).toEqual(
+        describePlacement({ kind: "unknown" })
+      );
+      expect(describePlacement({ kind: "none", hint: "X." }, price)).toEqual(
+        describePlacement({ kind: "none", hint: "X." })
+      );
+    }
+  });
+});
+
+describe("evaluateExistingPrice — cena 0 i zmienione pola (D-246 P2, P3)", () => {
+  const base = { itemText: "1000 szt.", subgroupLabel: "Teczki A4" };
+  const material = { name: "materiał", shared: true };
+  const legend = { name: "opis legendy" };
+
+  it("stara cena 0 = brak ceny", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: 0, newPrice: 650 }).message).toBe(
+      "1000 szt. w „Teczki A4” nie ma jeszcze ceny. Ustawić 650,00 zł?"
+    );
+    for (const oldPrice of [0, null])
+      for (const newPrice of [0, null])
+        expect(evaluateExistingPrice({ ...base, oldPrice, newPrice })).toEqual({
+          kind: "same",
+          message: "Ta pozycja już jest w cenniku (bez ceny).",
+        });
+    expect(describeExistingPriceRefusal(0)).toBe(
+      "Ta pozycja już istnieje. Zmień jej cenę w tabeli cennika."
+    );
+  });
+  it("nowa cena 0 przy istniejącej cenie mówi o „—”", () => {
+    expect(evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: 0 })).toEqual({
+      kind: "ask",
+      confirmLabel: "Zmień",
+      message:
+        "1000 szt. w „Teczki A4” ma już cenę 500,00 zł. Wpisano 0, więc klient zobaczy „—”. Zmienić?",
+    });
+  });
+  it("ta sama cena + zmienione pola: pytanie o zapis pól", () => {
+    expect(
+      evaluateExistingPrice({
+        ...base,
+        oldPrice: 500,
+        newPrice: 500,
+        changedFields: [material, legend],
+      })
+    ).toEqual({
+      kind: "ask",
+      confirmLabel: "Zapisz zmiany",
+      message:
+        "Cena bez zmian (500,00 zł). Zapisać zmienione pola: materiał, opis legendy? Materiał i rozmiar zmienią się dla wszystkich nakładów w „Teczki A4”.",
+    });
+    expect(
+      evaluateExistingPrice({ ...base, oldPrice: 500, newPrice: 500, changedFields: [legend] })
+        .message
+    ).toBe("Cena bez zmian (500,00 zł). Zapisać zmienione pola: opis legendy?");
+    expect(
+      evaluateExistingPrice({
+        ...base,
+        oldPrice: 500,
+        newPrice: 500,
+        changedFields: [{ ...material, removed: true }],
+      }).message
+    ).toContain("materiał: usunięty");
+  });
+  it("inna cena i pusta cena mówią, co stanie się z polami", () => {
+    expect(
+      evaluateExistingPrice({
+        ...base,
+        oldPrice: 500,
+        newPrice: 650,
+        changedFields: [material, legend],
+      }).message
+    ).toBe(
+      "1000 szt. w „Teczki A4” ma już cenę 500,00 zł. Zmienić na 650,00 zł? Zapiszą się też: materiał, opis legendy."
+    );
+    const empty = evaluateExistingPrice({
+      ...base,
+      oldPrice: 500,
+      newPrice: null,
+      changedFields: [material],
+    });
+    expect(empty.kind).toBe("blocked-empty");
+    expect(empty.message).toMatch(/Zmienione pola nie zostały zapisane: materiał\.$/);
+  });
+  it("puste opisy = bez zmian, wyczyszczony materiał = usunięty", () => {
+    expect(
+      collectFieldChanges([
+        { name: "materiał", saved: "kreda", typed: " ", showsSaved: true },
+        { name: "rozmiar", saved: "A4", typed: "A4", showsSaved: true },
+        { name: "opis wariantu", saved: "Teczka", typed: "" },
+        { name: "opis legendy", saved: "stary", typed: "nowy" },
+      ])
+    ).toEqual([{ name: "materiał", removed: true, shared: true }, { name: "opis legendy" }]);
   });
 });
