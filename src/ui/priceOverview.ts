@@ -1,5 +1,5 @@
 /**
- * Podgląd cennika (D-253): pełnoekranowe okno tylko do odczytu. Wszystkie dane
+ * Podgląd cennika (D-254): pełnoekranowe okno tylko do odczytu. Wszystkie dane
  * dają adaptery z src/core/priceOverview (te same funkcje liczące, co kalkulator);
  * tu tylko widok. Teksty użytkownika wstawiane wyłącznie przez textContent.
  * Widok niczego nie zapisuje: ani cen, ani wariantów, ani nazw w pamięci przeglądarki.

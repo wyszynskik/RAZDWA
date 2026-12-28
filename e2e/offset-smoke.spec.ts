@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * OFFSET — nowa, pusta kategoria (D-220) renderowana przez GENERYCZNY mechanizm
@@ -130,7 +130,7 @@ test.describe("OFFSET — pusta kategoria z kreatora (D-220)", () => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", "offset");
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", SUBGROUP_NAME);
     const materialField = page.locator("#new-subgroup-material");
     if (await materialField.isVisible().catch(() => false)) {

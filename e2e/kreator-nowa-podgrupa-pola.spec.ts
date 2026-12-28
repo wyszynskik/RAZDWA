@@ -1,5 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields, prepareKreator } from "./helpers/kreatorPrepare";
+import {
+  openExtraFields,
+  prepareKreator,
+  pickNewSubgroupInKreator,
+} from "./helpers/kreatorPrepare";
 
 /**
  * Nowa podgrupa zaczyna od pustych pól Materiał i Rozmiar. Wcześniej dostawała po cichu
@@ -20,7 +24,7 @@ test("Kreator: nowa podgrupa nie dziedziczy materiału, kolejny próg tej samej 
   await page.goto("/#/ustawienia");
   await expect(page.locator("#new-price-category")).toBeVisible();
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", "__custom_prefix__");
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki próbne");
   await openExtraFields(page);
   const material = page.locator("#new-subgroup-material");
@@ -33,7 +37,7 @@ test("Kreator: nowa podgrupa nie dziedziczy materiału, kolejny próg tej samej 
   await expect(size).toHaveValue("A4");
   await addTier(page, "200", "90");
 
-  await page.selectOption("#new-price-prefix", "__custom_prefix__");
+  await pickNewSubgroupInKreator(page);
   await expect(material).toHaveValue("");
   await expect(size).toHaveValue("");
   await page.fill("#new-price-subgroup", "Notesy próbne");

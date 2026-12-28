@@ -16,6 +16,7 @@ import {
   validateMaterialRows,
   type CardLine,
   type CardsState,
+  type IsCardGroup,
   type MaterialRowError,
   type MaterialRowInput,
   type MoveDirection,
@@ -24,6 +25,8 @@ import {
 export interface CardsPanelPort {
   /** Aktywna kategoria albo null, gdy nie ma panelu (kategoria bez opisu). */
   categoryId(): string | null;
+  /** Które grupy kategorii są kartami, a nie danymi formularza (D-253). */
+  isCard(categoryId: string): IsCardGroup;
   /** Bieżący stan razem z niezapisanymi zmianami. */
   state(): CardsState;
   /** Zapisuje stan jako niezapisane zmiany i odświeża widok (wywołuje render panelu). */
@@ -107,10 +110,20 @@ export function createCardsPanel(host: HTMLElement, port: CardsPanelPort): Cards
     if (!canMove(line, direction) || !port.guard()) return;
     const categoryId = port.categoryId();
     if (!categoryId) return;
-    const next = moveCard(categoryId, port.state(), line.id, direction, now());
-    const moved = buildCardLines(categoryId, next.variants, next.registry).find(
-      (l) => l.id === line.id
+    const next = moveCard(
+      categoryId,
+      port.state(),
+      line.id,
+      direction,
+      now(),
+      port.isCard(categoryId)
     );
+    const moved = buildCardLines(
+      categoryId,
+      next.variants,
+      next.registry,
+      port.isCard(categoryId)
+    ).find((l) => l.id === line.id);
     liveText = moved ? describeCardPosition(moved) : "";
     pendingFocus = `button[data-card="${CSS.escape(line.id)}"][data-action="${direction}"]`;
     port.commit(next);
@@ -339,7 +352,12 @@ export function createCardsPanel(host: HTMLElement, port: CardsPanelPort): Cards
       editorCategory = categoryId;
     }
     const state = port.state();
-    const lines = buildCardLines(categoryId, state.variants, state.registry);
+    const lines = buildCardLines(
+      categoryId,
+      state.variants,
+      state.registry,
+      port.isCard(categoryId)
+    );
     // Pusta kategoria: panelu nie ma.
     if (lines.length === 0) {
       host.hidden = true;

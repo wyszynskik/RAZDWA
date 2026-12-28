@@ -3,7 +3,7 @@ import { prepareKreator } from "./helpers/kreatorPrepare";
 import { installGasStub } from "./helpers/gasStub";
 
 /**
- * D-253: podgląd cennika (tylko do odczytu). Ceny fabryczne, GAS zaślepiony.
+ * D-254: podgląd cennika (tylko do odczytu). Ceny fabryczne, GAS zaślepiony.
  */
 
 const TILE_IDS = [

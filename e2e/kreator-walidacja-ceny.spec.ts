@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { confirmPriceChangeIfAsked } from "./helpers/kreatorPrepare";
+import { confirmPriceChangeIfAsked, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * Etap 1b kreatora „Dodaj cenę / wariant" (plan-kreator-wariantow.md, sekcja 3
@@ -130,7 +130,7 @@ test.describe("Kreator — walidacja ceny i duplikatu (Etap 1b)", () => {
   });
 
   test("dokładny duplikat nazwy podgrupy jest zablokowany", async ({ page }) => {
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Folia Testowa");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "5");
@@ -138,7 +138,7 @@ test.describe("Kreator — walidacja ceny i duplikatu (Etap 1b)", () => {
     await page.click("#btn-add-row");
 
     // Druga podgrupa o tej samej nazwie (inna wielkość liter/spacje) — twardy blok.
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "  folia   testowa  ");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "7");

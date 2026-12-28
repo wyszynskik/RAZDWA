@@ -1,6 +1,6 @@
 /**
  * Grupy kafelków kategorii: jedno źródło dla strony głównej (router) i dla
- * podglądu cennika (D-253). Kolejność i podział identyczne jak dotąd na stronie
+ * podglądu cennika (D-254). Kolejność i podział identyczne jak dotąd na stronie
  * głównej; zmiana tu zmienia oba miejsca naraz.
  */
 export interface HomeTileGroup {

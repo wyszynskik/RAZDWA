@@ -22,6 +22,7 @@ import {
 } from "../src/core/addItem";
 import { ADD_ITEM_CATEGORIES } from "../src/config/addItemCategories";
 import { getCalculatorCategoryIds } from "../src/core/calculatorCategories";
+import { surchargeCategoryIdFor } from "../src/core/surchargeCategories";
 import { BASE_PRICE_CATEGORIES } from "../src/core/productCat";
 import { variantSchema } from "../src/core/variantSchema";
 
@@ -96,7 +97,8 @@ describe("opis kategorii (D-248)", () => {
       expect(new Set(c.choices.map((x) => x.id)).size).toBe(c.choices.length);
     }
     for (const c of ADD_ITEM_CATEGORIES) {
-      expect(getCalculatorCategoryIds()).toContain(c.categoryId);
+      if (c.cardsPanel !== false)
+        expect(getCalculatorCategoryIds()).toContain(surchargeCategoryIdFor(c.categoryId));
       expect(BASE_PRICE_CATEGORIES.some((b) => b.id === c.categoryId)).toBe(true);
     }
   });

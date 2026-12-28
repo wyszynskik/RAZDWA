@@ -59,7 +59,7 @@ function expectNoZeroAmounts(adapters: CategoryAdapter[]): void {
 const checkbox = (cls: string): RegExp =>
   new RegExp(`<input type="checkbox" value="([^"]+)" class="${cls} `, "g");
 
-describe("podgląd cennika: Wlepki (D-253)", () => {
+describe("podgląd cennika: Wlepki (D-254)", () => {
   beforeEach(() => stubStorage());
 
   it("listy opcji z formularza HTML = stałe adaptera", () => {
@@ -108,7 +108,7 @@ describe("podgląd cennika: Wlepki (D-253)", () => {
   });
 });
 
-describe("podgląd cennika: Canvas (D-253)", () => {
+describe("podgląd cennika: Canvas (D-254)", () => {
   beforeEach(() => stubStorage());
 
   it("lista trybów z HTML = stała adaptera", () => {
@@ -153,7 +153,7 @@ describe("podgląd cennika: Canvas (D-253)", () => {
   });
 });
 
-describe("podgląd cennika: Plakaty A3-A0 i Solwent (D-253)", () => {
+describe("podgląd cennika: Plakaty A3-A0 i Solwent (D-254)", () => {
   beforeEach(() => stubStorage());
 
   it("kwoty = calculatePlakatyFormat / calculateSolwentPlakaty", () => {
@@ -209,7 +209,7 @@ describe("podgląd cennika: Plakaty A3-A0 i Solwent (D-253)", () => {
   });
 });
 
-describe("podgląd cennika: Plakaty A4-A3 (D-253)", () => {
+describe("podgląd cennika: Plakaty A4-A3 (D-254)", () => {
   beforeEach(() => stubStorage());
 
   it("wykończenie z HTML = stała adaptera", () => {

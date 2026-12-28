@@ -4898,6 +4898,8 @@ details[open] > .settings-wizard-header--collapsible::after {
   min-height: 0;
   overflow-y: auto;
   display: grid;
+  /* Tabela ma overflow: hidden, więc bez tego długa lista zjeżdżała pod przyciski. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 14px;
   padding: 18px 24px;

@@ -19,9 +19,15 @@ import {
   getVariantDefinitions,
   type MaterialSizeOption,
   type VariantCalcScheme,
+  type VariantDefinition,
 } from "../services/priceService";
 import { getDefaultPricesMap } from "./compat";
 import { classifyVariantsIntoProducts } from "./productModel";
+
+export interface PaperTableSource {
+  prices: Record<string, number | null | undefined>;
+  variants: VariantDefinition[];
+}
 
 export type DyplomyPaperFormat = "A4" | "A5" | "A3";
 
@@ -83,8 +89,15 @@ export function isDyplomyPaperTableProduct(product: {
  * widoczności, których używa renderer kart — tabela ukryta w panelu znika
  * też z wyceny głównego formularza.
  */
-export function getDyplomySubgroupPaperTables(format: DyplomyPaperFormat): DyplomyPaperTable[] {
-  const report = classifyVariantsIntoProducts(getVariantDefinitions(), getDefaultPricesMap());
+export function getDyplomySubgroupPaperTables(
+  format: DyplomyPaperFormat,
+  /** Cennik z niezapisanymi zmianami (próba ceny w oknie, D-253); brak = zapisany. */
+  source?: PaperTableSource
+): DyplomyPaperTable[] {
+  const report = classifyVariantsIntoProducts(
+    source?.variants ?? getVariantDefinitions(),
+    source?.prices ?? getDefaultPricesMap()
+  );
   const byGramatura = new Map<number, Map<number, number>>();
 
   for (const product of report.migrated) {

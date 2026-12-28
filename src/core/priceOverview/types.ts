@@ -1,5 +1,5 @@
 /**
- * Podgląd cennika (D-253): wspólny kształt danych. Bez DOM i bez własnego
+ * Podgląd cennika (D-254): wspólny kształt danych. Bez DOM i bez własnego
  * liczenia — kwoty dostarczają funkcje liczące kategorii (te same, co w
  * kalkulatorze), a rodzaj źródła wynika z danych cennika.
  */

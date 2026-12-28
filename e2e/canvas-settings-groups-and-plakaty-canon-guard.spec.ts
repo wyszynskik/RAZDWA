@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * (1) Canvas: dwie grupy nagłówków Z OPRAWĄ / BEZ OPRAWY w panelu Ustawień +
@@ -216,7 +216,7 @@ test.describe("Plakaty A4-A3 — blokada nowej podkategorii 'canon'/'satyn'", ()
   }) => {
     await openSettings(page);
     await page.selectOption("#new-price-category", "plakaty-a4-a3");
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Duży Canon A4 200g -> satyna 200g");
     await openExtraFields(page);
     await page.fill("#new-price-label", "Próg");

@@ -229,6 +229,58 @@ function getEffectiveFreshSubgroups(
   return merged;
 }
 
+/**
+ * Produkt zapisany jako podgrupa, który liczy formularz kategorii — osobna karta byłaby
+ * duplikatem. Wspólne dla kart kalkulatora i panelu „Karty w kalkulatorze” (D-253).
+ */
+function feedsCategoryForm(p: Product): boolean {
+  return (
+    // Tabele papieru Dyplomów są scalone z głównym formularzem (wybór
+    // papieru + jedna ilość).
+    isDyplomyPaperTableProduct(p) ||
+    // Grupy cen Voucherów (format × papier) są scalone z głównym formularzem
+    // Voucherów (wybór formatu + papieru) (D-221).
+    isVoucheryPaperTableProduct(p) ||
+    // Natywne wizytówki (standard / foliowane / Soft touch) mają własny
+    // kalkulator i legendy w WizytowkiView, sterowane polem „Rodzaj". Gdy
+    // klientka doda im ceny przez „Dodaj wariant" (jedyna droga dla Soft
+    // touch — brak domyślnych cen w prices.json), powstaje VariantDefinition,
+    // który bez tego filtra wyciekał tu jako osobna karta renderowana pod
+    // KAŻDYM rodzajem (np. „Soft touch - 1000 szt" widoczna też pod
+    // Foliowane). Wykluczamy je, żeby Soft touch pojawiał się wyłącznie po
+    // wybraniu rodzaju SoftTouch. Freeform klucze custom-podgrup nie pasują
+    // do natywnego kształtu i renderują się tu normalnie.
+    isWizytowkiNativeProduct(p) ||
+    // Cennik Zaproszeń „za sztukę" (zaproszenia-szt-…-1) liczy natywny
+    // kalkulator Zaproszeń (materiał × format × strony). Gdyby prefiks trafił
+    // do rejestru podgrup (np. przez nadanie etykiety), nie może wyciec tu
+    // jako osobna karta ilościowa.
+    (p.categoryId === "zaproszenia" &&
+      p.subcategoryPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX)) ||
+    // Cennik Broszur papier × format × strony (D-218) liczy natywny
+    // kalkulator Broszur — punkty nakładu nie mogą wyciec jako osobna karta.
+    (p.categoryId === "broszury-katalogi" &&
+      (parseBroszuryPagesPrefix(p.subcategoryPrefix) !== null ||
+        parseBroszuryPrefix(p.subcategoryPrefix) !== null))
+  );
+}
+
+/**
+ * Czy grupa wariantów jest kartą w kalkulatorze tej kategorii (panel kart, D-253). Bierze
+ * też grupy ukryte i z progami o różnej widoczności — panel ma umieć je pokazać.
+ */
+export function isCalculatorCardGroup(
+  categoryId: string,
+  variants: readonly VariantDefinition[]
+): boolean {
+  // Klasyfikacja bez widoczności: różna widoczność progów nie zmienia tego, czym jest grupa.
+  const { migrated } = classifyVariantsIntoProducts(
+    variants.map((v) => ({ ...v, visibleInCalculator: true })),
+    {}
+  );
+  return migrated.some((p) => productCalculatorCategory(p) === categoryId && !feedsCategoryForm(p));
+}
+
 /** Cennik podany z zewnątrz zamiast zapisanego (próba ceny przed zapisem, D-248). */
 export interface RenderableProductsSource {
   prices: Record<string, number | null | undefined>;
@@ -255,43 +307,7 @@ export function getRenderableProducts(
     .filter((p) => productCalculatorCategory(p) === categoryId)
     .filter((p) => p.status === "published")
     .filter((p) => p.visibleInCalculator)
-    // Tabele papieru Dyplomów są scalone z głównym formularzem (wybór
-    // papieru + jedna ilość) — osobna karta byłaby duplikatem wyceny.
-    .filter((p) => !isDyplomyPaperTableProduct(p))
-    // Grupy cen Voucherów (format × papier) są scalone z głównym formularzem
-    // Voucherów (wybór formatu + papieru) — osobna karta byłaby duplikatem (D-221).
-    .filter((p) => !isVoucheryPaperTableProduct(p))
-    // Natywne wizytówki (standard / foliowane / Soft touch) mają własny
-    // kalkulator i legendy w WizytowkiView, sterowane polem „Rodzaj". Gdy
-    // klientka doda im ceny przez „Dodaj wariant" (jedyna droga dla Soft
-    // touch — brak domyślnych cen w prices.json), powstaje VariantDefinition,
-    // który bez tego filtra wyciekał tu jako osobna karta renderowana pod
-    // KAŻDYM rodzajem (np. „Soft touch - 1000 szt" widoczna też pod
-    // Foliowane). Wykluczamy je, żeby Soft touch pojawiał się wyłącznie po
-    // wybraniu rodzaju SoftTouch. Freeform klucze custom-podgrup nie pasują
-    // do natywnego kształtu i renderują się tu normalnie.
-    .filter((p) => !isWizytowkiNativeProduct(p))
-    // Cennik Zaproszeń „za sztukę" (zaproszenia-szt-…-1) liczy natywny
-    // kalkulator Zaproszeń (materiał × format × strony). Gdyby prefiks trafił
-    // do rejestru podgrup (np. przez nadanie etykiety), nie może wyciec tu
-    // jako osobna karta ilościowa.
-    .filter(
-      (p) =>
-        !(
-          p.categoryId === "zaproszenia" &&
-          p.subcategoryPrefix.startsWith(ZAPROSZENIA_SZT_KEY_PREFIX)
-        )
-    )
-    // Cennik Broszur papier × format × strony (D-218) liczy natywny
-    // kalkulator Broszur — punkty nakładu nie mogą wyciec jako osobna karta.
-    .filter(
-      (p) =>
-        !(
-          p.categoryId === "broszury-katalogi" &&
-          (parseBroszuryPagesPrefix(p.subcategoryPrefix) !== null ||
-            parseBroszuryPrefix(p.subcategoryPrefix) !== null)
-        )
-    );
+    .filter((p) => !feedsCategoryForm(p));
 
   return sortProductsByOrder(eligible, freshSubgroups, variantsByIdentity)
     .map((p) => {

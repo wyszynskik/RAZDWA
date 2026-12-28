@@ -12,7 +12,7 @@ function htmlValues(selectId: string): string[] {
   return [...sel.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
 }
 
-describe("podgląd cennika: Dyplomy (D-253)", () => {
+describe("podgląd cennika: Dyplomy (D-254)", () => {
   beforeEach(() => stubStorage());
 
   it("listy papierów w adapterze = lista z formularza HTML", () => {

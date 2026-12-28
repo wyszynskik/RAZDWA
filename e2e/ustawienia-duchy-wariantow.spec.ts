@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * „Duchy" wariantów: definicja VariantDefinition bez ceny, której nie widać
@@ -75,7 +75,7 @@ test.describe("Ustawienia: duchy wariantów po ✕", () => {
     await openSettings(page);
 
     await page.selectOption("#new-price-category", WIZARD_CATEGORY);
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", WIZARD_SUBGROUP);
     await openExtraFields(page);
     await page.fill("#new-price-label", `${WIZARD_SUBGROUP} – próg`);

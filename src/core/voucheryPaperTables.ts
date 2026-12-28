@@ -22,7 +22,9 @@ import {
   type VariantCalcScheme,
 } from "../services/priceService";
 import { getDefaultPricesMap, tombstonedQuantities } from "./compat";
+import type { PaperTableSource } from "./dyplomyPaperTables";
 import { classifyVariantsIntoProducts } from "./productModel";
+import { buildTombstoneKey } from "./tombstones";
 
 export type VoucheryFormat = "DL" | "A4" | "A5" | "A6";
 
@@ -150,9 +152,11 @@ export function isVoucheryPaperTableProduct(product: {
  */
 export function getVoucheryVariantPoints(
   format: VoucheryFormat,
-  paper: string
+  paper: string,
+  /** Cennik z niezapisanymi zmianami (próba ceny w oknie, D-253); brak = zapisany. */
+  source?: PaperTableSource
 ): VoucheryPaperPoint[] {
-  const variants = getVariantDefinitions();
+  const variants = source?.variants ?? getVariantDefinitions();
   const orderByPrefix = new Map<string, number>();
   for (const variant of variants) {
     if (!variant.subcategoryPrefix) continue;
@@ -162,7 +166,7 @@ export function getVoucheryVariantPoints(
       orderByPrefix.set(variant.subcategoryPrefix, order);
   }
 
-  const report = classifyVariantsIntoProducts(variants, getDefaultPricesMap());
+  const report = classifyVariantsIntoProducts(variants, source?.prices ?? getDefaultPricesMap());
   const byQty = new Map<number, { price: number; order: number; prefix: string }>();
 
   for (const product of report.migrated) {
@@ -184,7 +188,10 @@ export function getVoucheryVariantPoints(
         continue;
       }
       if (entry.qty === null || entry.qty <= 0) continue;
-      if (tombstoned.has(entry.qty)) continue;
+      const removed = source
+        ? buildTombstoneKey(entry.key) in source.prices
+        : tombstoned.has(entry.qty);
+      if (removed) continue;
       const existing = byQty.get(entry.qty);
       const wins =
         !existing ||

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { prepareKreator } from "./helpers/kreatorPrepare";
+import { prepareKreator, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * D-246 F, krok 8: tabela WSZYSTKICH par kategoria × pozycja listy „Podgrupa”
@@ -47,8 +47,10 @@ const TEXT: Record<Exclude<Expected, "hidden">, RegExp> = {
 
 async function fillPair(page: Page, category: string, prefix: string): Promise<void> {
   await page.selectOption("#new-price-category", category);
-  await page.selectOption("#new-price-prefix", prefix);
-  if (prefix === SENTINEL) await page.fill("#new-price-subgroup", "ZZZ Para testowa");
+  if (prefix === SENTINEL) {
+    await pickNewSubgroupInKreator(page);
+    await page.fill("#new-price-subgroup", "ZZZ Para testowa");
+  } else await page.selectOption("#new-price-prefix", prefix);
   if (
     (await page.locator("#new-price-qty-wrapper").isVisible()) &&
     (await page.locator("#new-price-qty").isEditable())
@@ -114,7 +116,7 @@ for (const [category, route] of Object.entries(CARD_ROUTES)) {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", category);
-    await page.selectOption("#new-price-prefix", SENTINEL);
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ Para testowa");
     await page.fill("#new-price-qty", "60");
     await page.fill("#new-price-value", "50");

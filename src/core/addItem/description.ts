@@ -6,7 +6,8 @@
 import { priceFieldLabel, type PriceBasis } from "./priceLabel";
 import type { UnitForms } from "./unit";
 
-export type AddItemScheme = "interpolated" | "flat-per-unit" | "flat-rate";
+/** „named-items” = lista „nazwa + cena” bez sposobu liczenia (kategorie z własnym widokiem). */
+export type AddItemScheme = "interpolated" | "flat-per-unit" | "flat-rate" | "named-items";
 
 export interface AddItemChoice {
   id: string;
@@ -34,6 +35,12 @@ export interface AddItemCategoryDescription {
   /** Dopisywanie nakładów do istniejącego produktu; dotyczy sposobu „interpolated”. */
   extend: { title: string; help: string };
   extraFields: { material?: string; size?: string };
+  /** false = kategoria bez panelu „Karty w kalkulatorze” (D-253). */
+  cardsPanel?: boolean;
+  /** Zdanie, gdzie szukać karty, gdy nie jest wprost pod formularzem. */
+  placementNote?: string;
+  /** Trasa kalkulatora, gdy kategoria nie ma własnej. */
+  calculatorRoute?: string;
 }
 
 export function choicePriceLabel(choice: AddItemChoice, forms?: UnitForms): string {
@@ -43,4 +50,9 @@ export function choicePriceLabel(choice: AddItemChoice, forms?: UnitForms): stri
 /** Czy przy tym sposobie liczenia podaje się tabelę nakładów. */
 export function usesQuantityTable(scheme: AddItemScheme): boolean {
   return scheme === "interpolated";
+}
+
+/** Czy podaje się listę pozycji „nazwa + cena”. */
+export function usesNamedItems(scheme: AddItemScheme): boolean {
+  return scheme === "named-items";
 }

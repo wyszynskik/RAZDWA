@@ -1,5 +1,5 @@
 /**
- * D-253: adaptery podglądu cennika dla Druku A4/A3, Druku CAD, CAD Upload,
+ * D-254: adaptery podglądu cennika dla Druku A4/A3, Druku CAD, CAD Upload,
  * Introligatorni (Laminowanie) i Broszur. Kwoty muszą pochodzić z funkcji liczących
  * kalkulatorów, a brak ceny to null, nigdy 0.
  */

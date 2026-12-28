@@ -106,7 +106,7 @@ describe("Navigation consistency – view IDs", () => {
   }
 });
 
-describe("Navigation consistency – wspólne źródło kafelków (D-253)", () => {
+describe("Navigation consistency – wspólne źródło kafelków (D-254)", () => {
   it("HOME_TILE_GROUPS to dokładnie kafelki strony głównej i paska bocznego", async () => {
     const { HOME_TILE_GROUPS } = await import("../src/core/homeTiles");
     const ids = HOME_TILE_GROUPS.flatMap((g) => g.ids);

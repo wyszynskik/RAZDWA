@@ -1,5 +1,5 @@
 /**
- * D-253: test zgodności podglądu cennika. Pilnuje, że podgląd nie ma własnego liczenia:
+ * D-254: test zgodności podglądu cennika. Pilnuje, że podgląd nie ma własnego liczenia:
  * kafelki i adaptery idą parami, kwoty są dodatnie albo „—”, a zmiana ceny źródłowej
  * zmienia kwotę i przepis. Ceny fabryczne albo zmyślone.
  */

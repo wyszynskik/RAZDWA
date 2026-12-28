@@ -508,16 +508,16 @@ export function mergeVariantSubgroupsIntoRegistry(
  * Po pobraniu z arkusza (D-252): jak mergeVariantSubgroupsIntoRegistry, a dodatkowo w
  * kategoriach z `categoryIds` nazwa i kolejność podgrupy z wariantów arkusza wygrywają z
  * lokalnym rejestrem. Wyjątki: arkusz nie niesie poprawnej wartości (puste pole, brak
- * kolejności) albo podgrupa ma lokalną, niezapisaną zmianę — wtedy jej wpis w rejestrze
- * różni się od tego, co wynika z lokalnych wariantów. Podgrup bez wariantów w arkuszu
- * (puste, lokalne) nie dotyka.
+ * kolejności) albo są lokalne niezapisane zmiany. Sam rozjazd rejestru z lokalnymi
+ * wariantami NIE jest dowodem niezapisanej zmiany (zostawał po dawnej synchronizacji i
+ * blokował nazwę z arkusza na zawsze); każda zmiana rejestru zapala isConfigDirty.
+ * Podgrup bez wariantów w arkuszu (puste, lokalne) nie dotyka.
  */
 export function mergeRemoteSubgroupsIntoRegistry(
   existing: PriceSubgroupsMap,
   remoteVariants: VariantDefinition[],
   options: {
     categoryIds: ReadonlySet<string>;
-    localVariants: VariantDefinition[];
     /** Są lokalne niezapisane zmiany (isConfigDirty): rejestr zostaje, jak dotąd. */
     localDirty?: boolean;
   }
@@ -525,25 +525,14 @@ export function mergeRemoteSubgroupsIntoRegistry(
   const result = mergeVariantSubgroupsIntoRegistry(existing, remoteVariants);
   if (options.categoryIds.size === 0 || options.localDirty) return result;
   const fromRemote = variantsToSubgroupRegistry(remoteVariants);
-  const fromLocal = variantsToSubgroupRegistry(options.localVariants);
 
   for (const categoryId of options.categoryIds) {
     for (const [prefix, remote] of Object.entries(fromRemote[categoryId] ?? {})) {
       const local = existing[categoryId]?.[prefix];
       if (!local) continue;
-      const saved = fromLocal[categoryId]?.[prefix];
-      // Bez lokalnych wariantów nie da się stwierdzić, że wpis jest zapisany: zostaje.
-      if (!saved) continue;
-      const unsavedLabel = local.label !== saved.label;
-      const unsavedOrder = isValidSortOrder(saved.sortOrder)
-        ? local.sortOrder !== saved.sortOrder
-        : false;
       result[categoryId][prefix] = {
-        label: !unsavedLabel && remote.label.trim() ? remote.label : local.label,
-        sortOrder:
-          !unsavedOrder && isValidSortOrder(remote.sortOrder)
-            ? (remote.sortOrder as number)
-            : local.sortOrder,
+        label: remote.label.trim() ? remote.label : local.label,
+        sortOrder: isValidSortOrder(remote.sortOrder) ? remote.sortOrder : local.sortOrder,
       };
     }
   }

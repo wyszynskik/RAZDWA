@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 async function prepare(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -168,7 +168,7 @@ test.describe("Wlepki: kreator „Dodaj cenę/wariant”", () => {
 
   test("nazwa podgrupy zaczynająca się jak natywna tabela jest blokowana", async ({ page }) => {
     await prepare(page);
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Szt papier SRA3 mat");
     await page.fill("#new-price-qty", "10");
     await page.fill("#new-price-value", "10");

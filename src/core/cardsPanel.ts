@@ -45,6 +45,15 @@ export interface CardLine {
 
 export type MoveDirection = "up" | "down";
 
+/**
+ * Czy grupa jest kartą w kalkulatorze. false = zasila formularz kategorii (np. tabela
+ * papieru Dyplomów, progi wbudowanego produktu): nie ma jej na liście, a przesuwanie kart
+ * nie zmienia jej numeru, bo w Voucherach numer rozstrzyga, która cena wygrywa (D-253).
+ */
+export type IsCardGroup = (prefix: string, variants: readonly VariantDefinition[]) => boolean;
+
+const EVERY_GROUP: IsCardGroup = () => true;
+
 interface CardGroup {
   prefix: string;
   label: string;
@@ -110,10 +119,11 @@ function groupProducts(group: CardGroup): { kind: CardKind; variants: VariantDef
 export function buildCardLines(
   categoryId: string,
   variants: readonly VariantDefinition[],
-  registry: PriceSubgroupsMap
+  registry: PriceSubgroupsMap,
+  isCard: IsCardGroup = EVERY_GROUP
 ): CardLine[] {
   const groups = listGroups(categoryId, variants, registry[categoryId]);
-  const withCards = groups.filter((g) => g.variants.length > 0);
+  const withCards = groups.filter((g) => g.variants.length > 0 && isCard(g.prefix, g.variants));
   const lines: CardLine[] = [];
   withCards.forEach((group) => {
     const products = groupProducts(group);
@@ -178,9 +188,10 @@ export function moveCard(
   state: CardsState,
   lineId: string,
   direction: MoveDirection,
-  now: string
+  now: string,
+  isCard: IsCardGroup = EVERY_GROUP
 ): CardsState {
-  const lines = buildCardLines(categoryId, state.variants, state.registry);
+  const lines = buildCardLines(categoryId, state.variants, state.registry, isCard);
   const line = lines.find((l) => l.id === lineId);
   if (!line || !canMove(line, direction)) return state;
   const step = direction === "up" ? -1 : 1;
@@ -215,7 +226,9 @@ export function moveCard(
   const from = groups.findIndex((g) => g.prefix === line.groupPrefix);
   // Sąsiad = najbliższa grupa, która ma kartę (puste grupy lokalne zostają na swoich miejscach).
   let to = from + step;
-  while (to >= 0 && to < groups.length && groups[to].variants.length === 0) to += step;
+  const hasNoCard = (g: CardGroup): boolean =>
+    g.variants.length === 0 || !isCard(g.prefix, g.variants);
+  while (to >= 0 && to < groups.length && hasNoCard(groups[to])) to += step;
   if (from < 0 || to < 0 || to >= groups.length) return state;
   const reordered = [...groups];
   [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
@@ -224,6 +237,7 @@ export function moveCard(
   const registry: PriceSubgroupsMap = { ...state.registry };
   registry[categoryId] = { ...(state.registry[categoryId] ?? {}) };
   reordered.forEach((group, index) => {
+    if (group.variants.length > 0 && !isCard(group.prefix, group.variants)) return;
     const current = registry[categoryId][group.prefix];
     if (current && current.sortOrder !== index) {
       registry[categoryId][group.prefix] = { ...current, sortOrder: index };

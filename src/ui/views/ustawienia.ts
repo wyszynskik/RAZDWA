@@ -16,6 +16,7 @@ import {
   computeCartResult,
   formatMaterialSizeOption,
   getRenderableProducts,
+  isCalculatorCardGroup,
   hasDefinedPriceForQty,
 } from "../dynamicSubgroups";
 import {
@@ -66,6 +67,11 @@ import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
 import { getCategoryUnitForms } from "../../config/addItemCategories";
+import {
+  findPaperFormProblem,
+  previewPaperFormPrice,
+  resolvePaperFormTarget,
+} from "../../core/paperFormTarget";
 import { createCardsPanel, type CardsPanel } from "../cardsPanel";
 import { inheritedVisibility, pickProductLegend } from "../../core/productFields";
 import {
@@ -86,6 +92,8 @@ import {
   type PlacementPriceState,
   type PriceBasis,
   type AddItemCatalog,
+  listExistingProducts,
+  type AddItemDraft,
   type AddItemPlan,
 } from "../../core/addItem";
 import {
@@ -4673,6 +4681,9 @@ export const UstawieniaView: View = {
       _cleanup();
       _cleanup = null;
     }
+    // „Zapisz cennik” kończy się także po wyjściu z widoku, a kontener jest wspólny:
+    // stary widok nie może wtedy przerysować zakładek i tabeli nowego (D-253).
+    let left = false;
     // Blokada podwójnego kliknięcia "Zapisz cennik" — świeża przy każdym
     // mount(), żeby po powrocie do widoku nikt nie zastał go "zablokowanego".
     const saveGuard = createSingleFlightGuard();
@@ -5032,6 +5043,7 @@ export const UstawieniaView: View = {
     });
 
     function renderTabs(): void {
+      if (left) return;
       const tabsEl = container.querySelector<HTMLElement>("#category-tabs");
       if (!tabsEl) return;
 
@@ -5068,7 +5080,12 @@ export const UstawieniaView: View = {
      *   lista „Podgrupa” ma wskazać dokładnie ją, także nowo utworzoną i jeszcze
      *   niezapisaną. Gdy jej nie ma na liście, nie wybieramy po cichu pierwszej.
      */
+    /** Podgrupa wybrana w kreatorze: wraca na listę, gdy okno zamknięto bez zapisu (D-253). */
+    let kreatorPrefix = "";
+    /** Kategoria, w której klientka wybrała zwykły formularz nowej podgrupy zamiast okna. */
+    let plainFormCategory: string | null = null;
     function syncAddCategorySelection(keep?: { categoryId: string; prefix: string }): void {
+      if (left) return;
       const addCategorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       if (!addCategorySelect) return;
       const addPrefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
@@ -5105,12 +5122,29 @@ export const UstawieniaView: View = {
               `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`
           )
           .join("");
-      const nextPrefix = keepMissing
+      const wantedPrefix = keepMissing
         ? ""
         : prefixOptions.some((option) => option.value === previousPrefix)
           ? previousPrefix
           : (prefixOptions[0]?.value ?? "");
+      // D-253: nową podgrupę tworzy okno; w kreatorze jest wybrana tylko po „Zwykły formularz”.
+      const nextPrefix =
+        wantedPrefix === CUSTOM_PREFIX_VALUE &&
+        getAddItemCategory(selectedCategory.id) &&
+        plainFormCategory !== selectedCategory.id
+          ? prefixOptions[0].value === CUSTOM_PREFIX_VALUE
+            ? ""
+            : prefixOptions[0].value
+          : wantedPrefix;
+      if (nextPrefix === "" && !keepMissing) {
+        addPrefixSelect.insertAdjacentHTML(
+          "afterbegin",
+          `<option value="">— wybierz podgrupę —</option>`
+        );
+      }
+      if (nextPrefix !== CUSTOM_PREFIX_VALUE) plainFormCategory = null;
       addPrefixSelect.value = nextPrefix;
+      kreatorPrefix = nextPrefix;
 
       // Podpowiedź "Nowa, niezależna podkategoria…" (D-207/D-208 UX) jako
       // widoczny tekst pod pickerem — `title` na <option> nie jest pokazywany
@@ -5490,7 +5524,13 @@ export const UstawieniaView: View = {
         _cardsPanel = {
           host,
           panel: createCardsPanel(host, {
-            categoryId: () => (getAddItemCategory(activeCategory) ? activeCategory : null),
+            categoryId: () => {
+              const description = getAddItemCategory(activeCategory);
+              return description && description.cardsPanel !== false ? activeCategory : null;
+            },
+            isCard: (categoryId) => (prefix, variants) =>
+              !isNativeWizardPrefix(categoryId, prefix) &&
+              isCalculatorCardGroup(categoryId, variants),
             state: () => ({
               variants: getEffectiveVariantDefinitions(),
               registry: customPriceSubgroups,
@@ -5514,6 +5554,7 @@ export const UstawieniaView: View = {
     }
 
     function renderTable(): void {
+      if (left) return;
       refreshNeedsReviewWarning();
       const active = getActiveCategory();
       // Bezpiecznik: niezależnie od tego, jak kategoryjny sort (np.
@@ -8205,6 +8246,13 @@ export const UstawieniaView: View = {
     });
 
     addPrefixSelect?.addEventListener("change", () => {
+      const pickedCategoryId = addCategorySelect?.value ?? "";
+      if (addPrefixSelect.value === CUSTOM_PREFIX_VALUE && getAddItemCategory(pickedCategoryId)) {
+        // Wpisane w kreatorze dane zostają: lista wraca do podgrupy, której dotyczą.
+        addPrefixSelect.value = kreatorPrefix;
+        openAddItem(pickedCategoryId, addPrefixSelect, true);
+        return;
+      }
       // Was a duplicate, partial copy of syncAddCategorySelection() that
       // only toggled #new-subgroup-wrapper and never re-synced
       // #new-price-qty-wrapper — so selecting an existing custom subgroup
@@ -12399,7 +12447,34 @@ export const UstawieniaView: View = {
         variants: overlay.definitions,
         subgroups: { ...customPriceSubgroups, [categoryId]: overlay.subgroups },
       }).find((p) => p.subcategoryPrefix === plan.prefix);
-      if (!product) return { total: null, note: "Kalkulator nie pokaże tego produktu." };
+      const minimumNote = (total: number): string | null => {
+        const violation = evaluatePriceMinimum(categoryId, total);
+        return violation ? `${violation.message} Klient nie doda tej ilości do koszyka.` : null;
+      };
+      if (!product) {
+        // Papier × format Dyplomów i Voucherów liczy formularz, nie karta (D-253).
+        const target = resolvePaperFormTarget({
+          categoryId,
+          scheme: plan.scheme,
+          name: plan.productName,
+          materials:
+            overlay.definitions.find((d) => d.subcategoryPrefix === plan.prefix)
+              ?.materialSizeOptions ?? [],
+        });
+        if (!target) return { total: null, note: "Kalkulator nie pokaże tego produktu." };
+        const total = previewPaperFormPrice(target, qty, {
+          prices: overlay.prices,
+          variants: overlay.definitions,
+        });
+        return total === null
+          ? {
+              total,
+              note: target.selectable
+                ? "Brak ceny dla tej ilości."
+                : "Tego papieru nie ma w formularzu, więc klient go nie wybierze.",
+            }
+          : { total, note: minimumNote(total) };
+      }
       if (!hasDefinedPriceForQty(product.calcType, qty, product.tiers)) {
         return {
           total: null,
@@ -12411,11 +12486,7 @@ export const UstawieniaView: View = {
       if (!result || result.totalPrice <= 0) {
         return { total: null, note: "Brak ceny dla tej ilości." };
       }
-      const violation = evaluatePriceMinimum(categoryId, result.totalPrice);
-      return {
-        total: result.totalPrice,
-        note: violation ? `${violation.message} Klient nie doda tej ilości do koszyka.` : null,
-      };
+      return { total: result.totalPrice, note: minimumNote(result.totalPrice) };
     }
 
     /** Niezapisane zmiany spoza okna, które ten sam zapis też wyśle do arkusza. */
@@ -12459,7 +12530,10 @@ export const UstawieniaView: View = {
         );
       }
       for (const key of new Set([...Object.keys(savedLabels), ...Object.keys(customPriceLabels)])) {
-        if (listed.has(key) || savedLabels[key] === customPriceLabels[key]) continue;
+        // Zapis utrwala też nazwy automatyczne, a przejście przez zakładkę je zdejmuje: liczy
+        // się nazwa, którą widać, nie sam wpis.
+        const shownBefore = resolvePriceLabelFor(key, savedLabels[key]);
+        if (listed.has(key) || shownBefore === getPriceLabel(key)) continue;
         items.push(`${describeKey(key)}: zmieniona nazwa`);
       }
       return items;
@@ -12509,7 +12583,7 @@ export const UstawieniaView: View = {
       return { ok: true };
     }
 
-    // Podgląd cennika (D-253): tylko odczyt. Nie woła flushOrReport/flushInputs, więc nie
+    // Podgląd cennika (D-254): tylko odczyt. Nie woła flushOrReport/flushInputs, więc nie
     // zatwierdza ani nie odrzuca wpisanych pól; „niezapisane” liczymy bez skutków ubocznych.
     container
       .querySelector<HTMLButtonElement>("#btn-price-overview")
@@ -12543,10 +12617,31 @@ export const UstawieniaView: View = {
       });
 
     container.querySelector("#btn-add-item")?.addEventListener("click", (event) => {
-      const description = getAddItemCategory(activeCategory);
+      openAddItem(activeCategory, event.currentTarget as HTMLElement, false);
+    });
+
+    /** Zwykły formularz nowej podgrupy: to, czego okno nie ma (np. cena liczona od innej podgrupy). */
+    function usePlainForm(categoryId: string, draft: AddItemDraft): void {
+      if (!addPrefixSelect) return;
+      plainFormCategory = categoryId;
+      addPrefixSelect.value = CUSTOM_PREFIX_VALUE;
+      resetExtraFields();
+      syncAddCategorySelection();
+      if (addSubgroupInput && draft.name) addSubgroupInput.value = draft.name;
+      if (addSchemeSelect && draft.scheme !== "named-items") addSchemeSelect.value = draft.scheme;
+      if (addSubgroupMaterialInput) addSubgroupMaterialInput.value = draft.material;
+      if (addSubgroupSizeInput) addSubgroupSizeInput.value = draft.size;
+      syncAddCategorySelection();
+      refreshWizardState();
+      clearOptionalLabelAfterChange();
+      addSubgroupInput?.focus();
+    }
+
+    function openAddItem(categoryId: string, opener: HTMLElement, fromKreator: boolean): void {
+      const description = getAddItemCategory(categoryId);
       if (!description || !flushOrReport()) return;
-      const { categoryId } = description;
-      const category = getActiveCategory();
+      const category = renderedCategories.find((c) => c.id === categoryId) ?? getActiveCategory();
+      const lists = getSubgroupMaterialSizeLists(categoryId);
       const catalog = (): AddItemCatalog => buildAddItemCatalog(categoryId);
       const registryWith = (prefix: string, name: string): PriceSubgroupMap =>
         createSubgroupRegistryEntry(categoryId, prefix, name, customPriceSubgroups);
@@ -12558,7 +12653,9 @@ export const UstawieniaView: View = {
           rules: {
             categoryId,
             keyPrefix: resolveNewSubgroupBasePrefix(categoryId),
-            defaultScheme: defaultCalcSchemeForCategory(categoryId),
+            defaultScheme: hasNativeSubgroupRenderer(categoryId)
+              ? "named-items"
+              : defaultCalcSchemeForCategory(categoryId),
             keyForQty: (prefix, qty) => buildQuantityKey(categoryId, prefix, qty),
             createSubgroup: (prefix, name) => registryWith(prefix, name)[categoryId][prefix],
             nextSortOrder: (prefix, defs) =>
@@ -12572,17 +12669,34 @@ export const UstawieniaView: View = {
           nameProblem: (name) =>
             isEmptySubgroupSegment(name)
               ? "Nazwa musi zawierać przynajmniej jedną literę lub cyfrę."
-              : computeAddDisabledReason({
-                  guardReason: null,
-                  isCustomSubgroup: true,
-                  subgroupNameRaw: name,
-                  categoryId,
-                  duplicateSubgroup: false,
-                  mode: "qty",
-                  qtyRaw: "1",
-                  labelRaw: name,
-                  priceState: "ok",
-                }),
+              : categoryId === "plakaty-a4-a3" && isDuzyCanonOrSatynaLookalikeName(name)
+                ? "Duży Canon i satyna 200g mają własne ceny w tabeli cen. Wpisz inną nazwę."
+                : computeAddDisabledReason({
+                    guardReason: null,
+                    isCustomSubgroup: true,
+                    subgroupNameRaw: name,
+                    categoryId,
+                    duplicateSubgroup: false,
+                    mode: "qty",
+                    qtyRaw: "1",
+                    labelRaw: name,
+                    priceState: "ok",
+                  }),
+          draftProblem: (draft) =>
+            findPaperFormProblem(
+              {
+                categoryId,
+                scheme: draft.scheme,
+                name: draft.name,
+                materials: buildMaterialSizeOptionsFromInputs(draft.material, draft.size) ?? [],
+              },
+              listExistingProducts(catalog(), {
+                keyForQty: (prefix, qty) => buildQuantityKey(categoryId, prefix, qty),
+                defaultScheme: defaultCalcSchemeForCategory(categoryId),
+              })
+            ),
+          suggestions: lists ? { material: lists.materials, size: lists.sizes } : undefined,
+          usePlainForm: fromKreator ? (draft) => usePlainForm(categoryId, draft) : undefined,
           describePlacement: (draft) => {
             const prefix = draft.existingPrefix ?? CUSTOM_PREFIX_VALUE;
             const placement = resolveAddPlacement({
@@ -12590,7 +12704,7 @@ export const UstawieniaView: View = {
               categoryLabel: category.label,
               prefix,
               isCustomSubgroup: true,
-              scheme: draft.scheme,
+              scheme: draft.scheme === "named-items" ? undefined : draft.scheme,
               useQtyMode: draft.scheme === "interpolated",
               qty: null,
               probeKey: "",
@@ -12599,7 +12713,10 @@ export const UstawieniaView: View = {
               material: draft.material,
               size: draft.size,
             });
-            return describePlacement(placement ?? { kind: "unknown" }).text;
+            const { text } = describePlacement(placement ?? { kind: "unknown" });
+            return placement?.kind === "card" && description.placementNote
+              ? `${text} ${description.placementNote}`
+              : text;
           },
           preview: (plan, qty) => previewAddItem(categoryId, plan, qty),
           otherChanges: () => ({
@@ -12618,7 +12735,15 @@ export const UstawieniaView: View = {
               return false;
             }
           },
-          apply: applyAddItemPlan,
+          apply: (plan) => {
+            const result = applyAddItemPlan(plan);
+            if (result.ok && fromKreator) {
+              // Jak po dodaniu z kreatora (D-246 A): kolejne ceny idą do nowej podgrupy.
+              syncAddCategorySelection({ categoryId, prefix: plan.prefix });
+              refreshWizardState();
+            }
+            return result;
+          },
           save: async () => {
             const outcome = await saveCatalog();
             // Ogólne zdanie z panelu mówi o przycisku spoza okna — tu zostaje sam powód.
@@ -12626,15 +12751,15 @@ export const UstawieniaView: View = {
           },
           openCalculator: () => {
             const route = CATEGORY_REGISTRY.find((c) => c.baseId === categoryId)?.routeIds[0];
-            window.location.hash = `#/${route ?? categoryId}`;
+            window.location.hash = `#/${description.calculatorRoute ?? route ?? categoryId}`;
           },
         },
-        event.currentTarget as HTMLElement,
+        opener,
         () => {
           addItemDialog = null;
         }
       );
-    });
+    }
 
     const onStorage = (event: StorageEvent) => {
       if (
@@ -12663,6 +12788,7 @@ export const UstawieniaView: View = {
 
     window.addEventListener("storage", onStorage);
     _cleanup = () => {
+      left = true;
       window.removeEventListener("storage", onStorage);
       addItemDialog?.destroy();
       scrollTopButton.remove();

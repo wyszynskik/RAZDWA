@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * Edycja etykiet w Ustawieniach: etykiety generują się automatycznie
@@ -115,7 +115,7 @@ test.describe("Ustawienia: ręczne nadpisanie etykiety ceny", () => {
   }) => {
     await page.goto("/#/ustawienia");
     await page.selectOption("#new-price-category", "ulotki");
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-LabelOverride");
     await openExtraFields(page);
     await page.fill("#new-price-label", "10 szt.");
