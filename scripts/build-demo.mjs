@@ -52,7 +52,8 @@ html = replaceOnce(
   html,
   /<title>[^<]*<\/title>/,
   `<title>Nakład – demo kalkulatora dla drukarni</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">`
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>#globalExpressSummary { color: #475569 !important; }</style>`
 );
 html = replaceOnce(
   html,
@@ -66,8 +67,14 @@ html = replaceOnce(html, /Kalkulator Studio Druku Raz Dwa/, `Kalkulator · ${NAM
 html = replaceOnce(
   html,
   /<div class="wrap">/,
-  `<div role="note" style="padding:8px 16px;text-align:center;font-size:14px;line-height:1.4;background:#fef3c7;color:#451a03;">Wersja demo. Drukarnia i ceny są fikcyjne, a zamówienia nigdzie nie trafiają. Ceny zmienisz w <a href="#/ustawienia" style="color:inherit;font-weight:700;">Ustawieniach</a>.</div>
+  `<div role="region" aria-label="Informacja o wersji demo" style="padding:8px 16px;text-align:center;font-size:14px;line-height:1.4;background:#fef3c7;color:#451a03;">Wersja demo. Drukarnia i ceny są fikcyjne, a zamówienia nigdzie nie trafiają. Ceny zmienisz w <a href="#/ustawienia" style="color:inherit;font-weight:700;">Ustawieniach</a>.</div>
   <div class="wrap">`
+);
+html = replaceOnce(html, /<div class="left-col">/, '<div class="left-col" role="main">');
+html = replaceOnce(
+  html,
+  /<div class="right-col">/,
+  '<div class="right-col" role="region" aria-label="Podsumowanie zamówienia">'
 );
 writeFileSync(indexPath, html);
 

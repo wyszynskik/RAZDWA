@@ -32,7 +32,9 @@ test.describe("Demo sprzedażowe", () => {
 
   test("pokazuje fikcyjną drukarnię i fikcyjne ceny", async ({ page }) => {
     await page.goto(DEMO_URL);
-    await expect(page.getByRole("note")).toContainText("Wersja demo");
+    await expect(page.getByRole("region", { name: "Informacja o wersji demo" })).toContainText(
+      "Wersja demo"
+    );
     await expect(page.locator("body")).not.toContainText("Raz Dwa");
 
     await page.goto(`${DEMO_URL}#/druk-a4-a3-skan`);
