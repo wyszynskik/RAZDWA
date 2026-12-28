@@ -184,7 +184,7 @@ describe("buildUniqueSubgroupPrefix", () => {
   it("avoids collision with existing category prefixes", () => {
     const existingPrefixes = { "druk-bw-moja-grupa-": "Moja Grupa" };
     expect(buildUniqueSubgroupPrefix("druk-bw-", "Moja Grupa", {}, existingPrefixes)).toBe(
-      "druk-bw-moja-grupa-2"
+      "druk-bw-moja-grupa-2-"
     );
   });
 

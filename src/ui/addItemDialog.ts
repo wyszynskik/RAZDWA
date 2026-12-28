@@ -11,6 +11,8 @@ import {
   countText,
   describeChange,
   describePlanCounts,
+  describeTakenKey,
+  unitForms,
   describeTierWarnings,
   findProductByName,
   formatExactPrice,
@@ -177,6 +179,7 @@ export function openAddItemDialog(
   );
 
   const isExtend = (): boolean => data.choiceId === EXTEND;
+  const forms = unitForms(description.unit, description);
   const currentChoice = (): AddItemChoice =>
     description.choices.find((c) => c.id === data.choiceId) ??
     description.choices.find((c) => usesQuantityTable(c.calcScheme)) ??
@@ -429,7 +432,9 @@ export function openAddItemDialog(
       const qty = parseQuantityInput(row.qty);
       const price = parsePriceText(row.price);
       cell.textContent =
-        (qty.ok && price.ok && formatUnitPriceLine(price.price, qty.qty)?.replace(/^= /, "")) ||
+        (qty.ok &&
+          price.ok &&
+          formatUnitPriceLine(price.price, qty.qty, forms)?.replace(/^= /, "")) ||
         "—";
     });
     const warnings = body.querySelector<HTMLElement>("#add-item-warnings");
@@ -464,7 +469,7 @@ export function openAddItemDialog(
         qty.setAttribute("aria-label", `Ilość, wiersz ${index + 1}`);
         price.setAttribute(
           "aria-label",
-          `${choicePriceLabel(currentChoice())}, wiersz ${index + 1}`
+          `${choicePriceLabel(currentChoice(), forms)}, wiersz ${index + 1}`
         );
         for (const input of [qty, price]) {
           input.addEventListener("keydown", (event) => {
@@ -640,6 +645,14 @@ export function openAddItemDialog(
     if (product) {
       content.push(
         el("p", { class: "add-item-target" }, "Produkt: ", el("strong", {}, product.name)),
+        // D-252 E: kilka materiałów produkt ma wpisane w panelu kart — tu tylko do odczytu.
+        product.materials.length > 1 &&
+          note(
+            "info",
+            `Materiały do wyboru: ${product.materials
+              .map((m) => [m.material, m.size].filter(Boolean).join(" "))
+              .join("; ")}. Zmienisz w „Karty w kalkulatorze”.`
+          ),
         existingTiersTable(product)
       );
     } else {
@@ -682,8 +695,8 @@ export function openAddItemDialog(
               "tr",
               {},
               el("th", { scope: "col" }, `Ilość (${description.unit})`),
-              el("th", { scope: "col" }, choicePriceLabel(choice)),
-              el("th", { scope: "col" }, "Cena sztuki"),
+              el("th", { scope: "col" }, choicePriceLabel(choice, forms)),
+              el("th", { scope: "col" }, `Cena ${forms.oneOf}`),
               el("th", { scope: "col" }, el("span", { class: "add-item-sr" }, "Usuń"))
             )
           ),
@@ -707,7 +720,7 @@ export function openAddItemDialog(
         draft.price = v;
       });
       price.inputMode = "decimal";
-      content.push(field("price", choicePriceLabel(choice), price));
+      content.push(field("price", choicePriceLabel(choice, forms), price));
     }
 
     setView(
@@ -761,7 +774,7 @@ export function openAddItemDialog(
           "tr",
           {},
           el("th", { scope: "col" }, withQty ? "Ilość" : "Produkt"),
-          el("th", { scope: "col" }, withQty ? "Cena" : choicePriceLabel(currentChoice()))
+          el("th", { scope: "col" }, withQty ? "Cena" : choicePriceLabel(currentChoice(), forms))
         )
       ),
       el(
@@ -848,11 +861,13 @@ export function openAddItemDialog(
     const reason = el("p", { id: reasonId, class: "add-item-reason", role: "status" });
     const refreshSave = (): void => {
       const text =
-        plan.changes.length === 0
-          ? "Nie ma czego zapisać: te ceny już są w cenniku."
-          : hasChanged && !consent
-            ? "Zaznacz zgodę na zmianę istniejących cen."
-            : "";
+        plan.taken.length > 0
+          ? describeTakenKey(plan.taken[0], plan.productName)
+          : plan.changes.length === 0
+            ? "Nie ma czego zapisać: te ceny już są w cenniku."
+            : hasChanged && !consent
+              ? "Zaznacz zgodę na zmianę istniejących cen."
+              : "";
       reason.textContent = text;
       saveBtn.disabled = text !== "";
     };
@@ -868,6 +883,7 @@ export function openAddItemDialog(
         takeNote(),
         el("p", { class: "add-item-target" }, "Produkt: ", el("strong", {}, plan.productName)),
         note("info", port.describePlacement(data.draft)),
+        ...plan.taken.map((t) => note("error", describeTakenKey(t, plan.productName))),
         el("p", { class: "add-item-counts" }, describePlanCounts(plan)),
         plan.changes.length > 0 && changesTable(plan),
         plan.unchanged.length > 0 &&
@@ -885,6 +901,7 @@ export function openAddItemDialog(
             "Pozostałe nakłady tego produktu dostaną ten sam sposób liczenia, materiał i rozmiar. Ich ceny się nie zmienią."
           ),
         hasChanged &&
+          plan.taken.length === 0 &&
           el(
             "label",
             { class: "add-item-consent", for: "add-item-consent" },

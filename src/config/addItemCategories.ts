@@ -1,4 +1,9 @@
-import type { AddItemCategoryDescription } from "../core/addItem";
+import {
+  DEFAULT_UNIT_FORMS,
+  unitForms,
+  type AddItemCategoryDescription,
+  type UnitForms,
+} from "../core/addItem";
 
 /**
  * Kategorie z oknem „Dodaj nową rzecz” (D-248). Same dane (bez funkcji); wpis
@@ -9,6 +14,9 @@ export const ADD_ITEM_CATEGORIES: readonly AddItemCategoryDescription[] = [
   {
     categoryId: "offset",
     unit: "szt.",
+    unitPerOne: "sztukę",
+    unitOneOf: "sztuki",
+    unitMany: "sztuk",
     namePlaceholder: "np. Teczki A4",
     choices: [
       {
@@ -43,4 +51,10 @@ export const ADD_ITEM_CATEGORIES: readonly AddItemCategoryDescription[] = [
 
 export function getAddItemCategory(categoryId: string): AddItemCategoryDescription | null {
   return ADD_ITEM_CATEGORIES.find((c) => c.categoryId === categoryId) ?? null;
+}
+
+/** Jednostka kategorii; bez opisu „szt.” (D-252 F). */
+export function getCategoryUnitForms(categoryId: string): UnitForms {
+  const description = getAddItemCategory(categoryId);
+  return description ? unitForms(description.unit, description) : DEFAULT_UNIT_FORMS;
 }

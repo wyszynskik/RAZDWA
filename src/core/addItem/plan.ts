@@ -6,6 +6,8 @@
 import type { VariantDefinition } from "../../services/priceService";
 import { buildTombstoneKey } from "../tombstones";
 import { buildUniqueSubgroupPrefix, normalizePricePrefix, slugifyKeySegment } from "../variantKeys";
+import { inheritedVisibility, pickProductLegend } from "../productFields";
+import { findForeignKeyOwner } from "./keyOwner";
 import { usesQuantityTable, type AddItemScheme } from "./description";
 import type { PriceTier } from "./neighbourWarning";
 import { collectTiersByKeyShape } from "./tiersFromKeys";
@@ -46,6 +48,8 @@ export interface ExistingProduct {
   scheme: AddItemScheme;
   material: string;
   size: string;
+  /** Pełna lista materiałów produktu (D-252 E); „material”/„size” to jej pierwszy wpis. */
+  materials: { material: string; size: string }[];
   /** false = cena liczona z innego produktu, nakładów nie dopisuje się ręcznie. */
   extendable: boolean;
   /** Nakłady z ceną > 0. */
@@ -65,6 +69,13 @@ export interface AddItemChange {
   priceLabel?: string;
 }
 
+/** Ilość, której klucz zajmuje już inny produkt (stare dane z początkiem „…-2”). */
+export interface AddItemTakenKey {
+  key: string;
+  qty: number | null;
+  ownerName: string;
+}
+
 export interface AddItemPlan {
   prefix: string;
   productName: string;
@@ -76,6 +87,12 @@ export interface AddItemPlan {
   siblings: VariantDefinition[];
   /** Ilości z tą samą ceną co dziś — nie są zapisywane. */
   unchanged: PriceTier[];
+  /** Ilości, których klucz należy do innego produktu — nie są zapisywane (D-252). */
+  taken: AddItemTakenKey[];
+}
+
+export function describeTakenKey(taken: AddItemTakenKey, productName: string): string {
+  return `Tej ilości nie da się dodać do „${productName}”, bo zajmuje ją produkt „${taken.ownerName}”. Dodaj ten produkt od nowa.`;
 }
 
 export function listExistingProducts(
@@ -94,6 +111,7 @@ export function listExistingProducts(
         scheme,
         material: option?.material ?? "",
         size: option?.size ?? "",
+        materials: (cluster[0]?.materialSizeOptions ?? []).map((o) => ({ ...o })),
         extendable: usesQuantityTable(scheme) && !cluster.some((d) => d.priceFormula),
         tiers: usesQuantityTable(scheme)
           ? collectTiersByKeyShape(
@@ -115,27 +133,6 @@ export function findProductByName(
   return target ? (products.find((p) => slugifyKeySegment(p.name) === target) ?? null) : null;
 }
 
-/**
- * Wolny początek klucza dla nowego produktu, zawsze z „-” na końcu. Wspólna funkcja
- * przy zajętej nazwie zwraca „…-2” bez kreski, a wtedy nakład 100 daje klucz „…-2100”,
- * czyli nakład 2100 innego produktu.
- */
-function uniqueProductPrefix(
-  keyPrefix: string,
-  name: string,
-  catalog: Pick<AddItemCatalog, "prices" | "subgroups">
-): string {
-  const taken = Object.keys(catalog.subgroups).flatMap((p) => [p, p.replace(/-$/, "")]);
-  return normalizePricePrefix(
-    buildUniqueSubgroupPrefix(
-      keyPrefix,
-      name,
-      catalog.prices,
-      Object.fromEntries(taken.map((p) => [p, true]))
-    )
-  );
-}
-
 export function planAddItem(
   draft: AddItemDraft,
   values: DraftValues,
@@ -146,7 +143,9 @@ export function planAddItem(
   const { categoryId } = rules;
   const isNew = draft.existingPrefix === null;
   const name = draft.name.trim();
-  const prefix = draft.existingPrefix ?? uniqueProductPrefix(rules.keyPrefix, name, catalog);
+  const prefix =
+    draft.existingPrefix ??
+    buildUniqueSubgroupPrefix(rules.keyPrefix, name, catalog.prices, catalog.subgroups);
   const newSubgroup = isNew ? rules.createSubgroup(prefix, name) : null;
   const subgroup = newSubgroup ?? catalog.subgroups[prefix];
   const cluster = catalog.definitions.filter((d) => d.subcategoryPrefix === prefix);
@@ -155,6 +154,10 @@ export function planAddItem(
     ? rules.materialSizeOptions(draft.material, draft.size)
     : cluster[0]?.materialSizeOptions;
   const priceFormula = isNew ? undefined : cluster[0]?.priceFormula;
+  // D-252: jeden opis i jedna widoczność na produkt — nowy nakład dziedziczy oba.
+  const typedLegend = (draft.legend ?? "").trim();
+  const productLegend = typedLegend || pickProductLegend(cluster, prefix);
+  const visibleInCalculator = inheritedVisibility(cluster);
 
   const entries: Array<{ key: string; qty: number | null; price: number }> = usesQuantityTable(
     scheme
@@ -172,8 +175,14 @@ export function planAddItem(
 
   const changes: AddItemChange[] = [];
   const unchanged: PriceTier[] = [];
+  const taken: AddItemTakenKey[] = [];
   const working = [...catalog.definitions];
   for (const { key, qty, price } of entries) {
+    const owner = findForeignKeyOwner(key, prefix, catalog.definitions, catalog.subgroups);
+    if (owner) {
+      taken.push({ key, qty, ownerName: owner.name });
+      continue;
+    }
     const live = key in catalog.prices && !(buildTombstoneKey(key) in catalog.prices);
     const stored = live ? catalog.prices[key] : null;
     const oldPrice = typeof stored === "number" && stored > 0 ? stored : null;
@@ -192,9 +201,11 @@ export function planAddItem(
       subcategoryPrefix: prefix,
       subgroupLabel: subgroup?.label ?? saved?.subgroupLabel ?? "",
       label,
-      legend: live ? (saved?.legend ?? "") : "",
+      legend: usesQuantityTable(scheme)
+        ? productLegend
+        : typedLegend || (live ? (saved?.legend ?? "") : ""),
       visibleInSettings: true,
-      visibleInCalculator: true,
+      visibleInCalculator,
       sortOrder: saved?.sortOrder ?? rules.nextSortOrder(prefix, working),
       createdAt: saved?.createdAt ?? now,
       updatedAt: now,
@@ -226,9 +237,16 @@ export function planAddItem(
           .filter(
             (d) =>
               d.calcScheme !== scheme ||
-              JSON.stringify(d.materialSizeOptions) !== JSON.stringify(materialSizeOptions)
+              JSON.stringify(d.materialSizeOptions) !== JSON.stringify(materialSizeOptions) ||
+              (typedLegend !== "" && d.legend !== typedLegend)
           )
-          .map((d) => ({ ...d, calcScheme: scheme, materialSizeOptions, updatedAt: now }));
+          .map((d) => ({
+            ...d,
+            calcScheme: scheme,
+            materialSizeOptions,
+            ...(typedLegend !== "" ? { legend: typedLegend } : {}),
+            updatedAt: now,
+          }));
 
   return {
     prefix,
@@ -238,6 +256,7 @@ export function planAddItem(
     changes,
     siblings,
     unchanged,
+    taken,
   };
 }
 

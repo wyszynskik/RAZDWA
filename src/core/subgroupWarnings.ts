@@ -12,6 +12,8 @@
  * kluczy, rejestru ani cen. Źródła prawdy (natywne prefiksy kreatora,
  * fabryczne klucze) przekazuje wywołujący.
  */
+import { getCategoryUnitForms } from "../config/addItemCategories";
+import { DEFAULT_UNIT_FORMS } from "./addItem/unit";
 import type { MigrationReport } from "./productModel";
 import type { VariantDefinition } from "../services/priceService";
 import { buildQuantityKey, buildTierSuffix, parseTierSuffix } from "./variantKeys";
@@ -76,7 +78,8 @@ const ACTION_REMOVE_OR_READD =
 export function describeSubgroupProblem(
   kind: SubgroupWarningKind,
   reason: string,
-  keys: readonly SubgroupWarningKey[]
+  keys: readonly SubgroupWarningKey[],
+  unitMany = DEFAULT_UNIT_FORMS.many
 ): { problem: string; action: string } {
   if (reason.includes("disagree on subgroupLabel or visibleInCalculator")) {
     const labelsDiffer = new Set(keys.map((k) => k.subgroupLabel)).size > 1;
@@ -119,7 +122,7 @@ export function describeSubgroupProblem(
   }
   if (reason.includes("pure-integer key suffix")) {
     return {
-      problem: "Część progów nie kończy się liczbą sztuk, więc kalkulator jej nie pokazuje.",
+      problem: `Część progów nie kończy się liczbą ${unitMany}, więc kalkulator jej nie pokazuje.`,
       action: ACTION_REMOVE_OR_READD,
     };
   }
@@ -272,7 +275,12 @@ function buildWarning(
   reason: string,
   keys: SubgroupWarningKey[]
 ): SubgroupWarning {
-  const { problem, action } = describeSubgroupProblem(kind, reason, keys);
+  const { problem, action } = describeSubgroupProblem(
+    kind,
+    reason,
+    keys,
+    getCategoryUnitForms(categoryId).many
+  );
   return {
     categoryId,
     subcategoryPrefix: prefix,

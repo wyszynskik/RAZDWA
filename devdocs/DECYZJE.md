@@ -30,13 +30,42 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Jak dodać kolejną kategorię:** (1) kategoria jest w `BASE_PRICE_CATEGORIES` i `CATEGORY_REGISTRY`, a jej podgrupy renderuje wspólny mechanizm kart (`getRenderableProducts`); (2) dopisz wpis w `ADD_ITEM_CATEGORIES`, przycisk pojawi się sam; (3) dopisz produkt tej kategorii do `e2e/okno-dodaj-zgodnosc.spec.ts` (okno ma zapisać to samo co kreator). Kategoria, która czyta ceny własnym formularzem albo zakresami m², wymaga najpierw nowego sposobu dodawania w silniku.
 - **Ten sam wynik co kreator:** klucze, ceny, definicje, `sortOrder`, podgrupy i nazwy są identyczne (test zgodności dla trzech sposobów liczenia i dopisywania).
 - **Zmiana istniejącej ceny:** okno pokazuje „teraz … → będzie …” i wymaga zaznaczenia „Tak, zmień te ceny”. Jeśli cennik zmieni się między pokazaniem listy a kliknięciem, okno wraca do listy i zeruje zgodę. Materiału i rozmiaru istniejącego produktu okno nie zmienia.
-- **Zajęta nazwa po zmianie nazwy produktu:** okno daje nowemu produktowi początek klucza `…-2-` (kreator: `…-2`, przez co nakład 100 miałby klucz nakładu 2100 innego produktu). To jedyna różnica w kluczach; kreator czeka na osobną poprawkę.
+- **Zajęta nazwa po zmianie nazwy produktu:** okno daje nowemu produktowi początek klucza `…-2-`. Kreator i „Dodaj papier do kilku kategorii” dawały `…-2` (bez kreski), przez co nakład 100 miał klucz nakładu 2100 innego produktu; poprawione w D-252 (jedna wspólna funkcja `buildUniqueSubgroupPrefix`, klucze takie same w oknie i kreatorze).
 - **Próba ceny:** liczy ją ta sama droga co kartę w kalkulatorze (`getRenderableProducts` z podanym cennikiem, `computeCartResult`, `evaluatePriceMinimum`), bez zapisu.
 - **Zapis:** jedna funkcja `saveCatalog()` w `ustawienia.ts` dla przycisku „Zapisz cennik” i dla okna; zwraca `SaveCatalogOutcome`. „Spróbuj ponownie” tylko ponawia zapis, listy nie nakłada drugi raz. Gdy arkusz ma nowszą wersję, okno niczego nie nakłada i zachowuje wpisane dane (do odświeżenia strony). Razem z oknem zapisują się inne niezapisane zmiany, więc okno je wymienia.
 - **Poprawka kreatora przy okazji:** „Nowa, niezależna podkategoria…” zaczyna z pustym materiałem i rozmiarem; wcześniej brała po cichu wartości poprzedniej podgrupy. Kolejny próg tej samej podgrupy nadal je pamięta.
 - **Bez zmian:** schemat danych, klucze, kwoty, GAS, tabela cennika.
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
+
+### D-252 Klucz przy zajętej nazwie, panel „Karty w kalkulatorze” i standard nowej kategorii
+
+- **Data:** 2026-12-28 (zlecenie: Karol, prompt C).
+- **Decyzja:**
+  1. **Klucz przy zajętej nazwie.** Nowy produkt o nazwie, która już istnieje, dostaje początek klucza `…-2-`, `…-3-` (zawsze z „-” na końcu). Jedna wspólna funkcja `buildUniqueSubgroupPrefix` działa tak w oknie „Dodaj nową rzecz”, w kreatorze i w „Dodaj papier do kilku kategorii”. Zajęta jest też stara postać `…-2` bez kreski. Nazwa wolna: klucz jak dotąd. Stare dane `…-2` zostają bez migracji i liczą się tak samo.
+  2. **Ochrona cudzego klucza.** Gdy klucz ilości należy do produktu z innym początkiem klucza (stare `…-2` dzieli przestrzeń kluczy z `…-`), kreator i okno nic nie zapisują i nie pytają „Zmienić cenę?”. Komunikat: „Tej ilości nie da się dodać do „Teczki”, bo zajmuje ją produkt „Teczki stare”. Dodaj ten produkt od nowa.” (w obie strony).
+  3. **Panel „Karty w kalkulatorze”** nad tabelą cen, tylko w kategoriach z wpisem w `ADD_ITEM_CATEGORIES`. Jedna linia na kartę: ↑, ↓, „Ukryj”/„Pokaż”, „Opis i materiały”. Pusta kategoria: panelu nie ma. Logika w `src/core/cardsPanel.ts` (czyste funkcje), widok w `src/ui/cardsPanel.ts`.
+  4. **Kolejność.** Produkt sam w grupie (cały produkt z tabelą nakładów albo jedyna pozycja za sztukę/stałą kwotę) przesuwa grupę względem innych grup (`subgroupSortOrder` na każdym progu i wpis rejestru). Pozycja za sztukę lub stałą kwotę w grupie z kilkoma produktami przesuwa się wśród produktów tej grupy (`sortOrder`). „Pozycja n z m” liczy w tym samym zakresie. Przenumerowanie obejmuje tylko tę kategorię (0…n−1). Kolejność progów się nie zmienia. Grupy wieloproduktowej jako całości nie da się przesunąć (zakres strzałek jej nie obejmuje).
+  5. **Ukrywanie** to `visibleInCalculator=false` na wszystkich progach produktu; ceny zostają. Nowy nakład w ukrytym produkcie dziedziczy ukrycie (kreator i okno). Produkt z progami o różnej widoczności jest na liście z dopiskiem, a „Pokaż”/„Ukryj” ujednolica progi.
+  6. **Jeden opis na produkt** (`legend` na wszystkich progach). Odczyt starych danych: pierwszy niepusty opis od najmniejszego nakładu (wcześniej: pierwszy alfabetycznie). Wpisany opis obowiązuje cały produkt; puste pole = bez zmian; czyszczenie tylko w panelu.
+  7. **Lista materiałów** (`materialSizeOptions`, tylko opis, bez wpływu na cenę): do 20 wpisów, pusty wiersz pomijany, powtórzony = błąd przy polu. Dotyczy całej grupy. Jeden wpis: karta jak dziś; kilka: lista wyboru, wybór trafia do koszyka. Gdy wpisów jest kilka, kreator i okno pokazują je tylko do odczytu („Zmienisz w „Karty w kalkulatorze””) i nigdy nie skracają listy.
+  8. **Jednostka** jest cechą kategorii (pole `unit` w opisie kategorii; opcjonalne formy `unitPerOne`, `unitOneOf`, `unitMany`; bez opisu „szt.”). Z niej teksty karty, kreatora, okna, ostrzeżeń i `unit` w koszyku. OFFSET zostaje „szt.”, jego teksty i dane zamówienia są identyczne znak w znak.
+  9. **Synchronizacja.** Po pobraniu z arkusza nazwa i kolejność podgrupy z wariantów arkusza wygrywają z lokalnym rejestrem w kategoriach z opisem, o ile arkusz niesie poprawną wartość i nie ma lokalnych niezapisanych zmian. Inne kategorie: zachowanie bez zmian. Puste podgrupy lokalne zostają.
+  10. **Zapis.** Zmiany z panelu są niezapisane do „Zapisz cennik” (drafty + rejestr w pamięci, jak okno z D-248), zapis przez `saveCatalog()`.
+- **Założenia robocze (do potwierdzenia przez Karola):** jeden opis na produkt, nie na nakład; jednostka jest cechą kategorii w kodzie (`addItemCategories.ts`), nie pojedynczego produktu, bo osobna jednostka produktu wymagałaby nowej kolumny w arkuszu; lista materiałów dotyczy całej grupy, jak dotąd.
+- **Co musi mieć każda nowa kategoria (standard OFFSET, także dla kopii dla innych drukarń):**
+  1. trzy sposoby liczenia: tabela nakładów, za sztukę, stała kwota;
+  2. trzy typy dopłat: procent, kwota, kwota × ilość (D-232…D-235);
+  3. minimum ceny z jedną bramką koszyka (D-242);
+  4. okno „Dodaj nową rzecz” z wpisem w `ADD_ITEM_CATEGORIES` (D-248);
+  5. panel „Karty w kalkulatorze” (D-252), pojawia się razem z wpisem w opisie;
+  6. jednostka w opisie kategorii (teksty, koszyk);
+  7. pusty stan kategorii (kafel i sidebar prowadzą do widoku bez błędów);
+  8. brak ceny = „—” i blokada koszyka, nigdy 0,00 zł (D-102).
+- **Poza zakresem:** panel w innych kategoriach; papier × format z różną ceną w jednym formularzu; m², metry, strony; dopłata do jednego produktu; jednostka per produkt; nowe kategorie w menu; przeciąganie myszą; GAS i kolumny arkusza; ceny fabryczne; marka. Ilość z jednostką spoza `szt|str|mb|m²` jest zdejmowana z opisu zamówienia po `unit` pozycji.
+- **Bez zmian:** kwoty (siatki przed/po: 0 różnic), schemat danych, klucze istniejących produktów, GAS.
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-102, D-108, D-220, D-246, D-248.
 
 ### D-251 CAD Upload rozpoznaje formaty dodane w Ustawieniach (szerokość + długość + stawki)
 

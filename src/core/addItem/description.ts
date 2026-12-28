@@ -4,6 +4,7 @@
  * Nazwa i początek klucza kategorii NIE są tu powtarzane — podaje je wywołujący.
  */
 import { priceFieldLabel, type PriceBasis } from "./priceLabel";
+import type { UnitForms } from "./unit";
 
 export type AddItemScheme = "interpolated" | "flat-per-unit" | "flat-rate";
 
@@ -22,6 +23,12 @@ export interface AddItemCategoryDescription {
   categoryId: string;
   /** Jednostka ilości, np. „szt.”. */
   unit: string;
+  /** Forma po „za”, np. „sztukę”; brak = „1 {unit}” (D-252 F). */
+  unitPerOne?: string;
+  /** Forma po „Cena”, np. „sztuki”; brak = „1 {unit}” (D-252 F). */
+  unitOneOf?: string;
+  /** Forma po „ilość”, np. „sztuk”; brak = jednostka (D-252 F). */
+  unitMany?: string;
   namePlaceholder: string;
   choices: AddItemChoice[];
   /** Dopisywanie nakładów do istniejącego produktu; dotyczy sposobu „interpolated”. */
@@ -29,8 +36,8 @@ export interface AddItemCategoryDescription {
   extraFields: { material?: string; size?: string };
 }
 
-export function choicePriceLabel(choice: AddItemChoice): string {
-  return choice.priceLabel ?? priceFieldLabel(choice.priceBasis);
+export function choicePriceLabel(choice: AddItemChoice, forms?: UnitForms): string {
+  return choice.priceLabel ?? priceFieldLabel(choice.priceBasis, forms);
 }
 
 /** Czy przy tym sposobie liczenia podaje się tabelę nakładów. */

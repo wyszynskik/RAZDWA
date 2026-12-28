@@ -35,9 +35,10 @@ import {
   getPriceSubgroups,
   getVariantDefinitions,
   setVariantDefinitions,
-  mergeVariantSubgroupsIntoRegistry,
+  mergeRemoteSubgroupsIntoRegistry,
   variantsToPriceLabels,
 } from "./priceService";
+import { ADD_ITEM_CATEGORIES } from "../config/addItemCategories";
 import { reconcilePriceStore } from "./priceStoreSync";
 import { getDefaultPricesMap } from "../core/compat";
 import { getFactoryDefaultPricesMap } from "../core/orphanedPriceKeys";
@@ -430,6 +431,11 @@ export async function applyCatalogState(
   // Klucze poprzedniej lokalnej mapy — podstawa bezpiecznego przycięcia etykiet.
   const priorKeys = new Set(Object.keys(getDefaultPricesMap()));
 
+  // D-252: stan lokalny sprzed nałożenia arkusza (podstawa „niezapisanej zmiany podgrupy”).
+  const variantsBeforeApply = getVariantDefinitions();
+  const hadUnsavedLocalChanges = isConfigDirty();
+  const describedCategoryIds = new Set(ADD_ITEM_CATEGORIES.map((c) => c.categoryId));
+
   withConfigDirtySuppressed(() => {
     setPrice("defaultPrices", prices);
 
@@ -446,7 +452,13 @@ export async function applyCatalogState(
 
     if (finalVariants.length > 0) {
       setVariantDefinitions(finalVariants);
-      setPriceSubgroups(mergeVariantSubgroupsIntoRegistry(getPriceSubgroups(), finalVariants));
+      setPriceSubgroups(
+        mergeRemoteSubgroupsIntoRegistry(getPriceSubgroups(), finalVariants, {
+          categoryIds: describedCategoryIds,
+          localVariants: variantsBeforeApply,
+          localDirty: hadUnsavedLocalChanges,
+        })
+      );
       setPriceLabels({ ...prunedLabels, ...variantsToPriceLabels(finalVariants) });
     } else {
       setPriceLabels(prunedLabels);

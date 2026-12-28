@@ -127,18 +127,23 @@ function splitCustomerName(fullName: string): { firstName: string; lastName: str
   };
 }
 
-function stripQuantityPrefix(hint: string): string {
+function stripQuantityPrefix(hint: string, unit = ""): string {
   // Usuwa np. "100 szt, " / "10.5 m2, " / "0,235 m², " / "50 str., " z początku.
   // Lookahead: jednostka nie może być początkiem dłuższego słowa ("470 mm" to nie "m").
-  return hint
-    .trim()
-    .replace(/^\d[\d\s,.]*\s*(?:szt\.?|str\.?|mb|m(?:2|²)?)(?![a-z0-9²ąćęłńóśźż])\s*[,;]?\s*/i, "")
-    .trim();
+  // Jednostka pozycji (np. „kpl” w kategorii z własną jednostką, D-252) też jest zdejmowana.
+  const own = /^[a-ząćęłńóśźż]{1,12}$/i.test(unit.trim()) ? `|${unit.trim()}\\.?` : "";
+  const pattern = new RegExp(
+    String.raw`^\d[\d\s,.]*\s*(?:szt\.?|str\.?|mb|m(?:2|²)?` +
+      own +
+      String.raw`)(?![a-z0-9²ąćęłńóśźż])\s*[,;]?\s*`,
+    "i"
+  );
+  return hint.trim().replace(pattern, "").trim();
 }
 
 function extractMaterialFromItem(item: OrderExportPayload["items"][number]): string {
   const hint = String(item.optionsHint ?? "").trim();
-  return stripQuantityPrefix(hint) || String(item.name ?? "") || "-";
+  return stripQuantityPrefix(hint, String(item.unit ?? "")) || String(item.name ?? "") || "-";
 }
 
 function extractFormatFromItem(item: OrderExportPayload["items"][number]): string {

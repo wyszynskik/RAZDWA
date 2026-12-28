@@ -65,6 +65,9 @@ import {
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
+import { getCategoryUnitForms } from "../../config/addItemCategories";
+import { createCardsPanel, type CardsPanel } from "../cardsPanel";
+import { inheritedVisibility, pickProductLegend } from "../../core/productFields";
 import {
   describeExistingPriceRefusal,
   collectFieldChanges,
@@ -73,6 +76,8 @@ import {
   collectTiersByKeyShape,
   describeNeighbourWarning,
   describePlacement,
+  describeTakenKey,
+  findForeignKeyOwner,
   formatUnitPriceLine,
   formatExactPrice,
   overlayPlan,
@@ -1048,7 +1053,8 @@ export function resolveVariantLabel(
   productLabel: string,
   isQtyTieredCustomSubgroupTier: boolean,
   qtyValue: string,
-  fallbackKeyLabel: string
+  fallbackKeyLabel: string,
+  unit = "szt."
 ): string {
   // D-108/H9: legenda NIE zastępuje nazwy wariantu. Nazwa (productLabel)
   // wygrywa; legenda schodzi na ostatnie miejsce i służy wyłącznie jako
@@ -1064,7 +1070,7 @@ export function resolveVariantLabel(
   // quantity tiers; both rows showed as "Dyplomy (A4) 250g" with no way to
   // tell which price belonged to which quantity.
   if (isQtyTieredCustomSubgroupTier && qtyValue) {
-    const qtySuffix = `${qtyValue} szt.`;
+    const qtySuffix = `${qtyValue} ${unit}`;
     if (!productLabel) return qtySuffix;
     // Admin convention seen in practice: typing the qty suffix itself as the
     // "Nazwa wariantu" (e.g. "10 szt.") — appending again would double it to
@@ -1128,6 +1134,8 @@ let _lastAddedKey: string | null = null;
 let customPriceLabels: PriceLabelMap = Object.create(null);
 let customPriceSubgroups: PriceSubgroupMap = Object.create(null);
 let _draftVariantDefs: VariantDefinition[] = [];
+/** Panel „Karty w kalkulatorze” (D-252); tworzony przy pierwszym renderze danego widoku. */
+let _cardsPanel: { host: HTMLElement; panel: CardsPanel } | null = null;
 /**
  * Zapisane definicje + niezapisane szkice; szkic wygrywa po kluczu (D-246).
  * Kreator musi widzieć podgrupę dodaną przed „Zapisz cennik” (sposób liczenia,
@@ -5177,6 +5185,9 @@ export const UstawieniaView: View = {
 
         const materialInput = container.querySelector<HTMLInputElement>("#new-subgroup-material");
         const sizeInput = container.querySelector<HTMLInputElement>("#new-subgroup-size");
+        if (materialInput) materialInput.readOnly = false;
+        if (sizeInput) sizeInput.readOnly = false;
+        materialSizeWrapper.dataset.multiList = "";
         if (!showMaterialSize) {
           if (materialInput) materialInput.value = "";
           if (sizeInput) sizeInput.value = "";
@@ -5191,9 +5202,29 @@ export const UstawieniaView: View = {
           const existingVariant = getEffectiveVariantDefinitions().find(
             (v) => v.categoryId === chosenCatId && v.subcategoryPrefix === addPrefixSelect.value
           );
-          const existingOption = existingVariant?.materialSizeOptions?.[0];
-          if (materialInput) materialInput.value = existingOption?.material ?? "";
-          if (sizeInput) sizeInput.value = existingOption?.size ?? "";
+          const existingList = existingVariant?.materialSizeOptions ?? [];
+          const existingOption = existingList[0];
+          // D-252 E: lista z kilkoma materiałami jest tylko do odczytu (edycja w panelu kart).
+          const multi = existingList.length > 1;
+          if (materialInput) {
+            materialInput.value = multi
+              ? existingList
+                  .map((o) => o.material)
+                  .filter(Boolean)
+                  .join(", ")
+              : (existingOption?.material ?? "");
+            materialInput.readOnly = multi;
+          }
+          if (sizeInput) {
+            sizeInput.value = multi
+              ? existingList
+                  .map((o) => o.size)
+                  .filter(Boolean)
+                  .join(", ")
+              : (existingOption?.size ?? "");
+            sizeInput.readOnly = multi;
+          }
+          materialSizeWrapper.dataset.multiList = multi ? String(existingList.length) : "";
         }
         materialSizeWrapper.dataset.loadedFrom =
           showMaterialSize && !isCreatingNew ? addPrefixSelect.value : "";
@@ -5249,7 +5280,7 @@ export const UstawieniaView: View = {
               ? "3. Nakład (szt.)"
               : isFoliowanieTier
                 ? "3. Do ilości (szt.)"
-                : "3. Ilość (szt.)";
+                : `3. Ilość (${getCategoryUnitForms(chosenCatId).unit})`;
           qtyInput.placeholder = isFoliowanieTier ? "górna granica przedziału, np. 5" : "np. 500";
         }
 
@@ -5450,6 +5481,38 @@ export const UstawieniaView: View = {
       box.style.display = "";
     }
 
+    // D-252: panel kart. Zmiany idą do draftów i rejestru w pamięci (jak okno z D-248);
+    // do „Zapisz cennik” kalkulator ich nie widzi.
+    function renderCardsPanel(): void {
+      const host = container.querySelector<HTMLElement>("#cards-panel");
+      if (!host) return;
+      if (!_cardsPanel || _cardsPanel.host !== host) {
+        _cardsPanel = {
+          host,
+          panel: createCardsPanel(host, {
+            categoryId: () => (getAddItemCategory(activeCategory) ? activeCategory : null),
+            state: () => ({
+              variants: getEffectiveVariantDefinitions(),
+              registry: customPriceSubgroups,
+            }),
+            guard: () => flushOrReport(),
+            commit: (next) => {
+              const before = new Map(getEffectiveVariantDefinitions().map((v) => [v.key, v]));
+              const changed = next.variants.filter((v) => before.get(v.key) !== v);
+              const keys = new Set(changed.map((v) => v.key));
+              _draftVariantDefs = _draftVariantDefs.filter((d) => !keys.has(d.key)).concat(changed);
+              customPriceSubgroups = next.registry;
+              // Zmiana z panelu to niezapisana zmiana konfiguracji: pobranie z arkusza jej nie nadpisze po cichu.
+              markConfigDirty();
+              updateDraftIndicator();
+              renderTable();
+            },
+          }),
+        };
+      }
+      _cardsPanel.panel.render();
+    }
+
     function renderTable(): void {
       refreshNeedsReviewWarning();
       const active = getActiveCategory();
@@ -5484,6 +5547,7 @@ export const UstawieniaView: View = {
       }
       const addItemBtn = container.querySelector<HTMLButtonElement>("#btn-add-item");
       if (addItemBtn) addItemBtn.hidden = getAddItemCategory(active.id) === null;
+      renderCardsPanel();
 
       if (!tbody) return;
 
@@ -6598,6 +6662,8 @@ export const UstawieniaView: View = {
               </div>
             </div>
 
+            <section id="cards-panel" class="cards-panel" hidden></section>
+
             <div class="settings-table-wrap">
               <table class="settings-table">
                 <thead>
@@ -7638,8 +7704,13 @@ export const UstawieniaView: View = {
       if (noteEl) {
         const show = materialSizeAvailable && !isNewSub;
         noteEl.hidden = !show;
+        const multiCount = container.querySelector<HTMLElement>(
+          "#new-subgroup-materialsize-wrapper"
+        )?.dataset.multiList;
         noteEl.textContent = show
-          ? `Zmiana obejmie wszystkie nakłady w „${prefixSelect?.selectedOptions[0]?.textContent?.trim() ?? ""}”.`
+          ? multiCount
+            ? `Materiałów do wyboru: ${multiCount}. Zmienisz w „Karty w kalkulatorze”.`
+            : `Zmiana obejmie wszystkie nakłady w „${prefixSelect?.selectedOptions[0]?.textContent?.trim() ?? ""}”.`
           : "";
       }
 
@@ -7854,7 +7925,7 @@ export const UstawieniaView: View = {
           categoryId === "zaproszenia" && parseZaproszeniaSztPrefix(pickedPrefix) !== null,
         wlepkiKind: wlepkiTarget?.kind ?? null,
       });
-      labelEl.textContent = `4. ${basis ? priceFieldLabel(basis) : "Cena (zł)"}`;
+      labelEl.textContent = `4. ${basis ? priceFieldLabel(basis, getCategoryUnitForms(categoryId)) : "Cena (zł)"}`;
 
       const price = parsePriceInput(priceEl.value);
       const parsedQty = parseQuantityInput(qtyEl?.value ?? "");
@@ -7868,7 +7939,7 @@ export const UstawieniaView: View = {
           parsedQty.ok &&
           totalPrice !== null &&
           !addBtn?.title.startsWith("Kalkulator nie użyje")
-            ? formatUnitPriceLine(totalPrice, parsedQty.qty)
+            ? formatUnitPriceLine(totalPrice, parsedQty.qty, getCategoryUnitForms(categoryId))
             : null;
         unitEl.textContent = line ?? "";
         unitEl.hidden = !line;
@@ -8865,6 +8936,39 @@ export const UstawieniaView: View = {
                 qtyValue,
                 prices
               );
+        // D-252 E: grupa z kilkoma materiałami zachowuje całą listę (edycja w panelu kart);
+        // pola kreatora jej nie skracają i nie dają fałszywego pytania o zmianę.
+        const groupMaterialList =
+          selectedPrefix === CUSTOM_PREFIX_VALUE
+            ? []
+            : (getEffectiveVariantDefinitions().find(
+                (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
+              )?.materialSizeOptions ?? []);
+        const keepMaterialList = groupMaterialList.length > 1;
+        // D-252: klucz tej ilości należy do produktu z innym początkiem klucza (stare dane
+        // „…-2” dzielą przestrzeń kluczy z „…-”): nic nie zapisujemy i nie pytamy o zmianę ceny.
+        const ownedByCustom = (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id];
+        if (ownedByCustom?.[chosenPrefix]) {
+          const foreign = findForeignKeyOwner(
+            existingKey ??
+              (useQtyMode
+                ? buildQuantityKey(chosenCategoryId, chosenPrefix, qtyValue)
+                : `${normalizePricePrefix(chosenPrefix)}${slugifyKeySegment(productLabel)}`),
+            chosenPrefix,
+            getEffectiveVariantDefinitions().filter((v) => v.categoryId === chosenCategoryId),
+            ownedByCustom
+          );
+          if (foreign) {
+            showStatus(
+              `⚠️ ${describeTakenKey(
+                { key: "", qty: null, ownerName: foreign.name },
+                ownedByCustom[chosenPrefix].label || chosenPrefix
+              )}`,
+              "error"
+            );
+            return;
+          }
+        }
         // P3: pozycja, która już jest w cenniku (nie usunięta ✕) — puste opisy
         // znaczą dla niej „bez zmian”.
         const isLiveExisting =
@@ -8879,20 +8983,20 @@ export const UstawieniaView: View = {
         if (isLiveExisting) {
           const storedPrice = prices[existingKey];
           const oldPrice = typeof storedPrice === "number" ? storedPrice : null;
-          const savedOption = getEffectiveVariantDefinitions().find(
-            (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
-          )?.materialSizeOptions?.[0];
+          const savedOption = groupMaterialList[0];
           const decision = evaluateExistingPrice({
             oldPrice,
             newPrice: newVariantPrice,
-            itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
+            itemText: useQtyMode
+              ? `${qtyValue} ${getCategoryUnitForms(chosenCategoryId).unit}`
+              : `„${productLabel}”`,
             subgroupLabel:
               (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
                 ?.label ||
               addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
               chosenPrefix,
             changedFields: collectFieldChanges([
-              ...(isGenericCustomSubgroupTier
+              ...(isGenericCustomSubgroupTier && !keepMaterialList
                 ? [
                     {
                       name: "materiał",
@@ -8917,7 +9021,8 @@ export const UstawieniaView: View = {
                       productLabel,
                       isQtyTieredCustomSubgroupTier,
                       qtyValue,
-                      ""
+                      "",
+                      getCategoryUnitForms(chosenCategoryId).unit
                     )
                   : "",
               },
@@ -8961,6 +9066,17 @@ export const UstawieniaView: View = {
             getVariantDefinitions().find((v) => v.key === newKey))
           : undefined;
         const _now = new Date().toISOString();
+        // D-252: opis i widoczność są cechami produktu — nowy nakład dziedziczy oba od
+        // pozostałych nakładów tej podgrupy (ukryty produkt nie odkrywa się sam).
+        const otherTiers =
+          useQtyMode && isGenericCustomSubgroupTier
+            ? getEffectiveVariantDefinitions().filter(
+                (v) =>
+                  v.categoryId === chosenCategoryId &&
+                  v.subcategoryPrefix === chosenPrefix &&
+                  v.key !== newKey
+              )
+            : [];
         const _variantDef: VariantDefinition = {
           key: newKey,
           categoryId: chosenCategoryId,
@@ -8981,11 +9097,18 @@ export const UstawieniaView: View = {
                   productLabel,
                   isQtyTieredCustomSubgroupTier,
                   qtyValue,
-                  getPriceLabel(newKey)
+                  getPriceLabel(newKey),
+                  getCategoryUnitForms(chosenCategoryId).unit
                 ),
-          legend: legendText || (isLiveExisting ? (savedDef?.legend ?? "") : ""),
+          legend:
+            legendText ||
+            (isLiveExisting ? (savedDef?.legend ?? "") : "") ||
+            pickProductLegend(otherTiers, chosenPrefix),
           visibleInSettings: true,
-          visibleInCalculator: true,
+          visibleInCalculator:
+            otherTiers.length > 0
+              ? inheritedVisibility(otherTiers)
+              : existingDef?.visibleInCalculator !== false,
           sortOrder:
             existingDef?.sortOrder ??
             nextVariantSortOrderInSubgroup(chosenCategoryId, chosenPrefix, [
@@ -9002,12 +9125,14 @@ export const UstawieniaView: View = {
           subgroupSortOrder:
             (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
               ?.sortOrder ?? existingDef?.subgroupSortOrder,
-          materialSizeOptions: isGenericCustomSubgroupTier
-            ? buildMaterialSizeOptionsFromInputs(
-                addSubgroupMaterialInput?.value ?? "",
-                addSubgroupSizeInput?.value ?? ""
-              )
-            : existingDef?.materialSizeOptions,
+          materialSizeOptions: keepMaterialList
+            ? groupMaterialList.map((o) => ({ ...o }))
+            : isGenericCustomSubgroupTier
+              ? buildMaterialSizeOptionsFromInputs(
+                  addSubgroupMaterialInput?.value ?? "",
+                  addSubgroupSizeInput?.value ?? ""
+                )
+              : existingDef?.materialSizeOptions,
           priceFormula: effectivePriceFormula,
         };
 
@@ -9068,6 +9193,8 @@ export const UstawieniaView: View = {
             ...v,
             calcScheme: _variantDef.calcScheme,
             priceFormula: _variantDef.priceFormula,
+            // D-252: wpisany opis obowiązuje cały produkt; puste pole nic nie zmienia.
+            ...(useQtyMode && legendText ? { legend: legendText } : {}),
           }));
           for (const updated of updatedSiblings) {
             _draftVariantDefs = _draftVariantDefs
@@ -12402,7 +12529,8 @@ export const UstawieniaView: View = {
             createSubgroup: (prefix, name) => registryWith(prefix, name)[categoryId][prefix],
             nextSortOrder: (prefix, defs) =>
               nextVariantSortOrderInSubgroup(categoryId, prefix, defs),
-            tierLabel: (qty) => resolveVariantLabel("", "", true, qty, ""),
+            tierLabel: (qty) =>
+              resolveVariantLabel("", "", true, qty, "", getCategoryUnitForms(categoryId).unit),
             fallbackLabel: getPriceLabel,
             materialSizeOptions: buildMaterialSizeOptionsFromInputs,
           },
