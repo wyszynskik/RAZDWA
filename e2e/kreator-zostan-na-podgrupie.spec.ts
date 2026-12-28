@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * D-246 A + H: po dodaniu progu lista „Podgrupa” zostaje na tej samej (także
@@ -46,13 +47,13 @@ for (const categoryId of CATEGORIES) {
     await page.selectOption("#new-price-category", categoryId);
     // Wcześniejsza podgrupa: w OFFSET (lista tylko z podgrup własnych) błąd listy
     // widać dopiero, gdy jest już inna podgrupa, do której lista mogłaby wrócić.
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", DECOY);
     await page.fill("#new-price-qty", "5");
     await page.fill("#new-price-value", "50");
     await page.click("#btn-add-row");
     await expect(page.locator("#new-price-prefix option:checked")).toHaveText(new RegExp(DECOY));
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", SUBGROUP);
     await page.fill("#new-price-qty", "10");
     await page.fill("#new-price-value", "100");

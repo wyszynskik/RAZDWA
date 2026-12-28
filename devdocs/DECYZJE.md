@@ -38,6 +38,24 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
+### D-253 Okno „Dodaj nową rzecz” w każdej kategorii z opcją „Nowa, niezależna podkategoria…”
+
+- **Data:** 2026-12-28 (decyzja Karola: okno ma się otwierać przy dodawaniu nowej podkategorii w każdej kategorii; wariant cenowy do istniejącej grupy zostaje w kreatorze, bez okna).
+- **Zakres:** 15 kategorii: OFFSET, Druk A4/A3, Plakaty A3-A0, Solwent, Plakaty A4-A3, Vouchery, Wlepki, Wizytówki, Zaproszenia, Ulotki, Dyplomy, Dyplomy Ekonomiczne, Broszury, Artykuły, Usługi. Lista okna = lista `CUSTOM_SUBGROUP_CATEGORIES` (pilnuje test). Bez okna, jak dotąd bez opcji nowej podkategorii: Banner, Roll-up, Folia, Wycinanie, Canvas, CAD, Introligatornia.
+- **Wejścia:** przycisk „+ Dodaj nową rzecz” oraz wybór „Nowa, niezależna podkategoria…” w kreatorze. Po wyborze lista w kreatorze wraca do poprzedniej podgrupy (dane wpisane w kreatorze zostają); po zapisie z okna stoi na nowej podgrupie (jak D-246 A). W pustej kategorii lista pokazuje „— wybierz podgrupę —”.
+- **„Zwykły formularz”** w oknie otwartym z kreatora prowadzi do dotychczasowych pól nowej podgrupy: tylko tam jest cena liczona od innej podgrupy i dodanie bez ceny. Żadna możliwość nie znikła.
+- **Dopisywanie nakładów** do istniejącego produktu z tabelą nakładów zostaje także w oknie (wklejanie kilku naraz), w każdej kategorii z tabelami nakładów.
+- **Artykuły i Usługi:** nazwa grupy i lista „nazwa + cena” (`named-items`); zapis bez `calcScheme`, jak w kreatorze. Bez panelu kart (`cardsPanel: false`), bo ich widok nie zna kolejności, ukrywania ani listy materiałów.
+- **Dyplomy i Vouchery:** papier × format rozpoznany przez parsery D-201/D-221 zasila formularz; okno pokazuje cenę formularza (`src/core/paperFormTarget.ts`, te same tabele i interpolacja). Okno odrzuca: gramaturę Dyplomów spoza listy formularza (np. kreda 280g: nikt jej nie wybierze, a zmieniłaby cenę 300g) oraz papier × format, który ma już ceny w innym produkcie. Kreator („Zwykły formularz”) zachowuje się jak dotąd; poprawka liczenia Dyplomów = osobne zadanie.
+- **Nowy produkt nie przejmuje cudzej ceny:** gdy jego klucz ma już cenę innej pozycji, okno nic nie zapisuje i prosi o inną nazwę.
+- **Panel „Karty w kalkulatorze”** (D-252) działa w 13 kategoriach okna z kartami. Grupy zasilające formularz (tabele papieru, progi produktów wbudowanych) są poza listą, a przesuwanie kart nie zmienia ich numeru (w Voucherach numer rozstrzyga, która cena wygrywa).
+- **Synchronizacja (zmienia D-252 pkt 9):** o ochronie lokalnej nazwy i kolejności decyduje wyłącznie znacznik niezapisanych zmian. Rozjazd rejestru z wariantami, który został po dawnej synchronizacji, naprawia się przy najbliższym pobraniu z arkusza.
+- **Zapis a zmiana widoku:** zapis zaczęty przed wyjściem z Ustawień kończy się, ale nie przerysowuje zakładek i tabeli nowego widoku.
+- **Bez zmian:** kwoty (siatki przed/po: 0 różnic), format kluczy i wariantów (okno = kreator, test e2e w każdej kategorii dla tabeli nakładów), GAS, kolumny arkusza. Różnica świadoma: w kategoriach ilościowych „za sztukę” i „stała kwota” z okna mają klucz z nazwą, a z kreatora klucz z ilością; karta liczy tak samo.
+- **Poza zakresem:** kategorie m²/wymiar, papier × format w jednym oknie, nowe papiery na listach formularzy.
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-102, D-201, D-221, D-241, D-246, D-248, D-252.
+
 ### D-252 Klucz przy zajętej nazwie, panel „Karty w kalkulatorze” i standard nowej kategorii
 
 - **Data:** 2026-12-28 (zlecenie: Karol, prompt C).

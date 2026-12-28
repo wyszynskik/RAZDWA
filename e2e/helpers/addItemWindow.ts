@@ -7,6 +7,15 @@ export async function openOffsetSettings(page: Page): Promise<void> {
   await expect(page.locator("#active-category-label")).toContainText("OFFSET");
 }
 
+/** Wybór „Nowa, niezależna podkategoria…” w kreatorze otwiera okno (D-253). */
+export async function openWindowFromKreator(page: Page, categoryId: string): Promise<Locator> {
+  await page.selectOption("#new-price-category", categoryId);
+  await page.selectOption("#new-price-prefix", "__custom_prefix__");
+  const dialog = page.locator("dialog.add-item");
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 export async function openWindow(page: Page): Promise<Locator> {
   await page.click("#btn-add-item");
   const dialog = page.locator("dialog.add-item");
@@ -37,17 +46,20 @@ export async function fillTiers(dialog: Locator, rows: Array<[string, string]>):
   }
 }
 
-/** Zapisany cennik OFFSET: ceny, definicje (bez dat), podgrupy i nazwy. */
-export function readOffsetCatalog(page: Page): Promise<{
+/** Zapisany cennik kategorii (domyślnie OFFSET): ceny, definicje (bez dat), podgrupy i nazwy. */
+export function readOffsetCatalog(
+  page: Page,
+  categoryId = "offset"
+): Promise<{
   prices: Record<string, number | null>;
   variants: Array<Record<string, unknown>>;
   subgroups: Record<string, unknown>;
   labels: Record<string, string>;
 }> {
-  return page.evaluate(() => {
+  return page.evaluate((categoryId) => {
     const read = (key: string) => JSON.parse(localStorage.getItem(key) ?? "{}");
     const own = (map: Record<string, any>) =>
-      Object.fromEntries(Object.entries(map).filter(([key]) => key.includes("offset-")));
+      Object.fromEntries(Object.entries(map).filter(([key]) => key.includes(`${categoryId}-`)));
     const variants = JSON.parse(localStorage.getItem("razdwa_variants") ?? "[]");
     for (const v of variants) {
       delete v.createdAt;
@@ -59,8 +71,8 @@ export function readOffsetCatalog(page: Page): Promise<{
     return {
       prices: own(prices.defaultPrices ?? prices),
       variants,
-      subgroups: read("razdwa_price_subgroups").offset ?? {},
+      subgroups: read("razdwa_price_subgroups")[categoryId] ?? {},
       labels: own(read("razdwa_price_labels")),
     };
-  });
+  }, categoryId);
 }

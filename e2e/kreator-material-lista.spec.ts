@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * D-241: kreator podgrupy — materiał i format z listy (Dyplomy, Vouchery) +
@@ -61,7 +61,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", "dyplomy");
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Dyplom lista");
 
     await expect(page.locator("#new-subgroup-material-list")).toBeVisible();
@@ -96,7 +96,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", "dyplomy");
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Dyplom satyna");
 
     await page.selectOption("#new-subgroup-material-list", "__other__");
@@ -122,7 +122,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", "vouchery");
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "Voucher lista");
     await page.selectOption("#new-subgroup-material-list", "250g");
     await expect(page.locator("#new-subgroup-paper-hint")).toHaveText(
@@ -140,7 +140,7 @@ test.describe("Kreator — materiał i format z listy (D-241)", () => {
     await page.goto("/#/ustawienia");
     await expect(page.locator("#new-price-category")).toBeVisible();
     await page.selectOption("#new-price-category", "ulotki");
-    await page.selectOption("#new-price-prefix", "__custom_prefix__");
+    await pickNewSubgroupInKreator(page);
     await expect(page.locator("#new-subgroup-material")).toBeVisible();
     await expect(page.locator("#new-subgroup-size")).toBeVisible();
     await expect(page.locator("#new-subgroup-material-list")).toBeHidden();

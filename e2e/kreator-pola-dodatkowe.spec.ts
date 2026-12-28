@@ -1,12 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { prepareKreator } from "./helpers/kreatorPrepare";
+import { prepareKreator, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * D-246 G + J: mniej pól naraz („Dodatkowe pola”), powód blokady pod właściwym
  * polem, szczegóły techniczne. Ceny zmyślone.
  */
-
-const NEW_SUBGROUP = "__custom_prefix__";
 
 async function visibleIds(page: Page, ids: string[]): Promise<string[]> {
   const out: string[] = [];
@@ -24,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test("istniejąca podgrupa: widać tylko Kategoria, Podgrupa, Ilość i Cena", async ({ page }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "500");
   await page.fill("#new-price-value", "450");
@@ -76,7 +74,7 @@ test("nowa podgrupa: dodatkowo Nazwa, za co cena, Materiał i Rozmiar; opisy ukr
   page,
 }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   const shown = await visibleIds(page, [
     "new-price-subgroup",
     "new-subgroup-scheme",
@@ -115,7 +113,7 @@ test("pole wymagane nigdy nie jest ukryte: tryb nazwy (Nazwa) i rozmiar Canvas",
 
 test("ukryte pole z wartością otwiera panel; zmiana kategorii zwija i czyści", async ({ page }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "500");
   await page.fill("#new-price-value", "450");
@@ -133,7 +131,7 @@ test("powód blokady stoi pod właściwym polem i jest powiązany przez aria-des
   page,
 }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await expect(page.locator("#new-reason-subgroup")).toHaveText("Uzupełnij: Nazwa nowej podgrupy.");
   await expect(page.locator("#new-reason-subgroup")).toBeVisible();
   await expect(page.locator("#new-price-subgroup")).toHaveAttribute(
@@ -160,7 +158,7 @@ test("szczegóły techniczne zwinięte; podgląd pokazuje istniejący wpis, nie 
   page,
 }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "500");
   await page.fill("#new-price-value", "450");
@@ -177,7 +175,7 @@ test("szczegóły techniczne zwinięte; podgląd pokazuje istniejący wpis, nie 
 
 test("klawiatura: przycisk Dodatkowe pola działa spacją, Tab dociera do ceny", async ({ page }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "500");
   await page.fill("#new-price-value", "450");
@@ -193,7 +191,7 @@ test("klawiatura: przycisk Dodatkowe pola działa spacją, Tab dociera do ceny",
 test("390 px: kreator bez poziomego przewijania", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.locator("#new-extra-fields-toggle").click();
   const overflow = await page.evaluate(() => {
     const panel = document.getElementById("new-variant-panel")!;

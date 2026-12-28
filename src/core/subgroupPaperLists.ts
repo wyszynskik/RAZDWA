@@ -30,6 +30,9 @@ export interface SubgroupMaterialSizeLists {
 
 const GRAMATURY = [130, 170, 200, 250, 300, 350];
 
+/** Gramatury kredy do wyboru w formularzu Dyplomów (docs/categories/dyplomy.html). */
+export const DYPLOMY_FORM_GRAMATURY: readonly number[] = GRAMATURY;
+
 const DYPLOMY_LISTS: SubgroupMaterialSizeLists = {
   // Parser Dyplomów czyta tylko „{g}g"/„kreda {g}g" — satyna i Modigliani to
   // dopłata % od kredy w formularzu, nie osobne tabele (D-201).

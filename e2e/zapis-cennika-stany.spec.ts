@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { prepareKreator } from "./helpers/kreatorPrepare";
+import { prepareKreator, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 import { installGasStub, type GasStub } from "./helpers/gasStub";
 
 /**
@@ -14,7 +14,7 @@ async function openAndEdit(page: Page, init: Partial<GasStub> = {}): Promise<Gas
   const gas = await installGasStub(page, init);
   await page.goto("/#/ustawienia");
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", "__custom_prefix__");
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", "Teczki A4");
   await page.fill("#new-price-qty", "100");
   await page.fill("#new-price-value", "50");
