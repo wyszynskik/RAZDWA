@@ -168,7 +168,7 @@ test.describe("D-239 — EXPRESS usuwalny", () => {
     await expect(page.locator("#custPriority")).not.toHaveValue("Express");
   });
 
-  test("stawka 0,3 → „+30%” nad koszykiem i w podpowiedzi formularza", async ({ page }) => {
+  test("stawka 0,3 → „+30%” nad koszykiem (formularz bez EXPRESS, D-255)", async ({ page }) => {
     test.setTimeout(90_000);
     await prepare(page, []);
     await openModifiersTab(page);
@@ -180,7 +180,8 @@ test.describe("D-239 — EXPRESS usuwalny", () => {
     await expect(page.locator("#globalExpressPct")).toContainText("+30%");
     await expect(page.locator("#globalExpressHint")).toContainText("+30%");
     await toggleExpressAndWaitForRemount(page, true, "#b-width");
-    await expect(page.locator("#b-express-hint")).toContainText("+30%");
+    // D-255: formularz Bannera nie pokazuje EXPRESS.
+    await expect(page.locator("#b-express-hint")).toBeHidden();
   });
 
   test("„Przywróć usuniętą pozycję” przywraca EXPRESS ze wpisaną stawką", async ({ page }) => {

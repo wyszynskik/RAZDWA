@@ -592,6 +592,8 @@ export const ZaproszeniaKredaView: View = {
             unit: "szt",
             unitPrice: result.totalPrice / options.qty,
             isExpress: options.express,
+            // D-255: koperty nie podlegają EXPRESS (decyzja z 25.12), koszyk ich nie mnoży.
+            ...(result.envelopeTotal > 0 ? { expressExemptPrice: result.envelopeTotal } : {}),
             totalPrice: result.totalPrice,
             optionsHint: [
               `${options.qty} szt`,

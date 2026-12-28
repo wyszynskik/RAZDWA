@@ -1135,7 +1135,8 @@ export const LaminowanieView: View = {
       }
       setFieldHint(bindTypeHint, null);
       setFieldHint(bindColorHint, null);
-      if (!bindQty.value) {
+      // Pusta, 0 lub ujemna ilość = brak ceny (nie liczymy jako 1).
+      if (!(parseInt(bindQty.value, 10) >= 1)) {
         if (bindResult) bindResult.style.display = "none";
         setFieldHint(bindQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         if (bindAddBtn) setButtonGuarded(bindAddBtn, false);
@@ -1153,7 +1154,7 @@ export const LaminowanieView: View = {
         | "spirala"
         | "listwa";
       const color = (selectedColor.value === "biały" ? "biały" : "czarny") as "czarny" | "biały";
-      const qty = parseInt(bindQty.value, 10) || 1;
+      const qty = parseInt(bindQty.value, 10);
       const pages = parseInt(bindPages.value, 10) || 1;
       const unitPrice = getBindingUnitPrice(type, subtype, qty, pages);
       const expressFactor = ctx.expressMode ? 1 + resolveExpressRate(0.2) : 1;
@@ -1558,7 +1559,8 @@ export const LaminowanieView: View = {
         return;
       }
       setFieldHint(oprTypeHint, null);
-      if (!oprQty.value) {
+      // Pusta, 0 lub ujemna ilość = brak ceny (nie liczymy jako 1).
+      if (!(parseInt(oprQty.value, 10) >= 1)) {
         if (oprResult) oprResult.style.display = "none";
         setFieldHint(oprQtyHint, "Podaj ilość sztuk, aby zobaczyć cenę.");
         if (oprAddBtn) setButtonGuarded(oprAddBtn, false);
@@ -1587,7 +1589,7 @@ export const LaminowanieView: View = {
         | "skrecana";
       const format = (oprFormat.value === "A3" ? "A3" : "A4") as "A4" | "A3";
       const pages = parseInt(oprPages.value, 10) || 1;
-      const qty = parseInt(oprQty.value, 10) || 1;
+      const qty = parseInt(oprQty.value, 10);
       const color = oprColor.value;
       const grzbietColor = (oprGrzbietColor?.value === "biała" ? "biała" : "czarna") as
         | "czarna"
@@ -2040,7 +2042,8 @@ export const LaminowanieView: View = {
         return;
       }
       setFieldHint(introServiceHint, null);
-      if (!introQty.value) {
+      // Pusta, 0 lub ujemna ilość = brak ceny (nie liczymy jako 1).
+      if (!(parseInt(introQty.value, 10) >= 1)) {
         if (introResult) introResult.style.display = "none";
         setFieldHint(introQtyHint, "Podaj ilość operacji, aby zobaczyć cenę.");
         if (introAddBtn) setButtonGuarded(introAddBtn, false);
@@ -2053,7 +2056,7 @@ export const LaminowanieView: View = {
       const introCheckedSurchargeIds = collectCheckedSurchargeIds(introSurchargesBox);
       const result = quoteIntroligatornia({
         serviceId: introService.value,
-        qty: parseInt(introQty.value, 10) || 1,
+        qty: parseInt(introQty.value, 10),
         express: false,
         checkedSurchargeIds: introCheckedSurchargeIds,
       });

@@ -218,11 +218,11 @@ test.describe("Wizytówki: stawki EXPRESS/satyny po prices-updated (D-238)", () 
     );
   });
 
-  test("stawka 0.3 → „30% × …” w rozbiciu i „EXPRESS (+30%)” w opisie koszyka", async ({
+  test("stawka 0.3 → rozbicie formularza bez EXPRESS, koszyk z „EXPRESS” (D-255)", async ({
     page,
   }) => {
     await page.goto(CALC_ROUTE);
-    // Przełączenie EXPRESS resetuje widok, więc włączamy je przed wyborem rodzaju.
+    // D-255: przełączenie EXPRESS nie resetuje widoku; formularz i tak liczy bez EXPRESS.
     await page.evaluate(() => {
       const box = document.querySelector<HTMLInputElement>("#globalExpress");
       if (!box) throw new Error("brak #globalExpress");
@@ -236,18 +236,18 @@ test.describe("Wizytówki: stawki EXPRESS/satyny po prices-updated (D-238)", () 
 
     const lines = page.locator("#w-breakdown-lines");
     await expect(lines).toContainText("12% ×");
-    await expect(lines).toContainText("20% ×");
+    await expect(lines).not.toContainText("20% ×");
 
     await page.waitForSelector("#catalogUpdateBanner", { timeout: 10000 });
     await page.click('#catalogUpdateBanner [data-action="apply"]');
 
     await expect(lines).toContainText("30% ×");
     await expect(lines).not.toContainText("12% ×");
-    await expect(lines).not.toContainText("20% ×");
+    await expect(lines).not.toContainText("EXPRESS");
 
     await page.click("#w-add-to-cart");
     await expect(
       page.locator("#basketList .basketItem").first().locator(".basketMeta")
-    ).toContainText("EXPRESS (+30%)");
+    ).toContainText("EXPRESS");
   });
 });

@@ -250,6 +250,7 @@ export const DrukCADView: View = {
 
     const normalizeFoldFormat = (format: string): string => {
       if (format === "A0+") return "A0p";
+      if (format === "A1+") return "A1p";
       if (format === "A3-poprzeczne") return "A3L";
       return format;
     };
@@ -810,9 +811,12 @@ export const DrukCADView: View = {
               ),
             ]
               .filter(Boolean)
-              .join(" | "),
+              // „|” rozdziela pozycje w arkuszu zamówień (D-255), dodatki łączymy „; ”.
+              .join("; "),
             payload: {
               ...currentResult,
+              // Liczba arkuszy: eksport zamówienia podaje ją jako ilość (ilość pozycji to mm).
+              sheets: currentOptions.qty,
               options: {
                 zadruk25: optZadruk25?.checked || false,
                 scale: optScale?.checked || false,

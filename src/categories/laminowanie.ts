@@ -104,13 +104,26 @@ export function quoteLaminowanie(options: LaminowanieOptions): CalculationResult
   return result;
 }
 
+/**
+ * Nazwy usług w cenniku fabrycznym mają zepsute polskie znaki (UTF-8 czytane jako cp1250).
+ * Naprawa tu, u źródła serviceName: koszyk, PDF, zamówienie i podgląd cennika dostają
+ * poprawną nazwę. Id usług i klucze cen bez zmian.
+ */
+export function fixIntroServiceName(text: string): string {
+  return text
+    .replace(/CiÄ™cie/g, "Cięcie")
+    .replace(/ciÄ™cie/g, "cięcie")
+    .replace(/rÄ™czne/g, "ręczne")
+    .replace(/powyĹĽej/g, "powyżej");
+}
+
 /** Statyczne usługi (z prices.json) + dynamicznie dodane z panelu admina. */
 export function getIntroligatorniaServices(): MaterialDefinition[] {
   const prices = getPrice("laminowanie") as any;
   const staticItems: MaterialDefinition[] = ((prices?.introligatornia?.items ?? []) as any[]).map(
     (item) => ({
       id: item.id,
-      name: item.name,
+      name: fixIntroServiceName(String(item.name ?? "")),
       tiers: [{ min: 1, max: null, price: Number(item.price) || 0 }],
     })
   );

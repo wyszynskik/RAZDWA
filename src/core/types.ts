@@ -97,6 +97,11 @@ export interface CartItem {
   expressRate?: number;
   baseUnitPrice?: number;
   baseTotalPrice?: number;
+  /**
+   * Część ceny bez EXPRESS (D-255): koperty w Zaproszeniach i Voucherach. Wchodzi do
+   * baseTotalPrice, ale setExpressForAll jej nie mnoży.
+   */
+  expressExemptPrice?: number;
   totalPrice: number;
   optionsHint: string;
   payload: unknown;

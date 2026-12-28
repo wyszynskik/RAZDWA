@@ -191,6 +191,40 @@ describe("payload wysyłki przechodzi prawdziwy _validateOrderPayload z gas/Code
     expect(validate(body).valid).toBe(true);
   });
 
+  it("Druk CAD 3 × A1 ze składaniem: ilość = arkusze, cena za sztukę z pozycji (D-255)", async () => {
+    const body = await sentBody(
+      payloadFor([
+        item({
+          category: "Druk CAD wielkoformatowy",
+          name: "A1 CZ-B",
+          quantity: 841,
+          unit: "mm",
+          unitPrice: 24 / 841,
+          totalPrice: 30,
+          optionsHint:
+            "A1 (CZ-B), 3 szt, 841 mm, Cena druku: 3 × A1 = 24,00 zł; Składanie (A1): 3 szt = 6,00 zł",
+          payload: { sheets: 3 },
+        }),
+      ])
+    );
+    expect(body["Ilosc sztuk"]).toBe("3");
+    expect(body["Cena za sztukę"]).toBe("10.00");
+    expect(body["Suma (PLN)"]).toBe(30);
+    expect(body["Materiał"].split(" | ").length).toBe(body["Produkt"].split(" | ").length);
+    expect(body["Materiał"]).toContain("841 mm");
+    expect(validate(body).valid).toBe(true);
+  });
+
+  it("„|” w opisie pozycji zamieniany na „/” (Materiał ma tyle części co Produkt)", async () => {
+    const body = await sentBody(
+      payloadFor([
+        item({ name: "X", quantity: 2, totalPrice: 20, optionsHint: "2 szt, opis | dodatek" }),
+      ])
+    );
+    expect(body["Materiał"]).toBe("opis / dodatek");
+    expect(validate(body).valid).toBe(true);
+  });
+
   it("koszyk mieszany z 5 pozycji i rabatem 10%", async () => {
     const items = [
       item({ name: "Banner", quantity: 2, totalPrice: 121, optionsHint: "2 m2" }),

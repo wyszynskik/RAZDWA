@@ -237,11 +237,32 @@ function fitDescriptionParts(parts: DescriptionPart[], limit: number): string {
   return `${noDims.slice(0, limit - 1)}…`;
 }
 
+/**
+ * D-255: ilością pozycji Druku CAD w koszyku jest długość w mm, a w arkuszu ma być liczba
+ * arkuszy (jednostka „szt”). Długość i „N szt” zostają w opisie. Stare pozycje bez
+ * `payload.sheets` (zapisane przed zmianą) idą jak dotąd.
+ */
+function withCadSheetQuantity(
+  item: OrderExportPayload["items"][number]
+): OrderExportPayload["items"][number] {
+  if (!/druk cad/i.test(String(item.category ?? "")) || String(item.unit ?? "") !== "mm") {
+    return item;
+  }
+  const p = item.payload;
+  const sheets =
+    p && typeof p === "object" && !Array.isArray(p)
+      ? Number((p as Record<string, unknown>).sheets)
+      : NaN;
+  if (!Number.isFinite(sheets) || sheets < 1) return item;
+  return { ...item, quantity: sheets, unit: "szt" };
+}
+
 function buildMaterialPart(
   item: OrderExportPayload["items"][number],
   isSubOneUnit: boolean
 ): DescriptionPart {
-  const material = extractMaterialFromItem(item);
+  // „|” rozdziela pozycje po stronie serwera — w opisie rozjeżdża ich liczbę (jak w nazwie).
+  const material = extractMaterialFromItem(item).replace(/\|/g, "/");
   if (!isSubOneUnit) return { area: "", dims: "", tail: material };
 
   const unitRaw = String(item.unit ?? "").trim();
@@ -293,7 +314,8 @@ function buildAppsScriptCompactRow(payload: OrderExportPayload): AppsScriptCompa
   };
   const grouped = new Map<string, ExportLine>();
 
-  payload.items.forEach((item, index) => {
+  payload.items.forEach((rawItem, index) => {
+    const item = withCadSheetQuantity(rawItem);
     const product = buildOrderExportProductLabel(item);
     const sides = extractSidesFromItem(item);
     const rawQuantity = Math.max(0, Number(item.quantity || 0));

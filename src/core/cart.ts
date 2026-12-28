@@ -4,6 +4,22 @@ import { cartStorageKey } from "./draftSession";
 
 const MAX_CART_AGE_MS = 48 * 60 * 60 * 1000;
 
+/**
+ * D-255: dopisek „EXPRESS” w opisie pozycji należy do koszyka — dodaje go i usuwa razem
+ * z przełącznikiem. Usuwanie obejmuje też starą postać „EXPRESS (+20%)”.
+ */
+export function withExpressTag(rawHint: string, isExpress: boolean): string {
+  const hint = typeof rawHint === "string" ? rawHint : "";
+  const tag = /(^|,\s*)EXPRESS(?:\s*\(\+[^)]*%\))?(?=\s*(?:,|$))/g;
+  const hasTag = new RegExp(tag.source).test(hint);
+  if (isExpress) return hasTag ? hint : hint ? `${hint}, EXPRESS` : "EXPRESS";
+  if (!hasTag) return hint;
+  return hint
+    .replace(tag, "")
+    .replace(/^\s*,\s*/, "")
+    .trim();
+}
+
 export class Cart {
   private items: CartItem[] = [];
   private storageKey = cartStorageKey();
@@ -121,8 +137,17 @@ export class Cart {
               : parseFloat((item.totalPrice / (1 + rate)).toFixed(2)),
           };
         }
+        if (!shouldBeExpress) {
+          const cleaned = withExpressTag(item.optionsHint, false);
+          if (cleaned !== item.optionsHint) return { ...item, optionsHint: cleaned };
+        }
         return item;
       }
+
+      const exempt =
+        Number.isFinite(item.expressExemptPrice) && (item.expressExemptPrice as number) > 0
+          ? (item.expressExemptPrice as number)
+          : 0;
 
       if (shouldBeExpress) {
         const applyRate = getExpressRate();
@@ -133,14 +158,20 @@ export class Cart {
         const baseTotal = Number.isFinite(item.baseTotalPrice)
           ? (item.baseTotalPrice as number)
           : item.totalPrice;
+        const total = parseFloat(((baseTotal - exempt) * factor + exempt).toFixed(2));
         return {
           ...item,
           isExpress: true,
           expressRate: applyRate,
           baseUnitPrice: baseUnit,
           baseTotalPrice: baseTotal,
-          unitPrice: parseFloat((baseUnit * factor).toFixed(2)),
-          totalPrice: parseFloat((baseTotal * factor).toFixed(2)),
+          // Z kopertami cena jednostkowa = suma pozycji ÷ ilość (D-255).
+          unitPrice:
+            exempt > 0 && item.quantity > 0
+              ? parseFloat((total / item.quantity).toFixed(2))
+              : parseFloat((baseUnit * factor).toFixed(2)),
+          totalPrice: total,
+          optionsHint: withExpressTag(item.optionsHint, true),
         };
       }
 
@@ -160,6 +191,7 @@ export class Cart {
         isExpress: false,
         unitPrice: restoredUnit,
         totalPrice: restoredTotal,
+        optionsHint: withExpressTag(item.optionsHint, false),
       };
     });
 

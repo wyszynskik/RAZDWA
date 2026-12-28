@@ -173,9 +173,9 @@ test.describe("Broszury — cennik papier × format × liczba stron × nakład",
     await page.selectOption("#bk-format", "a4");
     await page.selectOption("#bk-paper", "kreda170");
     await page.selectOption("#bk-pages", "12");
-    await expectQuote(page, "50", "120,00");
-    await expect(page.locator("#bk-breakdown-lines")).toContainText("EXPRESS:");
-    await expect(page.locator("#bk-breakdown-lines")).toContainText("× 100,00");
+    // D-255: formularz zawsze bez EXPRESS, dopłatę dolicza dopiero koszyk.
+    await expectQuote(page, "50", "100,00");
+    await expect(page.locator("#bk-breakdown-lines")).not.toContainText("EXPRESS");
 
     await page.click("#bk-add-to-cart");
     await expect.poll(cartTotal).toBe(120);

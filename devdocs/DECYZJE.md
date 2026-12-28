@@ -38,6 +38,19 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
+### D-255 EXPRESS tylko w koszyku; ilość Druku CAD w zamówieniu = arkusze
+
+- **Data:** 2026-12-28 (zlecenie: Karol, prompt F, poprawki po audycie).
+- **Decyzja:**
+  1. Formularz każdej kategorii zawsze liczy i pokazuje cenę BEZ EXPRESS, także przy włączonym przełączniku (bez podpowiedzi „W tym dopłata EXPRESS” i bez linii EXPRESS w rozbiciu). `ViewContext.expressMode` jest stałe `false`; funkcje liczące i ich parametr `express` bez zmian.
+  2. Dopłatę dolicza koszyk: pozycja z EXPRESS = zaokrąglenie do grosza (cena bez EXPRESS × (1 + stawka)). Dotyczy każdej pozycji, także Introligatorni, Foliowania, bindowania, opraw, usług dodatkowych CAD Upload, Usług i Artykułów. `ctx.cart.addItem` po dodaniu wywołuje `cart.setExpressForAll(true)` gdy `resolveNewItemExpress`; wyłączenie przełącznika przywraca dokładnie cenę z formularza. Przełączenie nie przeładowuje widoku (dane w formularzu zostają).
+  3. Wyjątek: koszty kopert w Zaproszeniach i Voucherach nie podlegają EXPRESS (decyzja z 25.12). Pole `CartItem.expressExemptPrice` jest pomijane przy mnożeniu; cena jednostkowa = suma pozycji ÷ ilość.
+  4. Dopisek „EXPRESS” w opisie pozycji dodaje i usuwa koszyk razem z przełączeniem (także stara postać „EXPRESS (+20%)”).
+  5. Druk CAD w zamówieniu: ilość = liczba arkuszy (`payload.sheets`), jednostka „szt”, cena za sztukę = cena pozycji ÷ arkusze; długość w mm i „N szt” zostają w opisie. Dodatki w opisie oddziela „; ”, a „|” w treści opisu zamieniany jest na „/” (jak w nazwie). Pozycje zapisane bez `sheets` idą jak dotąd.
+- **Bez zmian:** D-239 (po ✕ zamrożone pozycje zostają, nowe są bez EXPRESS), minimum (D-242), kwoty bez EXPRESS (0 różnic), GAS, kolumny arkusza, ceny.
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-113, D-218, D-239, D-242, D-244, D-249, D-250.
+
 ### D-254 Podgląd cennika (tylko do odczytu) we wszystkich kategoriach
 
 - **Data:** 2026-12-28 (zlecenie: Karol, prompt D).
@@ -124,6 +137,8 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ### D-239 EXPRESS: trwałe ✕ (tryb znika) i etykiety z aktualnej stawki
 
+- **Dopisek (D-255):** formularz nie pokazuje już EXPRESS (cena i rozbicie zawsze bez dopłaty); dopłatę dolicza wyłącznie koszyk po przełączeniu.
+
 - **Data:** 2026-12-24 (zadanie Karola, prompt 22).
 - **Decyzja:** ✕ przy `modifier-express` w zakładce „Dopłaty globalne” (okno potwierdzenia jak przy zadruku, D-232) usuwa tryb EXPRESS trwale (nagrobek `__deleted__modifier-express`, także z arkusza): znika przełącznik nad koszykiem, opcja „Express” w „Realizacji”, podpowiedzi „W tym dopłata EXPRESS” i wzmianki o EXPRESS w legendach/notkach (bez „+0%” i „—”); kalkulatory liczą bez EXPRESS. „Przywróć usuniętą pozycję” przywraca tryb ze wpisaną stawką (w %). To **wyjątek od reguły ciągłości** z wyraźnego polecenia Karola, tylko dla EXPRESS.
 - **Jedno źródło:** `resolveExpressRate()` (po ✕ = 0; `resolveOptionalRate("modifier-express", …)`) i `isExpressAvailable()` w `src/core/modifiers.ts`; czytają przez nie `getExpressRate`, `withResolvedExpress`, `finalizeSatynaPrice`, `applySurcharges` (mnożnik dopłat stałych, D-249), CAD Upload, Broszury i wszystkie kategorie. Kolejność D-113 bez zmian (EXPRESS na końcu).
@@ -208,6 +223,8 @@ Pary „nikt nie czyta”, które kreator dziś blokuje: Solwent (4 pozycje, ilo
 
 ### D-250 Folia z oklejaniem bez 0 zł i z cenami powyżej 20 m²; Modigliani z EXPRESS jedną kwotą
 
+- **Dopisek (D-255):** formularz nie pokazuje już EXPRESS (cena i rozbicie zawsze bez dopłaty); dopłatę dolicza wyłącznie koszyk po przełączeniu.
+
 - **Data:** 2026-12-24 (zadanie Karola, prompt 39).
 - **Folia szroniona / OWV — brak ceny to „—”, nigdy 0,00 zł (D-102):** `calculateFoliaSzroniona` zwraca `basePrice`, `tierPrice` i `totalPrice` = `null`, gdy dla powierzchni nie ma ceny > 0 (wycena indywidualna albo usunięte zakresy) — dla każdej usługi tej kategorii, także dodanej w Ustawieniach. Dopłaty globalne i EXPRESS nie zamieniają `null` w kwotę. Widok: „—” w sumie i cenie za m², koszyk zablokowany, podpowiedź „Brak ceny — skontaktuj się z nami.”.
 - **Oklejanie (`full-service`, `owv-full-service`) powyżej 20 m²:** zerowy próg fabryczny 21+ to tylko znacznik „wycena indywidualna” i nie blokuje zakresów dopisanych w Ustawieniach. Powierzchnia w zakresie z ceną > 0 = normalna cena i aktywny koszyk; w luce przed kolejnym wyższym zakresem z ceną = cena tego zakresu; powyżej ostatniego zakresu z ceną (albo bez żadnego zakresu ponad 20 m²) = wycena indywidualna, jak dotąd. Do 20 m² kwoty bez zmian. Przykład (cena wymyślona): `folia-szroniona-oklejanie-21-50` = 110 → 20 m² = 2400, 20,5 m² = 2255, 25 m² = 2750 (z EXPRESS 3300), 60 m² = wycena indywidualna; to samo dla OWV.
@@ -220,6 +237,8 @@ Pary „nikt nie czyta”, które kreator dziś blokuje: Solwent (4 pozycje, ilo
 - **Status:** OBOWIĄZUJE.
 
 ### D-249 Spójne ceny dla każdej ilości, zapisana siatka cen i ostrzeżenie w Ustawieniach
+
+- **Dopisek (D-255):** formularz nie pokazuje już EXPRESS (cena i rozbicie zawsze bez dopłaty); dopłatę dolicza wyłącznie koszyk po przełączeniu.
 
 - **Data:** 2026-12-23 (reguły zatwierdzone przez Karola).
 - **Powyżej ostatniego progu:** Zaproszenia (stare progi) i Wlepki szt. (tabele fabryczne) = cena sztuki z ostatniego progu × ilość (D-110). Przykłady: Zaproszenia A6 jednostronne składane kreda 500 szt.: 125,00 → 416,67; Wlepki folia SRA3 100 szt.: 420 → 1400. Wlepki szt. MIĘDZY progami zostają „w górę do progu” (D-224).
@@ -634,6 +653,8 @@ Pliki w `src/categories/` (druk-a4-a3-skan, druk-cad, dyplomy, plakaty, wizytowk
 
 ### D-218 Broszury: cennik papier × format × liczba stron × nakład
 
+- **Dopisek (D-255):** formularz nie pokazuje już EXPRESS (cena i rozbicie zawsze bez dopłaty); dopłatę dolicza wyłącznie koszyk po przełączeniu.
+
 - **Data:** 2026-12-13 (decyzje Karola)
 - **Decyzja:** Broszury i katalogi wycenia się z cennika, który właścicielka buduje w Ustawieniach, osobno dla każdej trójki papier × format × liczba stron. Klucz: `broszury-katalogi-{papier}-{format}-{strony}str-{nakład}` (np. `broszury-katalogi-kreda170-a4-12str-100`), papier: `satyna120` (Satyna 120g), `kreda170` (Kreda 170g), `kreda250` (Kreda 250g); format: `a4`, `a5`, `dl`; strony 1–500, nakład ≥ 1, liczby bez zer wiodących. Papier stoi PRZED formatem, żeby klucz nie pasował do dawnych prefiksów `broszury-katalogi-a4-/a5-/dl-` (D-207). Moduł: `src/core/broszuryCennik.ts`.
 - **Formularz:** Format → Papier → Liczba stron → Nakład (szt.) → dopłaty → Dodaj do koszyka. Papier: 3 opcje, domyślnie Satyna 120g. Liczba stron: dotychczasowe 8–64 plus liczby stron obecne w cenniku. Żadna dotychczasowa opcja nie znika.
@@ -784,6 +805,8 @@ Pliki w `src/categories/` (druk-a4-a3-skan, druk-cad, dyplomy, plakaty, wizytowk
 - **Status:** OBOWIĄZUJE jako decyzja; kod do wyrównania.
 
 ### D-113 Kanon ceny i EXPRESS per koszyk
+
+- **Dopisek (D-255):** formularz nie pokazuje już EXPRESS (cena i rozbicie zawsze bez dopłaty); dopłatę dolicza wyłącznie koszyk po przełączeniu.
 
 - **Data:** 2026-11-22
 - **Decyzja:** kolejność liczenia pozycji: baza z papierem → modyfikatory kategorii (satyna, Modigliani, dwustronne, okładka) → dopłaty globalne (%) = cena pozycji. EXPRESS to osobna warstwa na poziomie **koszyka**, nie pozycji, z jednym zaokrągleniem. Stawki z cennika (D-105), etykiety z kluczy (D-104). W UI EXPRESS włącza się jednym przełącznikiem w koszyku (#globalExpress) dla całego zamówienia.
