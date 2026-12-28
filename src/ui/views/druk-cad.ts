@@ -810,9 +810,12 @@ export const DrukCADView: View = {
               ),
             ]
               .filter(Boolean)
-              .join(" | "),
+              // „|” rozdziela pozycje w arkuszu zamówień (D-255), dodatki łączymy „; ”.
+              .join("; "),
             payload: {
               ...currentResult,
+              // Liczba arkuszy: eksport zamówienia podaje ją jako ilość (ilość pozycji to mm).
+              sheets: currentOptions.qty,
               options: {
                 zadruk25: optZadruk25?.checked || false,
                 scale: optScale?.checked || false,
