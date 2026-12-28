@@ -4673,6 +4673,9 @@ export const UstawieniaView: View = {
       _cleanup();
       _cleanup = null;
     }
+    // „Zapisz cennik” kończy się także po wyjściu z widoku, a kontener jest wspólny:
+    // stary widok nie może wtedy przerysować zakładek i tabeli nowego (D-253).
+    let left = false;
     // Blokada podwójnego kliknięcia "Zapisz cennik" — świeża przy każdym
     // mount(), żeby po powrocie do widoku nikt nie zastał go "zablokowanego".
     const saveGuard = createSingleFlightGuard();
@@ -5032,6 +5035,7 @@ export const UstawieniaView: View = {
     });
 
     function renderTabs(): void {
+      if (left) return;
       const tabsEl = container.querySelector<HTMLElement>("#category-tabs");
       if (!tabsEl) return;
 
@@ -5069,6 +5073,7 @@ export const UstawieniaView: View = {
      *   niezapisaną. Gdy jej nie ma na liście, nie wybieramy po cichu pierwszej.
      */
     function syncAddCategorySelection(keep?: { categoryId: string; prefix: string }): void {
+      if (left) return;
       const addCategorySelect = container.querySelector<HTMLSelectElement>("#new-price-category");
       if (!addCategorySelect) return;
       const addPrefixSelect = container.querySelector<HTMLSelectElement>("#new-price-prefix");
@@ -5514,6 +5519,7 @@ export const UstawieniaView: View = {
     }
 
     function renderTable(): void {
+      if (left) return;
       refreshNeedsReviewWarning();
       const active = getActiveCategory();
       // Bezpiecznik: niezależnie od tego, jak kategoryjny sort (np.
@@ -12629,6 +12635,7 @@ export const UstawieniaView: View = {
 
     window.addEventListener("storage", onStorage);
     _cleanup = () => {
+      left = true;
       window.removeEventListener("storage", onStorage);
       addItemDialog?.destroy();
       scrollTopButton.remove();
