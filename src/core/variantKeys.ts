@@ -256,11 +256,19 @@ export function buildUniqueSubgroupPrefix(
   const subgroupSegment = slugifyKeySegment(subgroupLabel) || "podkategoria";
   const existing = new Set([...Object.keys(existingKeys), ...Object.keys(existingPrefixes)]);
 
+  // D-252: wynik zawsze kończy się „-”. Bez niej nakład 100 produktu „…-2” miałby klucz
+  // „…-2100”, czyli nakład 2100 produktu „…-”. Zajęta jest też stara postać bez kreski.
+  const isTaken = (candidate: string): boolean =>
+    existing.has(candidate) || existing.has(candidate.replace(/-$/, ""));
+
   let candidate = `${base}${subgroupSegment}-`;
-  let counter = 2;
-  while (existing.has(candidate)) {
-    candidate = `${base}${subgroupSegment}-${counter}`;
-    counter += 1;
+  if (existing.has(candidate)) {
+    let counter = 2;
+    candidate = `${base}${subgroupSegment}-${counter}-`;
+    while (isTaken(candidate)) {
+      counter += 1;
+      candidate = `${base}${subgroupSegment}-${counter}-`;
+    }
   }
   return candidate;
 }

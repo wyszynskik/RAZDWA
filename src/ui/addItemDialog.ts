@@ -11,6 +11,7 @@ import {
   countText,
   describeChange,
   describePlanCounts,
+  describeTakenKey,
   describeTierWarnings,
   findProductByName,
   formatExactPrice,
@@ -848,11 +849,13 @@ export function openAddItemDialog(
     const reason = el("p", { id: reasonId, class: "add-item-reason", role: "status" });
     const refreshSave = (): void => {
       const text =
-        plan.changes.length === 0
-          ? "Nie ma czego zapisać: te ceny już są w cenniku."
-          : hasChanged && !consent
-            ? "Zaznacz zgodę na zmianę istniejących cen."
-            : "";
+        plan.taken.length > 0
+          ? describeTakenKey(plan.taken[0], plan.productName)
+          : plan.changes.length === 0
+            ? "Nie ma czego zapisać: te ceny już są w cenniku."
+            : hasChanged && !consent
+              ? "Zaznacz zgodę na zmianę istniejących cen."
+              : "";
       reason.textContent = text;
       saveBtn.disabled = text !== "";
     };
@@ -868,6 +871,7 @@ export function openAddItemDialog(
         takeNote(),
         el("p", { class: "add-item-target" }, "Produkt: ", el("strong", {}, plan.productName)),
         note("info", port.describePlacement(data.draft)),
+        ...plan.taken.map((t) => note("error", describeTakenKey(t, plan.productName))),
         el("p", { class: "add-item-counts" }, describePlanCounts(plan)),
         plan.changes.length > 0 && changesTable(plan),
         plan.unchanged.length > 0 &&
@@ -885,6 +889,7 @@ export function openAddItemDialog(
             "Pozostałe nakłady tego produktu dostaną ten sam sposób liczenia, materiał i rozmiar. Ich ceny się nie zmienią."
           ),
         hasChanged &&
+          plan.taken.length === 0 &&
           el(
             "label",
             { class: "add-item-consent", for: "add-item-consent" },

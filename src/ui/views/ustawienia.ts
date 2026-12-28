@@ -73,6 +73,8 @@ import {
   collectTiersByKeyShape,
   describeNeighbourWarning,
   describePlacement,
+  describeTakenKey,
+  findForeignKeyOwner,
   formatUnitPriceLine,
   formatExactPrice,
   overlayPlan,
@@ -8865,6 +8867,30 @@ export const UstawieniaView: View = {
                 qtyValue,
                 prices
               );
+        // D-252: klucz tej ilości należy do produktu z innym początkiem klucza (stare dane
+        // „…-2” dzielą przestrzeń kluczy z „…-”): nic nie zapisujemy i nie pytamy o zmianę ceny.
+        const ownedByCustom = (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id];
+        if (ownedByCustom?.[chosenPrefix]) {
+          const foreign = findForeignKeyOwner(
+            existingKey ??
+              (useQtyMode
+                ? buildQuantityKey(chosenCategoryId, chosenPrefix, qtyValue)
+                : `${normalizePricePrefix(chosenPrefix)}${slugifyKeySegment(productLabel)}`),
+            chosenPrefix,
+            getEffectiveVariantDefinitions().filter((v) => v.categoryId === chosenCategoryId),
+            ownedByCustom
+          );
+          if (foreign) {
+            showStatus(
+              `⚠️ ${describeTakenKey(
+                { key: "", qty: null, ownerName: foreign.name },
+                ownedByCustom[chosenPrefix].label || chosenPrefix
+              )}`,
+              "error"
+            );
+            return;
+          }
+        }
         // P3: pozycja, która już jest w cenniku (nie usunięta ✕) — puste opisy
         // znaczą dla niej „bez zmian”.
         const isLiveExisting =

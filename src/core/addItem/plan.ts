@@ -6,6 +6,7 @@
 import type { VariantDefinition } from "../../services/priceService";
 import { buildTombstoneKey } from "../tombstones";
 import { buildUniqueSubgroupPrefix, normalizePricePrefix, slugifyKeySegment } from "../variantKeys";
+import { findForeignKeyOwner } from "./keyOwner";
 import { usesQuantityTable, type AddItemScheme } from "./description";
 import type { PriceTier } from "./neighbourWarning";
 import { collectTiersByKeyShape } from "./tiersFromKeys";
@@ -65,6 +66,13 @@ export interface AddItemChange {
   priceLabel?: string;
 }
 
+/** Ilość, której klucz zajmuje już inny produkt (stare dane z początkiem „…-2”). */
+export interface AddItemTakenKey {
+  key: string;
+  qty: number | null;
+  ownerName: string;
+}
+
 export interface AddItemPlan {
   prefix: string;
   productName: string;
@@ -76,6 +84,12 @@ export interface AddItemPlan {
   siblings: VariantDefinition[];
   /** Ilości z tą samą ceną co dziś — nie są zapisywane. */
   unchanged: PriceTier[];
+  /** Ilości, których klucz należy do innego produktu — nie są zapisywane (D-252). */
+  taken: AddItemTakenKey[];
+}
+
+export function describeTakenKey(taken: AddItemTakenKey, productName: string): string {
+  return `Tej ilości nie da się dodać do „${productName}”, bo zajmuje ją produkt „${taken.ownerName}”. Dodaj ten produkt od nowa.`;
 }
 
 export function listExistingProducts(
@@ -115,27 +129,6 @@ export function findProductByName(
   return target ? (products.find((p) => slugifyKeySegment(p.name) === target) ?? null) : null;
 }
 
-/**
- * Wolny początek klucza dla nowego produktu, zawsze z „-” na końcu. Wspólna funkcja
- * przy zajętej nazwie zwraca „…-2” bez kreski, a wtedy nakład 100 daje klucz „…-2100”,
- * czyli nakład 2100 innego produktu.
- */
-function uniqueProductPrefix(
-  keyPrefix: string,
-  name: string,
-  catalog: Pick<AddItemCatalog, "prices" | "subgroups">
-): string {
-  const taken = Object.keys(catalog.subgroups).flatMap((p) => [p, p.replace(/-$/, "")]);
-  return normalizePricePrefix(
-    buildUniqueSubgroupPrefix(
-      keyPrefix,
-      name,
-      catalog.prices,
-      Object.fromEntries(taken.map((p) => [p, true]))
-    )
-  );
-}
-
 export function planAddItem(
   draft: AddItemDraft,
   values: DraftValues,
@@ -146,7 +139,9 @@ export function planAddItem(
   const { categoryId } = rules;
   const isNew = draft.existingPrefix === null;
   const name = draft.name.trim();
-  const prefix = draft.existingPrefix ?? uniqueProductPrefix(rules.keyPrefix, name, catalog);
+  const prefix =
+    draft.existingPrefix ??
+    buildUniqueSubgroupPrefix(rules.keyPrefix, name, catalog.prices, catalog.subgroups);
   const newSubgroup = isNew ? rules.createSubgroup(prefix, name) : null;
   const subgroup = newSubgroup ?? catalog.subgroups[prefix];
   const cluster = catalog.definitions.filter((d) => d.subcategoryPrefix === prefix);
@@ -172,8 +167,14 @@ export function planAddItem(
 
   const changes: AddItemChange[] = [];
   const unchanged: PriceTier[] = [];
+  const taken: AddItemTakenKey[] = [];
   const working = [...catalog.definitions];
   for (const { key, qty, price } of entries) {
+    const owner = findForeignKeyOwner(key, prefix, catalog.definitions, catalog.subgroups);
+    if (owner) {
+      taken.push({ key, qty, ownerName: owner.name });
+      continue;
+    }
     const live = key in catalog.prices && !(buildTombstoneKey(key) in catalog.prices);
     const stored = live ? catalog.prices[key] : null;
     const oldPrice = typeof stored === "number" && stored > 0 ? stored : null;
@@ -238,6 +239,7 @@ export function planAddItem(
     changes,
     siblings,
     unchanged,
+    taken,
   };
 }
 
