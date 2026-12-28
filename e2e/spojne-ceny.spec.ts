@@ -295,14 +295,9 @@ test("EXPRESS z dopłatą stałą: formularz = włączenie w koszyku, wyłączen
   // Włączenie EXPRESS w koszyku: (baza + 20) × 1,2.
   await toggleExpressAndWaitForRemount(page, true, "#wf-width");
   await expect.poll(basket).toBeCloseTo(noExpress * 1.2, 2);
-  const basketExpress = await basket();
 
-  // Formularz z włączonym EXPRESS (po przemontowaniu widoku wpisujemy dane od nowa) = koszyk.
-  await page.locator('.wf-foil-type[value="kolorowa"]').check();
-  await page.locator("#wf-width").fill("1000");
-  await page.locator("#wf-height").fill("200");
-  await page.locator("#wf-surcharges .dyn-surcharge-check").check();
-  await expect.poll(total).toBeCloseTo(basketExpress, 2);
+  // D-255: formularz nadal bez EXPRESS (dane zostają), dopłatę dolicza tylko koszyk.
+  await expect.poll(total).toBeCloseTo(noExpress, 2);
 
   // Wyłączenie EXPRESS w koszyku: kwota bez EXPRESS.
   await page.locator("#globalExpress").uncheck();

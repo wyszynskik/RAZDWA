@@ -5,7 +5,7 @@ import { toggleExpressAndWaitForRemount } from "./helpers/expressRemount";
 /**
  * D-250: Folia szroniona / OWV — wycena indywidualna i zakres wpisany powyżej 20 m²;
  * Zaproszenia Modigliani + EXPRESS: formularz = pozycja po włączeniu EXPRESS w koszyku.
- * Ceny w testach są wymyślone. Włączenie EXPRESS przemontowuje widok — dane wpisujemy od nowa.
+ * Ceny w testach są wymyślone. Włączenie EXPRESS nie przemontowuje widoku (D-255): formularz bez EXPRESS, koszyk z EXPRESS.
  */
 
 function parseZl(text: string | null): number {
@@ -71,7 +71,7 @@ test("Folia z oklejaniem 25 m² z zakresem 21-50: kwota i dodanie do koszyka", a
   await expect(page.locator("#fs-add-to-cart")).toHaveAttribute("aria-disabled", "true");
 });
 
-test("Zaproszenia Modigliani A6 100 szt.: formularz z EXPRESS = pozycja po EXPRESS w koszyku", async ({
+test("Zaproszenia Modigliani A6 100 szt.: formularz zawsze bez EXPRESS, koszyk z EXPRESS (D-255)", async ({
   page,
 }) => {
   await blockGas(page);
@@ -96,8 +96,10 @@ test("Zaproszenia Modigliani A6 100 szt.: formularz z EXPRESS = pozycja po EXPRE
 
   await toggleExpressAndWaitForRemount(page, true, "#zapQty");
   await expect.poll(basket).toBeCloseTo(Math.round(noExpress * 1.2 * 100) / 100, 2);
-  const basketExpress = await basket();
-
+  // Formularz nadal pokazuje cenę bez EXPRESS, wpisane dane zostają.
   await fill();
-  await expect.poll(total).toBeCloseTo(basketExpress, 2);
+  await expect.poll(total).toBeCloseTo(noExpress, 2);
+  await page.locator("#globalExpress").uncheck();
+  await expect(page.locator("#zapQty")).toHaveValue("100");
+  await expect.poll(basket).toBeCloseTo(noExpress, 2);
 });
