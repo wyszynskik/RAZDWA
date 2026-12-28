@@ -38,6 +38,22 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
+### D-253 Podgląd cennika (tylko do odczytu) we wszystkich kategoriach
+
+- **Data:** 2026-12-28 (zlecenie: Karol, prompt D).
+- **Decyzja:**
+  1. Przycisk „Podgląd cennika” w nagłówku Ustawień otwiera pełnoekranowe okno tylko do odczytu (`<dialog>`, Esc i „Wróć do Ustawień” zamykają, fokus wraca na przycisk). Ustawienia pod spodem zostają nietknięte (zakładka, przewinięcie, wpisane wartości); otwarcie nie wywołuje zatwierdzania pól ani zapisu.
+  2. Lewa strona: kafelki 21 kategorii w tych samych grupach i kolejności co strona główna (jedno źródło: `src/core/homeTiles.ts`; „Zamówienia zewnętrzne” pominięte). Otwiera się kategoria aktywnej zakładki, a gdy nie ma kafelka, pierwsza.
+  3. Prawa strona: zdanie „jak się liczy”, etykiety dopłat (EXPRESS z aktualną stawką, dopłaty z Ustawień, minimum), wiersze Materiał | Skąd bierze się cena | Ilość i cena. Papiery z tym samym źródłem i kwotami są scalone w jeden wiersz.
+  4. Pięć oznaczeń źródła (zawsze kolor + tekst): „Własna cena”, „Procent od innej ceny” (pełny przepis, np. „Kreda 350g +12%, a potem +20%.”), „Tak samo jak”, „Wyliczana”, „Brak ceny” („—”, „Klient nie doda do koszyka.”). Oznaczenie wynika z danych cennika, nie z wpisanego opisu.
+  5. Podgląd nie ma własnego liczenia: kwota to wynik tej samej funkcji liczącej, której używa kalkulator, dla 1 kompletu bez EXPRESS i dopłat. Procent i nazwa źródła są czytane na żywo.
+  6. Niezapisane zmiany: kalkulator czyta ceny dopiero po „Zapisz cennik” (do tego czasu wpisy żyją w pamięci Ustawień), więc podgląd pokazuje ostatnio zapisane ceny. Gdy wskaźnik zmian, wpisane pole albo różnica względem zapisu mówi o niezapisanych zmianach, na górze jest tekst: „Masz niezapisane zmiany. Podgląd pokazuje ostatnio zapisane ceny.”.
+  7. Błąd jednego adaptera nie psuje reszty: w tej kategorii „Nie udało się pokazać tej kategorii.”, błąd do konsoli.
+- **Poza zakresem:** edycja cen w podglądzie, wyszukiwarka, lista duplikatów i ostrzeżenia, zmiana sposobu liczenia, nowe papiery na listach, GAS i kolumny arkusza, ceny fabryczne, eksport i druk.
+- **Bez zmian:** kwoty (siatki przed/po: 0 różnic), klucze, schemat danych, GAS, wygląd strony głównej.
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-102, D-110, D-212, D-221, D-242, D-252.
+
 ### D-252 Klucz przy zajętej nazwie, panel „Karty w kalkulatorze” i standard nowej kategorii
 
 - **Data:** 2026-12-28 (zlecenie: Karol, prompt C).
@@ -61,7 +77,8 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
   5. panel „Karty w kalkulatorze” (D-252), pojawia się razem z wpisem w opisie;
   6. jednostka w opisie kategorii (teksty, koszyk);
   7. pusty stan kategorii (kafel i sidebar prowadzą do widoku bez błędów);
-  8. brak ceny = „—” i blokada koszyka, nigdy 0,00 zł (D-102).
+  8. brak ceny = „—” i blokada koszyka, nigdy 0,00 zł (D-102);
+  9. adapter podglądu cennika (D-253): `src/core/priceOverview/`, wpis w rejestrze `PRICE_OVERVIEW_ADAPTERS`; test zgodności pilnuje, że kafelek i adapter idą parami.
 - **Poza zakresem:** panel w innych kategoriach; papier × format z różną ceną w jednym formularzu; m², metry, strony; dopłata do jednego produktu; jednostka per produkt; nowe kategorie w menu; przeciąganie myszą; GAS i kolumny arkusza; ceny fabryczne; marka. Ilość z jednostką spoza `szt|str|mb|m²` jest zdejmowana z opisu zamówienia po `unit` pozycji.
 - **Bez zmian:** kwoty (siatki przed/po: 0 różnic), schemat danych, klucze istniejących produktów, GAS.
 - **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
