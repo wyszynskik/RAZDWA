@@ -5502,6 +5502,8 @@ export const UstawieniaView: View = {
               const keys = new Set(changed.map((v) => v.key));
               _draftVariantDefs = _draftVariantDefs.filter((d) => !keys.has(d.key)).concat(changed);
               customPriceSubgroups = next.registry;
+              // Zmiana z panelu to niezapisana zmiana konfiguracji: pobranie z arkusza jej nie nadpisze po cichu.
+              markConfigDirty();
               updateDraftIndicator();
               renderTable();
             },
