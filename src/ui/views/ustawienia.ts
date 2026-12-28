@@ -66,6 +66,7 @@ import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
 import { getCategoryUnitForms } from "../../config/addItemCategories";
+import { createCardsPanel, type CardsPanel } from "../cardsPanel";
 import { inheritedVisibility, pickProductLegend } from "../../core/productFields";
 import {
   describeExistingPriceRefusal,
@@ -1133,6 +1134,8 @@ let _lastAddedKey: string | null = null;
 let customPriceLabels: PriceLabelMap = Object.create(null);
 let customPriceSubgroups: PriceSubgroupMap = Object.create(null);
 let _draftVariantDefs: VariantDefinition[] = [];
+/** Panel „Karty w kalkulatorze” (D-252); tworzony przy pierwszym renderze danego widoku. */
+let _cardsPanel: { host: HTMLElement; panel: CardsPanel } | null = null;
 /**
  * Zapisane definicje + niezapisane szkice; szkic wygrywa po kluczu (D-246).
  * Kreator musi widzieć podgrupę dodaną przed „Zapisz cennik” (sposób liczenia,
@@ -5455,6 +5458,36 @@ export const UstawieniaView: View = {
       box.style.display = "";
     }
 
+    // D-252: panel kart. Zmiany idą do draftów i rejestru w pamięci (jak okno z D-248);
+    // do „Zapisz cennik” kalkulator ich nie widzi.
+    function renderCardsPanel(): void {
+      const host = container.querySelector<HTMLElement>("#cards-panel");
+      if (!host) return;
+      if (!_cardsPanel || _cardsPanel.host !== host) {
+        _cardsPanel = {
+          host,
+          panel: createCardsPanel(host, {
+            categoryId: () => (getAddItemCategory(activeCategory) ? activeCategory : null),
+            state: () => ({
+              variants: getEffectiveVariantDefinitions(),
+              registry: customPriceSubgroups,
+            }),
+            guard: () => flushOrReport(),
+            commit: (next) => {
+              const before = new Map(getEffectiveVariantDefinitions().map((v) => [v.key, v]));
+              const changed = next.variants.filter((v) => before.get(v.key) !== v);
+              const keys = new Set(changed.map((v) => v.key));
+              _draftVariantDefs = _draftVariantDefs.filter((d) => !keys.has(d.key)).concat(changed);
+              customPriceSubgroups = next.registry;
+              updateDraftIndicator();
+              renderTable();
+            },
+          }),
+        };
+      }
+      _cardsPanel.panel.render();
+    }
+
     function renderTable(): void {
       refreshNeedsReviewWarning();
       const active = getActiveCategory();
@@ -5489,6 +5522,7 @@ export const UstawieniaView: View = {
       }
       const addItemBtn = container.querySelector<HTMLButtonElement>("#btn-add-item");
       if (addItemBtn) addItemBtn.hidden = getAddItemCategory(active.id) === null;
+      renderCardsPanel();
 
       if (!tbody) return;
 
@@ -6602,6 +6636,8 @@ export const UstawieniaView: View = {
                 <div class="settings-count-badge">Pozycji: <span id="prices-count">0</span></div>
               </div>
             </div>
+
+            <section id="cards-panel" class="cards-panel" hidden></section>
 
             <div class="settings-table-wrap">
               <table class="settings-table">
