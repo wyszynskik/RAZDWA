@@ -41,7 +41,7 @@ export const offsetCategory: CategoryModule = {
           <p style="margin: 0 0 6px 0; font-weight: 600; color: #2d3a4a;">Brak pozycji w tej kategorii.</p>
           <p style="margin: 0;">
             Ceny i progi ilości dodaje właścicielka w panelu Ustawień
-            (OFFSET → „Nowa podkategoria"). Do czasu dodania pozycji nie ma tu nic do wyceny.
+            (OFFSET → „+ Dodaj nową rzecz”). Do czasu dodania pozycji nie ma tu nic do wyceny.
           </p>
         </div>
       </div>

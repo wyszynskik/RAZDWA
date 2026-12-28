@@ -17,6 +17,26 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 
 ## Zasady systemu wariantów i cen
 
+### D-248 Okno „Dodaj nową rzecz” (OFFSET) i jedna funkcja zapisu cennika
+
+- **Data:** 2026-12-28 (zlecenie i plan: Karol, 2026-12-23; prompt B).
+- **Decyzja:** w zakładce OFFSET w Ustawieniach jest przycisk „+ Dodaj nową rzecz”. Otwiera okno z trzema krokami: co dodać (tabela nakładów, za sztukę, stała kwota, nowe nakłady do istniejącego produktu) → dane → sprawdzenie i zapis. Do kliknięcia „Zapisz w cenniku” nic się nie zmienia; potem lista wchodzi w całości albo wcale i od razu idzie do arkusza. Kreator „Nowy wariant / produkt” zostaje bez zmian obok.
+- **Podział na trzy części:**
+  1. silnik `src/core/addItem/` (walidacja, wklejanie tabeli, lista zmian, ostrzeżenia) — bez DOM i bez nazw kategorii, papierów, cen i marki; pilnuje tego `tests/addItem.test.ts`, a `tests/addItemPlan.test.ts` sprawdza go na wymyślonej drukarni;
+  2. opis kategorii `src/config/addItemCategories.ts` — same dane;
+  3. okno `src/ui/addItemDialog.ts` — buduje się z opisu, a stan cennika, próbę ceny i zapis dostaje przez `AddItemPort` z `ustawienia.ts`.
+- **Dlaczego opis to same dane:** da się go kiedyś przenieść do konfiguracji drukarni bez zmian w kodzie, a nowa kategoria nie wymaga warunków `categoryId === …`.
+- **Opis kategorii (`AddItemCategoryDescription`):** `categoryId` (z `BASE_PRICE_CATEGORIES`), `unit`, `namePlaceholder`, `choices[]` (`id`, `calcScheme`, `title`, `help`, `priceBasis`), `extend` (teksty dopisywania nakładów), `extraFields` (etykiety pól materiału i rozmiaru; brak wpisu = brak pola).
+- **Jak dodać kolejną kategorię:** (1) kategoria jest w `BASE_PRICE_CATEGORIES` i `CATEGORY_REGISTRY`, a jej podgrupy renderuje wspólny mechanizm kart (`getRenderableProducts`); (2) dopisz wpis w `ADD_ITEM_CATEGORIES`, przycisk pojawi się sam; (3) dopisz produkt tej kategorii do `e2e/okno-dodaj-zgodnosc.spec.ts` (okno ma zapisać to samo co kreator). Kategoria, która czyta ceny własnym formularzem albo zakresami m², wymaga najpierw nowego sposobu dodawania w silniku.
+- **Ten sam wynik co kreator:** klucze, ceny, definicje, `sortOrder`, podgrupy i nazwy są identyczne (test zgodności dla trzech sposobów liczenia i dopisywania).
+- **Zmiana istniejącej ceny:** okno pokazuje „teraz … → będzie …” i wymaga zaznaczenia „Tak, zmień te ceny”. Jeśli cennik zmieni się między pokazaniem listy a kliknięciem, okno wraca do listy i zeruje zgodę. Materiału i rozmiaru istniejącego produktu okno nie zmienia.
+- **Próba ceny:** liczy ją ta sama droga co kartę w kalkulatorze (`getRenderableProducts` z podanym cennikiem, `computeCartResult`, `evaluatePriceMinimum`), bez zapisu.
+- **Zapis:** jedna funkcja `saveCatalog()` w `ustawienia.ts` dla przycisku „Zapisz cennik” i dla okna; zwraca `SaveCatalogOutcome`. „Spróbuj ponownie” tylko ponawia zapis, listy nie nakłada drugi raz. Gdy arkusz ma nowszą wersję, okno niczego nie nakłada i zachowuje wpisane dane (do odświeżenia strony). Razem z oknem zapisują się inne niezapisane zmiany, więc okno je wymienia.
+- **Poprawka kreatora przy okazji:** „Nowa, niezależna podkategoria…” zaczyna z pustym materiałem i rozmiarem; wcześniej brała po cichu wartości poprzedniej podgrupy. Kolejny próg tej samej podgrupy nadal je pamięta.
+- **Bez zmian:** schemat danych, klucze, kwoty, GAS, tabela cennika.
+- **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
+- **Powiązane:** D-101, D-102, D-110, D-235, D-237, D-242, D-246, D-249.
+
 ### D-251 CAD Upload rozpoznaje formaty dodane w Ustawieniach (szerokość + długość + stawki)
 
 - **Data:** 2026-12-25 (zadanie Karola, prompt 40).

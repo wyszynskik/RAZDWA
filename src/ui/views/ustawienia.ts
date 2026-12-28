@@ -12,7 +12,21 @@ import {
   type SubgroupListOption,
 } from "../../core/subgroupPaperLists";
 import { variantSchema } from "../../core/variantSchema";
-import { formatMaterialSizeOption } from "../dynamicSubgroups";
+import {
+  computeCartResult,
+  formatMaterialSizeOption,
+  getRenderableProducts,
+  hasDefinedPriceForQty,
+} from "../dynamicSubgroups";
+import {
+  openAddItemDialog,
+  type AddItemDialogHandle,
+  type AddItemPort,
+  type AddItemPreview,
+} from "../addItemDialog";
+import { getAddItemCategory } from "../../config/addItemCategories";
+import { CATEGORY_REGISTRY } from "../../core/categoryRegistry";
+import { evaluatePriceMinimum } from "../../core/priceMinimum";
 import {
   type PriceCategory,
   BASE_PRICE_CATEGORIES,
@@ -60,10 +74,14 @@ import {
   describeNeighbourWarning,
   describePlacement,
   formatUnitPriceLine,
+  formatExactPrice,
+  overlayPlan,
   parseQuantityInput,
   priceFieldLabel,
   type PlacementPriceState,
   type PriceBasis,
+  type AddItemCatalog,
+  type AddItemPlan,
 } from "../../core/addItem";
 import {
   WLEPKI_RESERVED_PREFIX_MESSAGE,
@@ -5464,6 +5482,8 @@ export const UstawieniaView: View = {
       if (totalKeysEl) {
         totalKeysEl.textContent = String(Object.keys(prices).length);
       }
+      const addItemBtn = container.querySelector<HTMLButtonElement>("#btn-add-item");
+      if (addItemBtn) addItemBtn.hidden = getAddItemCategory(active.id) === null;
 
       if (!tbody) return;
 
@@ -6572,7 +6592,10 @@ export const UstawieniaView: View = {
                 <div id="active-category-label" class="settings-active-label">—</div>
                 <div id="active-category-desc" class="settings-active-desc"></div>
               </div>
-              <div class="settings-count-badge">Pozycji: <span id="prices-count">0</span></div>
+              <div class="add-item-meta">
+                <button type="button" id="btn-add-item" class="btn-primary" hidden>+ Dodaj nową rzecz</button>
+                <div class="settings-count-badge">Pozycji: <span id="prices-count">0</span></div>
+              </div>
             </div>
 
             <div class="settings-table-wrap">
@@ -7785,7 +7808,11 @@ export const UstawieniaView: View = {
       box.textContent = described.text;
       box.hidden = false;
       box.className = `kreator-placement kreator-placement--${
-        described.blocks ? "block" : placement.kind === "unknown" ? "unknown" : "ok"
+        described.blocks
+          ? "block"
+          : placement.kind === "unknown" || box.dataset.missingPrice
+            ? "unknown"
+            : "ok"
       }`;
       if (described.blocks && addBtn) {
         addBtn.disabled = true;
@@ -12224,6 +12251,223 @@ export const UstawieniaView: View = {
       ctx?.emit?.("prices-updated", { timestamp: Date.now() });
     });
 
+    // Okno „Dodaj nową rzecz” (D-248). Tu tylko łączymy okno ze stanem panelu:
+    // reguły kluczy, próba ceny i zapis są te same, co w kreatorze i kalkulatorze.
+    let addItemDialog: AddItemDialogHandle | null = null;
+
+    function buildAddItemCatalog(categoryId: string): AddItemCatalog {
+      return {
+        prices,
+        definitions: getEffectiveVariantDefinitions().filter((v) => v.categoryId === categoryId),
+        subgroups: customPriceSubgroups[categoryId] ?? {},
+      };
+    }
+
+    /** Ta sama droga, którą kalkulator buduje kartę i liczy pozycję koszyka. */
+    function previewAddItem(categoryId: string, plan: AddItemPlan, qty: number): AddItemPreview {
+      const overlay = overlayPlan(buildAddItemCatalog(categoryId), plan);
+      const product = getRenderableProducts(categoryId, {
+        prices: overlay.prices,
+        variants: overlay.definitions,
+        subgroups: { ...customPriceSubgroups, [categoryId]: overlay.subgroups },
+      }).find((p) => p.subcategoryPrefix === plan.prefix);
+      if (!product) return { total: null, note: "Kalkulator nie pokaże tego produktu." };
+      if (!hasDefinedPriceForQty(product.calcType, qty, product.tiers)) {
+        return {
+          total: null,
+          note: `Jest tylko jeden nakład, więc cena działa tylko dla ${product.tiers[0].qty} szt.`,
+        };
+      }
+      const result = computeCartResult(product, qty, false);
+      if (!result) return { total: null, note: "Brak ceny dla tej ilości." };
+      const violation = evaluatePriceMinimum(categoryId, result.totalPrice);
+      return {
+        total: result.totalPrice,
+        note: violation ? `${violation.message} Klient nie doda tej ilości do koszyka.` : null,
+      };
+    }
+
+    /** Niezapisane zmiany spoza okna, które ten sam zapis też wyśle do arkusza. */
+    function listUnsavedChanges(): string[] {
+      const savedPrices = loadPrices();
+      const savedDefs = new Map(getVariantDefinitions().map((v) => [v.key, v]));
+      const drafts = new Map(_draftVariantDefs.map((v) => [v.key, v]));
+      const savedLabels: PriceLabelMap = {
+        ...loadPriceLabels(),
+        ...variantsToPriceLabels([...savedDefs.values()]),
+      };
+      const describeKey = (key: string): string => {
+        const def = drafts.get(key) ?? savedDefs.get(key);
+        const label = def?.label || getPriceLabel(key);
+        return def?.subgroupLabel ? `${def.subgroupLabel}, ${label}` : label;
+      };
+      const priceText = (value: number | null | undefined): string =>
+        typeof value === "number" && value > 0 ? formatExactPrice(value) : "brak ceny";
+      const items: string[] = [];
+      const listed = new Set<string>();
+      for (const key of new Set([...Object.keys(savedPrices), ...Object.keys(prices)])) {
+        if (isTombstoneKey(key)) continue;
+        const before = savedPrices[key];
+        const after = prices[key];
+        if (key in savedPrices === key in prices && before === after) continue;
+        listed.add(key);
+        items.push(
+          !(key in prices)
+            ? `${describeKey(key)}: usunięte`
+            : key in savedPrices
+              ? `${describeKey(key)}: ${priceText(before)} → ${priceText(after)}`
+              : `${describeKey(key)}: nowa pozycja, ${priceText(after)}`
+        );
+      }
+      for (const key of drafts.keys()) {
+        if (listed.has(key)) continue;
+        listed.add(key);
+        items.push(`${describeKey(key)}: zmieniony opis`);
+      }
+      for (const key of new Set([...Object.keys(savedLabels), ...Object.keys(customPriceLabels)])) {
+        if (listed.has(key) || savedLabels[key] === customPriceLabels[key]) continue;
+        items.push(`${describeKey(key)}: zmieniona nazwa`);
+      }
+      return items;
+    }
+
+    /** Cała lista z okna albo nic: najpierw walidacja wszystkich wpisów, potem zmiany. */
+    function applyAddItemPlan(plan: AddItemPlan): ReturnType<AddItemPort["apply"]> {
+      const definitions = [...plan.changes.map((c) => c.definition), ...plan.siblings];
+      for (const definition of definitions) {
+        const validation = variantSchema.safeParse(definition);
+        if (!validation.success) {
+          return {
+            ok: false,
+            message: `Nic nie zapisano. Nieprawidłowe dane: ${validation.error.issues[0]?.message ?? "nieznany błąd"}`,
+          };
+        }
+      }
+      const categoryId = plan.changes[0].definition.categoryId;
+      if (plan.newSubgroup) {
+        customPriceSubgroups = createSubgroupRegistryEntry(
+          categoryId,
+          plan.prefix,
+          plan.newSubgroup.label,
+          customPriceSubgroups
+        );
+      }
+      for (const change of plan.changes) {
+        prices[change.key] = change.price;
+        delete prices[buildTombstoneKey(change.key)];
+        if (change.priceLabel) customPriceLabels[change.key] = change.priceLabel;
+        logVariantOperation({
+          action: change.kind === "change" ? "update" : "add",
+          key: change.key,
+          categoryId,
+          prefix: plan.prefix,
+          label: change.definition.label,
+          qty: change.qty === null ? "" : String(change.qty),
+          price: change.price,
+          timestamp: change.definition.updatedAt,
+        });
+      }
+      const keys = new Set(definitions.map((d) => d.key));
+      _draftVariantDefs = _draftVariantDefs.filter((d) => !keys.has(d.key)).concat(definitions);
+      updateDraftIndicator();
+      renderTabs();
+      renderTable();
+      return { ok: true };
+    }
+
+    container.querySelector("#btn-add-item")?.addEventListener("click", (event) => {
+      const description = getAddItemCategory(activeCategory);
+      if (!description || !flushOrReport()) return;
+      const { categoryId } = description;
+      const category = getActiveCategory();
+      const catalog = (): AddItemCatalog => buildAddItemCatalog(categoryId);
+      const registryWith = (prefix: string, name: string): PriceSubgroupMap =>
+        createSubgroupRegistryEntry(categoryId, prefix, name, customPriceSubgroups);
+      addItemDialog?.destroy();
+      addItemDialog = openAddItemDialog(
+        {
+          description,
+          categoryLabel: category.label,
+          rules: {
+            categoryId,
+            keyPrefix: resolveNewSubgroupBasePrefix(categoryId),
+            defaultScheme: defaultCalcSchemeForCategory(categoryId),
+            keyForQty: (prefix, qty) => buildQuantityKey(categoryId, prefix, qty),
+            createSubgroup: (prefix, name) => registryWith(prefix, name)[categoryId][prefix],
+            nextSortOrder: (prefix, defs) =>
+              nextVariantSortOrderInSubgroup(categoryId, prefix, defs),
+            tierLabel: (qty) => resolveVariantLabel("", "", true, qty, ""),
+            fallbackLabel: getPriceLabel,
+            materialSizeOptions: buildMaterialSizeOptionsFromInputs,
+          },
+          getCatalog: catalog,
+          nameProblem: (name) =>
+            isEmptySubgroupSegment(name)
+              ? "Nazwa musi zawierać przynajmniej jedną literę lub cyfrę."
+              : computeAddDisabledReason({
+                  guardReason: null,
+                  isCustomSubgroup: true,
+                  subgroupNameRaw: name,
+                  categoryId,
+                  duplicateSubgroup: false,
+                  mode: "qty",
+                  qtyRaw: "1",
+                  labelRaw: name,
+                  priceState: "ok",
+                }),
+          describePlacement: (draft) => {
+            const prefix = draft.existingPrefix ?? CUSTOM_PREFIX_VALUE;
+            const placement = resolveAddPlacement({
+              categoryId,
+              categoryLabel: category.label,
+              prefix,
+              isCustomSubgroup: true,
+              scheme: draft.scheme,
+              useQtyMode: draft.scheme === "interpolated",
+              qty: null,
+              probeKey: "",
+              rangeEvaluation: { ok: true },
+              subgroupName: draft.name,
+              material: draft.material,
+              size: draft.size,
+            });
+            return describePlacement(placement ?? { kind: "unknown" }).text;
+          },
+          preview: (plan, qty) => previewAddItem(categoryId, plan, qty),
+          otherChanges: () => ({
+            items: listUnsavedChanges(),
+            earlierUnsent: readConfigDirtyAt() !== null,
+          }),
+          isSaving: () => saveGuard.isRunning(),
+          isSheetNewer: async () => {
+            try {
+              const newer = (await checkCatalogRevision()).state === "behind";
+              // Komunikat okna odsyła do tego przycisku, a domyślnie jest ukryty.
+              if (newer) showFetchRemoteAction(true);
+              return newer;
+            } catch (error) {
+              console.error("Nie udało się sprawdzić wersji cennika:", error);
+              return false;
+            }
+          },
+          apply: applyAddItemPlan,
+          save: async () => {
+            const outcome = await saveCatalog();
+            // Ogólne zdanie z panelu mówi o przycisku spoza okna — tu zostaje sam powód.
+            return { ...outcome, message: outcome.message.replace(UNSYNCED_MESSAGE, "").trim() };
+          },
+          openCalculator: () => {
+            const route = CATEGORY_REGISTRY.find((c) => c.baseId === categoryId)?.routeIds[0];
+            window.location.hash = `#/${route ?? categoryId}`;
+          },
+        },
+        event.currentTarget as HTMLElement,
+        () => {
+          addItemDialog = null;
+        }
+      );
+    });
+
     const onStorage = (event: StorageEvent) => {
       if (
         event.key !== STORAGE_KEY &&
@@ -12252,6 +12496,7 @@ export const UstawieniaView: View = {
     window.addEventListener("storage", onStorage);
     _cleanup = () => {
       window.removeEventListener("storage", onStorage);
+      addItemDialog?.destroy();
       scrollTopButton.remove();
       if (fetchRemoteCooldownTimer !== null) {
         clearInterval(fetchRemoteCooldownTimer);
