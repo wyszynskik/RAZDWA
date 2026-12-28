@@ -43,6 +43,7 @@ import { CartItem, CustomerData } from "../core/types";
 import { buildLegacyBasketCartItem } from "../core/legacyCartAdapter";
 import { checkPriceMinimumGate, type CartGate } from "../core/priceMinimum";
 import {
+  DEMO_CATALOG_REVISION,
   buildOrderExportPayload,
   computeOrderRequestId,
   getOrderExportConfig,
@@ -100,6 +101,7 @@ import {
   readAppliedUpdatedAt,
 } from "../services/catalogRevision";
 import { checkStartupConfig } from "../core/startGuard";
+import { IS_DEMO } from "../core/env";
 import { eventBus } from "../bootstrap";
 
 const cart = new Cart();
@@ -322,7 +324,9 @@ function toPdfSafeText(value: string): string {
     .trim();
 }
 
-const DEJAVU_CDN = "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/";
+const DEJAVU_CDN = IS_DEMO
+  ? "assets/fonts/"
+  : "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/";
 
 interface OrderPdfSummary {
   baseTotal: number;
@@ -1262,6 +1266,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Bez zasianej rewizji watcher uznałby świeżą przeglądarkę za nieaktualną i pokazał baner arkusza.
+  if (IS_DEMO && readAppliedRevision() === null) writeAppliedRevision(DEMO_CATALOG_REVISION);
+
   try {
     const pendingId = sessionStorage.getItem(RAZDWA_UNVERIFIED_KEY);
     if (pendingId) {
@@ -1641,6 +1648,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("goToBaseBtn")?.addEventListener("click", () => {
+    if (IS_DEMO) {
+      showToast("W wersji demo baza zleceń jest wyłączona.", "warning");
+      return;
+    }
     const targetUrl = "https://docs.google.com/spreadsheets/u/0/";
     const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
     if (!opened) {
@@ -2199,8 +2210,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const exportConfig = getOrderExportConfig();
 
-    if (exportConfig.enabled && exportConfig.appsScriptUrl) {
-      if (!exportConfig.dryRun) {
+    if (IS_DEMO || (exportConfig.enabled && exportConfig.appsScriptUrl)) {
+      if (!IS_DEMO && !exportConfig.dryRun) {
         if (!hasCachedPrices()) {
           resetSending();
           showToast("Brak cennika — wykonaj Pull w ustawieniach przed wysyłką.", "error", {
@@ -2264,9 +2275,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (result.ok === true && result.verified === true) {
           const orderNum = result.orderId != null ? String(result.orderId) : null;
-          const successMsg = orderNum
-            ? `Zamówienie zostało zapisane. Numer zamówienia: ${orderNum}.`
-            : "Zamówienie zostało zapisane.";
+          const successMsg = IS_DEMO
+            ? "Demo: tak wygląda wysłane zamówienie. Nic nie zostało nigdzie zapisane."
+            : orderNum
+              ? `Zamówienie zostało zapisane. Numer zamówienia: ${orderNum}.`
+              : "Zamówienie zostało zapisane.";
           const snapshotBaseTotal = cart.getGrandTotal();
           lastSentOrderSnapshot = {
             items: items.map((i) => ({ ...i })),

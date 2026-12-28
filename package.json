@@ -24,6 +24,7 @@
     "test": "node scripts/run-vitest.mjs",
     "siatka:odswiez": "node scripts/siatka-odswiez.mjs",
     "test:smoke": "playwright test",
+    "build:demo": "node scripts/build-demo.mjs",
     "package:client": "node scripts/package-client.mjs",
     "migrate:plakaty-ekonomiczne": "tsx scripts/migrate-plakaty-ekonomiczne-a2b.mts",
     "migrate:plakaty-ekonomiczne-prefix": "tsx scripts/migrate-plakaty-ekonomiczne-legacy-cleanup.mts"

@@ -26,13 +26,22 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    // Serwujemy .e2e-docs (kopia docs/ z bundlem z atrapą URL Apps Script,
-    // scripts/build-e2e.mjs), żeby ścieżki getState/getRevision działały też
-    // lokalnie bez sekretu. Bundle budowany ze świeżego src/ przy każdym starcie.
-    command: "node scripts/build-e2e.mjs && npx http-server .e2e-docs -p 8081 -s -c-1",
-    url: "http://localhost:8081",
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      // Serwujemy .e2e-docs (kopia docs/ z bundlem z atrapą URL Apps Script,
+      // scripts/build-e2e.mjs), żeby ścieżki getState/getRevision działały też
+      // lokalnie bez sekretu. Bundle budowany ze świeżego src/ przy każdym starcie.
+      command: "node scripts/build-e2e.mjs && npx http-server .e2e-docs -p 8081 -s -c-1",
+      url: "http://localhost:8081",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+    {
+      // Demo sprzedażowe (scripts/build-demo.mjs) — osobny bundle, więc osobny port.
+      command: "node scripts/build-demo.mjs && npx http-server dist-demo -p 8082 -s -c-1",
+      url: "http://localhost:8082",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
+  ],
 });

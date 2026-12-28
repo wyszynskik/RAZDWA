@@ -192,6 +192,7 @@ import {
   applySubgroupSortOrderBackfill,
   describeSubgroupBackfillPlan,
 } from "../../services/subgroupBackfill";
+import { IS_DEMO } from "../../core/env";
 import {
   fetchStateFromAppsScript,
   fetchCatalogRevision,
@@ -11703,7 +11704,9 @@ export const UstawieniaView: View = {
               showStatus(
                 thresholdWarning
                   ? `Zapisano. ${thresholdWarning}${backfillNote}`
-                  : `✓ Cennik zapisany lokalnie i zsynchronizowany z arkuszem.${backfillNote}`,
+                  : IS_DEMO
+                    ? "✓ Cennik zapisany w tej przeglądarce (wersja demo)."
+                    : `✓ Cennik zapisany lokalnie i zsynchronizowany z arkuszem.${backfillNote}`,
                 "success",
                 true
               );

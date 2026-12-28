@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CartItem, CustomerData } from "../core/types";
 import type { VariantDefinition } from "./priceService";
 import { normalizePhoneDigits } from "../core/customerValidation";
-import { GAS_URL, APP_ENV } from "../core/env";
+import { GAS_URL, APP_ENV, IS_DEMO } from "../core/env";
 import { getAdminToken } from "../core/adminSession";
 import { parseRevision } from "./catalogRevision";
 import { safeKeySchema, variantSchema } from "../core/variantSchema";
@@ -17,7 +17,11 @@ export interface OrderExportConfig {
   dryRun?: boolean;
 }
 
-const CURRENT_APPS_SCRIPT_URL = GAS_URL;
+// Demo nigdy nie zna adresu arkusza, nawet gdyby build dostał go w zmiennej środowiskowej.
+const CURRENT_APPS_SCRIPT_URL = IS_DEMO ? "" : GAS_URL;
+
+/** Stała rewizja cennika w demo — nie ma arkusza, z którym można by ją porównać. */
+export const DEMO_CATALOG_REVISION = 1;
 
 export function isValidGasUrl(url: unknown): boolean {
   const s = String(url ?? "").trim();
@@ -101,7 +105,7 @@ type AppsScriptResponseBody = {
   [key: string]: unknown;
 };
 
-if (!CURRENT_APPS_SCRIPT_URL) {
+if (!CURRENT_APPS_SCRIPT_URL && !IS_DEMO) {
   console.error(
     "[orderExport] GOOGLE_APPS_SCRIPT_URL nie jest skonfigurowany — eksport zamówień wyłączony."
   );
@@ -364,6 +368,7 @@ function buildAppsScriptCompactRow(payload: OrderExportPayload): AppsScriptCompa
 }
 
 export function getOrderExportConfig(): OrderExportConfig {
+  if (IS_DEMO) return DEFAULT_CONFIG;
   try {
     if (typeof localStorage === "undefined") return DEFAULT_CONFIG;
     const raw = localStorage.getItem(ORDER_EXPORT_CONFIG_KEY);
@@ -644,6 +649,10 @@ export async function sendOrderToAppsScript(
   payload: OrderExportPayload,
   config: OrderExportConfig = getOrderExportConfig()
 ): Promise<OrderExportResult> {
+  if (IS_DEMO) {
+    return { ok: true, verified: true, message: "Demo: zamówienie nie zostało nigdzie wysłane." };
+  }
+
   if (!config.enabled) {
     return { ok: false, message: "Wysyłka do Apps Script jest wyłączona." };
   }
@@ -916,6 +925,7 @@ async function fetchCatalogRevisionOnce(
 export async function fetchCatalogRevision(
   config: OrderExportConfig = getOrderExportConfig()
 ): Promise<number | null> {
+  if (IS_DEMO) return DEMO_CATALOG_REVISION;
   let attempt = await fetchCatalogRevisionOnce(config);
   if (attempt.kind === "network_error") {
     attempt = await fetchCatalogRevisionOnce(config);
@@ -953,6 +963,15 @@ export async function saveCatalogToAppsScript(
   },
   config: OrderExportConfig = getOrderExportConfig()
 ): Promise<CatalogSaveResult> {
+  if (IS_DEMO) {
+    return {
+      ok: true,
+      catalogRevision: DEMO_CATALOG_REVISION,
+      catalogUpdatedAt: new Date().toISOString(),
+      message: "Demo: cennik zapisany tylko w tej przeglądarce.",
+    };
+  }
+
   if (!config.enabled || !config.appsScriptUrl) {
     return {
       ok: false,
@@ -1117,6 +1136,7 @@ async function pinPost(body: Record<string, unknown>): Promise<Record<string, un
 }
 
 export async function verifyPinOnServer(pin?: string): Promise<PinVerifyResult> {
+  if (IS_DEMO) return { ok: true, firstRun: true, token: "demo" };
   const body: Record<string, unknown> = { action: "verifyPin" };
   if (pin && pin.length > 0) body.pin = pin;
   const data = await pinPost(body);

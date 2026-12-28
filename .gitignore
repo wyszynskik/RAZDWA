@@ -34,6 +34,9 @@ service-account.json
 playwright-report/
 test-results/
 
+# Demo sprzedażowe (scripts/build-demo.mjs)
+dist-demo/
+
 # Paczki dla klienta (scripts/package-client.mjs)
 dist-client/
 

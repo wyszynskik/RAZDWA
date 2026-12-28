@@ -1,4 +1,5 @@
 docs/
 .e2e-docs/
+dist-demo/
 node_modules/
 gas/Code.gs

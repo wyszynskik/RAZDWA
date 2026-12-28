@@ -1,7 +1,8 @@
 import { build } from "esbuild";
 import { readFileSync, existsSync } from "node:fs";
+import { demoPricesPlugin } from "./demo-prices.mjs";
 
-if (existsSync(".env")) {
+if (!process.env.RAZDWA_SKIP_DOTENV && existsSync(".env")) {
   readFileSync(".env", "utf8")
     .split("\n")
     .forEach((line) => {
@@ -17,6 +18,11 @@ const env = process.env.RAZDWA_ENV ?? "dev";
 const clientId = process.env.RAZDWA_CLIENT_ID ?? "";
 const outfile = process.env.RAZDWA_BUILD_OUTFILE ?? "docs/assets/app.js";
 
+if (env === "demo" && url) {
+  console.error("Wersja demo nie może mieć GOOGLE_APPS_SCRIPT_URL — użyj npm run build:demo.");
+  process.exit(1);
+}
+
 await build({
   entryPoints: ["src/ui/main.ts"],
   bundle: true,
@@ -25,6 +31,7 @@ await build({
   target: "es2019",
   minify: true,
   charset: "ascii",
+  plugins: env === "demo" ? [demoPricesPlugin()] : [],
   define: {
     "process.env.GOOGLE_APPS_SCRIPT_URL": JSON.stringify(url),
     "process.env.RAZDWA_ENV": JSON.stringify(env),
