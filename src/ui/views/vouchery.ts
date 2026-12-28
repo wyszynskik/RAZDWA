@@ -484,6 +484,10 @@ export const VoucheryView: View = {
             unit: "szt",
             unitPrice: currentResult.totalPrice / currentOptions.qty,
             isExpress: currentOptions.express,
+            // D-255: koperty nie podlegają EXPRESS (decyzja z 25.12), koszyk ich nie mnoży.
+            ...(currentOptions.withEnvelopes && currentResult.envelopeTotal > 0
+              ? { expressExemptPrice: currentResult.envelopeTotal }
+              : {}),
             totalPrice: currentResult.totalPrice,
             optionsHint: parts.join(", "),
             payload: currentResult,

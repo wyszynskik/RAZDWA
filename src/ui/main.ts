@@ -1409,6 +1409,9 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
         cart.addItem(enriched);
+        // D-255: formularz liczy bez EXPRESS; dopłatę dolicza koszyk (setExpressForAll
+        // liczy ją tak samo dla pozycji już dodanych i nowych).
+        if (resolveNewItemExpress(globalExpress.checked)) cart.setExpressForAll(true);
         updateCartUI();
         showToast("Dodano do koszyka", "cart");
       },
@@ -1428,7 +1431,8 @@ document.addEventListener("DOMContentLoaded", () => {
       updateCartUI();
       showToast("Dodano do koszyka", "cart");
     },
-    expressMode: globalExpress.checked && isExpressAvailable(),
+    // D-255: formularz zawsze pokazuje cenę bez EXPRESS; dopłata tylko w koszyku.
+    expressMode: false,
     updateLastCalculated: (_price, _hint) => {
       // Intentionally no-op. Podsumowanie pokazuje wyłącznie sumę koszyka.
     },
@@ -1553,14 +1557,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (orderSummary) {
       orderSummary.classList.toggle("is-express", globalExpress.checked);
     }
-    // Re-mount przez router zamiast dublowania hash (hash="" -> hash=poprzedni):
-    // ten trik generował DWA zdarzenia hashchange, więc każda zmiana trybu
-    // Express montowała bieżący widok kategorii dwukrotnie z rzędu. Przy
-    // async initLogic() (np. CAD Upload czeka na fetch przed podpięciem
-    // listenerów) nakładające się montowania zostawiały zduplikowane
-    // listenery na checkboxach "zaznacz wszystkie".
-    // Po ✕ ctx.expressMode jest zawsze false — przemontowanie tylko skasowałoby formularz.
-    if (isExpressAvailable()) router.handleRoute().catch(() => {});
+    // D-255: formularz nie zależy od EXPRESS, więc bez przemontowania widoku (dane zostają).
   };
 
   const setExpressMode = (on: boolean, _source: "global" | "priority" | "init"): void => {
