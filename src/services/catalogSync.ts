@@ -433,6 +433,7 @@ export async function applyCatalogState(
 
   // D-252: stan lokalny sprzed nałożenia arkusza (podstawa „niezapisanej zmiany podgrupy”).
   const variantsBeforeApply = getVariantDefinitions();
+  const hadUnsavedLocalChanges = isConfigDirty();
   const describedCategoryIds = new Set(ADD_ITEM_CATEGORIES.map((c) => c.categoryId));
 
   withConfigDirtySuppressed(() => {
@@ -455,6 +456,7 @@ export async function applyCatalogState(
         mergeRemoteSubgroupsIntoRegistry(getPriceSubgroups(), finalVariants, {
           categoryIds: describedCategoryIds,
           localVariants: variantsBeforeApply,
+          localDirty: hadUnsavedLocalChanges,
         })
       );
       setPriceLabels({ ...prunedLabels, ...variantsToPriceLabels(finalVariants) });

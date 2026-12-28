@@ -515,10 +515,15 @@ export function mergeVariantSubgroupsIntoRegistry(
 export function mergeRemoteSubgroupsIntoRegistry(
   existing: PriceSubgroupsMap,
   remoteVariants: VariantDefinition[],
-  options: { categoryIds: ReadonlySet<string>; localVariants: VariantDefinition[] }
+  options: {
+    categoryIds: ReadonlySet<string>;
+    localVariants: VariantDefinition[];
+    /** Są lokalne niezapisane zmiany (isConfigDirty): rejestr zostaje, jak dotąd. */
+    localDirty?: boolean;
+  }
 ): PriceSubgroupsMap {
   const result = mergeVariantSubgroupsIntoRegistry(existing, remoteVariants);
-  if (options.categoryIds.size === 0) return result;
+  if (options.categoryIds.size === 0 || options.localDirty) return result;
   const fromRemote = variantsToSubgroupRegistry(remoteVariants);
   const fromLocal = variantsToSubgroupRegistry(options.localVariants);
 

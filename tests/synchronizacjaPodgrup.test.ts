@@ -87,6 +87,15 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
     // Inna podgrupa bez lokalnej zmiany dostaje wartość z arkusza.
     expect(merged.offset["offset-b-"].sortOrder).toBe(0);
   });
+  it("lokalne niezapisane zmiany (dirty): rejestr zostaje, jak dotąd", () => {
+    const registry = localRegistry();
+    const merged = mergeRemoteSubgroupsIntoRegistry(registry, remoteVariants, {
+      categoryIds: described,
+      localVariants,
+      localDirty: true,
+    });
+    expect(merged).toEqual(mergeVariantSubgroupsIntoRegistry(registry, remoteVariants));
+  });
   it("arkusz bez poprawnej wartości nie zeruje lokalnej", () => {
     const noOrder = [variant("offset", "offset-a-", "", undefined)];
     const merged = mergeRemoteSubgroupsIntoRegistry(localRegistry(), noOrder, {
