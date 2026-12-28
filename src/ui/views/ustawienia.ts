@@ -5185,6 +5185,9 @@ export const UstawieniaView: View = {
 
         const materialInput = container.querySelector<HTMLInputElement>("#new-subgroup-material");
         const sizeInput = container.querySelector<HTMLInputElement>("#new-subgroup-size");
+        if (materialInput) materialInput.readOnly = false;
+        if (sizeInput) sizeInput.readOnly = false;
+        materialSizeWrapper.dataset.multiList = "";
         if (!showMaterialSize) {
           if (materialInput) materialInput.value = "";
           if (sizeInput) sizeInput.value = "";
@@ -5199,9 +5202,29 @@ export const UstawieniaView: View = {
           const existingVariant = getEffectiveVariantDefinitions().find(
             (v) => v.categoryId === chosenCatId && v.subcategoryPrefix === addPrefixSelect.value
           );
-          const existingOption = existingVariant?.materialSizeOptions?.[0];
-          if (materialInput) materialInput.value = existingOption?.material ?? "";
-          if (sizeInput) sizeInput.value = existingOption?.size ?? "";
+          const existingList = existingVariant?.materialSizeOptions ?? [];
+          const existingOption = existingList[0];
+          // D-252 E: lista z kilkoma materiałami jest tylko do odczytu (edycja w panelu kart).
+          const multi = existingList.length > 1;
+          if (materialInput) {
+            materialInput.value = multi
+              ? existingList
+                  .map((o) => o.material)
+                  .filter(Boolean)
+                  .join(", ")
+              : (existingOption?.material ?? "");
+            materialInput.readOnly = multi;
+          }
+          if (sizeInput) {
+            sizeInput.value = multi
+              ? existingList
+                  .map((o) => o.size)
+                  .filter(Boolean)
+                  .join(", ")
+              : (existingOption?.size ?? "");
+            sizeInput.readOnly = multi;
+          }
+          materialSizeWrapper.dataset.multiList = multi ? String(existingList.length) : "";
         }
         materialSizeWrapper.dataset.loadedFrom =
           showMaterialSize && !isCreatingNew ? addPrefixSelect.value : "";
@@ -7679,8 +7702,13 @@ export const UstawieniaView: View = {
       if (noteEl) {
         const show = materialSizeAvailable && !isNewSub;
         noteEl.hidden = !show;
+        const multiCount = container.querySelector<HTMLElement>(
+          "#new-subgroup-materialsize-wrapper"
+        )?.dataset.multiList;
         noteEl.textContent = show
-          ? `Zmiana obejmie wszystkie nakłady w „${prefixSelect?.selectedOptions[0]?.textContent?.trim() ?? ""}”.`
+          ? multiCount
+            ? `Materiałów do wyboru: ${multiCount}. Zmienisz w „Karty w kalkulatorze”.`
+            : `Zmiana obejmie wszystkie nakłady w „${prefixSelect?.selectedOptions[0]?.textContent?.trim() ?? ""}”.`
           : "";
       }
 
@@ -8906,6 +8934,15 @@ export const UstawieniaView: View = {
                 qtyValue,
                 prices
               );
+        // D-252 E: grupa z kilkoma materiałami zachowuje całą listę (edycja w panelu kart);
+        // pola kreatora jej nie skracają i nie dają fałszywego pytania o zmianę.
+        const groupMaterialList =
+          selectedPrefix === CUSTOM_PREFIX_VALUE
+            ? []
+            : (getEffectiveVariantDefinitions().find(
+                (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
+              )?.materialSizeOptions ?? []);
+        const keepMaterialList = groupMaterialList.length > 1;
         // D-252: klucz tej ilości należy do produktu z innym początkiem klucza (stare dane
         // „…-2” dzielą przestrzeń kluczy z „…-”): nic nie zapisujemy i nie pytamy o zmianę ceny.
         const ownedByCustom = (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id];
@@ -8944,9 +8981,7 @@ export const UstawieniaView: View = {
         if (isLiveExisting) {
           const storedPrice = prices[existingKey];
           const oldPrice = typeof storedPrice === "number" ? storedPrice : null;
-          const savedOption = getEffectiveVariantDefinitions().find(
-            (v) => v.categoryId === chosenCategoryId && v.subcategoryPrefix === chosenPrefix
-          )?.materialSizeOptions?.[0];
+          const savedOption = groupMaterialList[0];
           const decision = evaluateExistingPrice({
             oldPrice,
             newPrice: newVariantPrice,
@@ -8959,7 +8994,7 @@ export const UstawieniaView: View = {
               addPrefixSelect?.selectedOptions[0]?.textContent?.trim() ||
               chosenPrefix,
             changedFields: collectFieldChanges([
-              ...(isGenericCustomSubgroupTier
+              ...(isGenericCustomSubgroupTier && !keepMaterialList
                 ? [
                     {
                       name: "materiał",
@@ -9088,12 +9123,14 @@ export const UstawieniaView: View = {
           subgroupSortOrder:
             (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
               ?.sortOrder ?? existingDef?.subgroupSortOrder,
-          materialSizeOptions: isGenericCustomSubgroupTier
-            ? buildMaterialSizeOptionsFromInputs(
-                addSubgroupMaterialInput?.value ?? "",
-                addSubgroupSizeInput?.value ?? ""
-              )
-            : existingDef?.materialSizeOptions,
+          materialSizeOptions: keepMaterialList
+            ? groupMaterialList.map((o) => ({ ...o }))
+            : isGenericCustomSubgroupTier
+              ? buildMaterialSizeOptionsFromInputs(
+                  addSubgroupMaterialInput?.value ?? "",
+                  addSubgroupSizeInput?.value ?? ""
+                )
+              : existingDef?.materialSizeOptions,
           priceFormula: effectivePriceFormula,
         };
 

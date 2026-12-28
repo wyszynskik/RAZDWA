@@ -48,6 +48,8 @@ export interface ExistingProduct {
   scheme: AddItemScheme;
   material: string;
   size: string;
+  /** Pełna lista materiałów produktu (D-252 E); „material”/„size” to jej pierwszy wpis. */
+  materials: { material: string; size: string }[];
   /** false = cena liczona z innego produktu, nakładów nie dopisuje się ręcznie. */
   extendable: boolean;
   /** Nakłady z ceną > 0. */
@@ -109,6 +111,7 @@ export function listExistingProducts(
         scheme,
         material: option?.material ?? "",
         size: option?.size ?? "",
+        materials: (cluster[0]?.materialSizeOptions ?? []).map((o) => ({ ...o })),
         extendable: usesQuantityTable(scheme) && !cluster.some((d) => d.priceFormula),
         tiers: usesQuantityTable(scheme)
           ? collectTiersByKeyShape(

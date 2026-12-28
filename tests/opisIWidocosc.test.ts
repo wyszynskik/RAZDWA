@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  listExistingProducts,
   planAddItem,
   validateDraft,
   type AddItemCatalog,
@@ -122,5 +123,26 @@ describe("dopisanie nakładu (D-252 C i D)", () => {
       { prices: {}, definitions: [], subgroups: {} }
     );
     expect(p.changes[0].definition.legend).toBe("Opis");
+  });
+});
+
+describe("lista materiałów przy dopisywaniu nakładu (D-252 E)", () => {
+  const three = [
+    { material: "Kreda", size: "A4" },
+    { material: "Offset", size: "A4" },
+    { material: "Biały", size: "A5" },
+  ];
+  it("okno nie skraca listy: nowy nakład dostaje całą, dotychczasowe bez zmian", () => {
+    const c = catalog([
+      tier(100, { materialSizeOptions: three }),
+      tier(500, { materialSizeOptions: three }),
+    ]);
+    const p = plan({ material: "Inny", size: "A3" }, c);
+    expect(p.changes[0].definition.materialSizeOptions).toEqual(three);
+    expect(p.siblings).toEqual([]);
+  });
+  it("lista produktu jest dostępna w opisie istniejącego produktu", () => {
+    const c = catalog([tier(100, { materialSizeOptions: three })]);
+    expect(listExistingProducts(c, rules)[0].materials).toEqual(three);
   });
 });

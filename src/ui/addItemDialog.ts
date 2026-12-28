@@ -645,6 +645,14 @@ export function openAddItemDialog(
     if (product) {
       content.push(
         el("p", { class: "add-item-target" }, "Produkt: ", el("strong", {}, product.name)),
+        // D-252 E: kilka materiałów produkt ma wpisane w panelu kart — tu tylko do odczytu.
+        product.materials.length > 1 &&
+          note(
+            "info",
+            `Materiały do wyboru: ${product.materials
+              .map((m) => [m.material, m.size].filter(Boolean).join(" "))
+              .join("; ")}. Zmienisz w „Karty w kalkulatorze”.`
+          ),
         existingTiersTable(product)
       );
     } else {
