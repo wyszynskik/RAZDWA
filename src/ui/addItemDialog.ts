@@ -190,6 +190,10 @@ export function openAddItemDialog(
   const buildPlan = (): AddItemPlan =>
     planAddItem(data.draft, check().values, port.getCatalog(), rules, new Date().toISOString());
 
+  /** Wszystko, co pokazał krok 3 — zapis ma dotyczyć dokładnie tego. */
+  const reviewFingerprint = (plan: AddItemPlan): string =>
+    JSON.stringify([planFingerprint(plan), port.otherChanges()]);
+
   function hasTypedData(): boolean {
     const d = data.draft;
     const named = d.existingPrefix === null && d.name.trim() !== "";
@@ -829,6 +833,7 @@ export function openAddItemDialog(
   function renderReview(): void {
     if (!check().ok) return goTo(2);
     const plan = buildPlan();
+    const shown = reviewFingerprint(plan);
     const hasChanged = plan.changes.some((c) => c.kind === "change");
     const reasonId = "add-item-save-reason";
 
@@ -838,7 +843,7 @@ export function openAddItemDialog(
       ? describeTierWarnings(currentProduct()?.tiers ?? [], check().values.tiers, description.unit)
       : [];
 
-    const saveBtn = button("Zapisz w cenniku", "btn-success", () => void submit(plan));
+    const saveBtn = button("Zapisz w cenniku", "btn-success", () => void submit(shown));
     saveBtn.setAttribute("aria-describedby", reasonId);
     const reason = el("p", { id: reasonId, class: "add-item-reason", role: "status" });
     const refreshSave = (): void => {
@@ -874,6 +879,11 @@ export function openAddItemDialog(
               .join(", ")}`
           ),
         ...warnings.map((text) => note("warn", text)),
+        plan.siblings.length > 0 &&
+          note(
+            "warn",
+            "Pozostałe nakłady tego produktu dostaną ten sam sposób liczenia, materiał i rozmiar. Ich ceny się nie zmienią."
+          ),
         hasChanged &&
           el(
             "label",
@@ -919,7 +929,20 @@ export function openAddItemDialog(
     title.focus();
   }
 
-  async function submit(shown: AddItemPlan): Promise<void> {
+  /** Produkt zniknął z cennika (np. usunięty na drugiej karcie) — nakłady zostają w tabeli. */
+  function productGone(): void {
+    stepNote = {
+      kind: "warn",
+      text: "Tego produktu nie ma już w cenniku. Wybierz jeszcze raz, co chcesz dodać.",
+    };
+    data.draft.existingPrefix = null;
+    data.draft.name = "";
+    data.choiceId = currentChoice().id;
+    data.draft.scheme = currentChoice().calcScheme;
+    goTo(1);
+  }
+
+  async function submit(shown: string): Promise<void> {
     if (busy || applied) return;
     busy = true;
     renderSaving();
@@ -936,8 +959,9 @@ export function openAddItemDialog(
           "Arkusz ma nowszą wersję cennika. Zamknij okno, użyj „Pobierz ceny z arkusza” i otwórz je ponownie. Wpisane dane zostaną."
         );
       }
+      if (data.draft.existingPrefix !== null && !currentProduct()) return productGone();
       const fresh = buildPlan();
-      if (planFingerprint(fresh) !== planFingerprint(shown)) {
+      if (reviewFingerprint(fresh) !== shown) {
         return backToReview(
           "warn",
           "Cennik zmienił się w międzyczasie. Sprawdź listę jeszcze raz."
@@ -967,7 +991,15 @@ export function openAddItemDialog(
   }
 
   async function retry(): Promise<void> {
-    if (busy) return;
+    if (busy || !applied) return;
+    const { prices } = port.getCatalog();
+    if (applied.changes.some((c) => prices[c.key] !== c.price)) {
+      // Cennik podmieniono w tle (np. pobrany z arkusza na drugiej karcie): sam zapis
+      // zgłosiłby sukces bez tych cen, więc listę trzeba pokazać i zatwierdzić od nowa.
+      applied = null;
+      if (data.draft.existingPrefix !== null && !currentProduct()) return productGone();
+      return backToReview("warn", "Cennik zmienił się w międzyczasie. Sprawdź listę jeszcze raz.");
+    }
     busy = true;
     renderSaving();
     try {

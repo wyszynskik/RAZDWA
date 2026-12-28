@@ -270,6 +270,23 @@ describe("planAddItem — inna drukarnia", () => {
     expect(planFingerprint(a)).not.toBe(planFingerprint(plan(d("2"), catalog)));
     expect(planFingerprint(a)).toBe(planFingerprint(plan(d("1"), catalog)));
   });
+  it("nazwa zajęta przez produkt o zmienionej nazwie nie trafia w cudze nakłady", () => {
+    const base = saved();
+    const old: AddItemCatalog = {
+      ...base,
+      prices: { ...base.prices, "stempel-datownik-maly-210kpl": 900 },
+      subgroups: { "stempel-datownik-maly-": { label: "Datownik premium", sortOrder: 7 } },
+    };
+    const p = plan(draft({ rows: twoTiers }), old);
+    expect(p.changes.map((c) => [c.kind, c.key])).toEqual([
+      ["add", "stempel-datownik-maly-2-10kpl"],
+      ["add", "stempel-datownik-maly-2-50kpl"],
+    ]);
+    const third = overlayPlan(old, p);
+    third.subgroups["stempel-datownik-maly-2-"].label = "Datownik drugi";
+    expect(plan(draft({ rows: twoTiers }), third).prefix).toBe("stempel-datownik-maly-3-");
+  });
+
   it("produkt o tej samej nazwie jest rozpoznany mimo zapisu", () => {
     const products = listExistingProducts(saved(), rules);
     expect(findProductByName(products, "datownik  MALY")?.prefix).toBe("stempel-datownik-maly-");

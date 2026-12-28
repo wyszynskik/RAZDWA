@@ -115,6 +115,27 @@ export function findProductByName(
   return target ? (products.find((p) => slugifyKeySegment(p.name) === target) ?? null) : null;
 }
 
+/**
+ * Wolny początek klucza dla nowego produktu, zawsze z „-” na końcu. Wspólna funkcja
+ * przy zajętej nazwie zwraca „…-2” bez kreski, a wtedy nakład 100 daje klucz „…-2100”,
+ * czyli nakład 2100 innego produktu.
+ */
+function uniqueProductPrefix(
+  keyPrefix: string,
+  name: string,
+  catalog: Pick<AddItemCatalog, "prices" | "subgroups">
+): string {
+  const taken = Object.keys(catalog.subgroups).flatMap((p) => [p, p.replace(/-$/, "")]);
+  return normalizePricePrefix(
+    buildUniqueSubgroupPrefix(
+      keyPrefix,
+      name,
+      catalog.prices,
+      Object.fromEntries(taken.map((p) => [p, true]))
+    )
+  );
+}
+
 export function planAddItem(
   draft: AddItemDraft,
   values: DraftValues,
@@ -125,9 +146,7 @@ export function planAddItem(
   const { categoryId } = rules;
   const isNew = draft.existingPrefix === null;
   const name = draft.name.trim();
-  const prefix =
-    draft.existingPrefix ??
-    buildUniqueSubgroupPrefix(rules.keyPrefix, name, catalog.prices, catalog.subgroups);
+  const prefix = draft.existingPrefix ?? uniqueProductPrefix(rules.keyPrefix, name, catalog);
   const newSubgroup = isNew ? rules.createSubgroup(prefix, name) : null;
   const subgroup = newSubgroup ?? catalog.subgroups[prefix];
   const cluster = catalog.definitions.filter((d) => d.subcategoryPrefix === prefix);
@@ -229,6 +248,7 @@ export function planFingerprint(plan: AddItemPlan): string {
     plan.newSubgroup?.label ?? null,
     plan.scheme,
     plan.changes.map((c) => [c.key, c.oldPrice, c.price]),
+    plan.siblings.map((d) => [d.key, d.calcScheme, d.materialSizeOptions]),
   ]);
 }
 

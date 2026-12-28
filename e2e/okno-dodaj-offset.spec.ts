@@ -269,6 +269,70 @@ test("brak sieci: zapis lokalny, ponowienie tylko zapisuje; podwójny klik = jed
   expect(await readOffsetCatalog(page)).toEqual(before);
 });
 
+/** Druga karta przeglądarki: zmienia zapisany cennik i wysyła zdarzenie storage. */
+const changeInOtherTab = (page: Page, edit: "drop-offset" | "dirty"): Promise<void> =>
+  page.evaluate((mode) => {
+    if (mode === "dirty") {
+      localStorage.setItem("razdwa_config_dirty_at", "2026-01-01T00:00:00.000Z");
+    } else {
+      const all = JSON.parse(localStorage.getItem("razdwa_prices") ?? "{}");
+      const prices = all.defaultPrices ?? all;
+      for (const key of Object.keys(prices)) if (key.startsWith("offset-")) delete prices[key];
+      localStorage.setItem("razdwa_prices", JSON.stringify(all));
+      localStorage.setItem("razdwa_variants", "[]");
+      localStorage.setItem("razdwa_price_subgroups", "{}");
+    }
+    window.dispatchEvent(new StorageEvent("storage", { key: "razdwa_prices" }));
+  }, edit);
+
+test("cennik podmieniony na drugiej karcie przed ponowieniem: sukces oznacza komplet cen", async ({
+  page,
+}) => {
+  const gas = await installGasStub(page, { save: "network" });
+  await openOffsetSettings(page);
+  const dialog = await openWindow(page);
+  await fillProduct(dialog, "Teczki próbne", TIERS.slice(0, 2));
+  await next(dialog);
+  await save(dialog);
+  await expect(dialog).toContainText("jeszcze nie w arkuszu");
+  await changeInOtherTab(page, "drop-offset");
+  gas.save = "ok";
+  await dialog.getByRole("button", { name: "Spróbuj ponownie" }).click();
+  await expect(dialog).toContainText("✓ Zapisane. 2 ceny w OFFSET.");
+  const catalog = await readOffsetCatalog(page);
+  expect(Object.values(catalog.prices).sort()).toEqual([180, 90]);
+  expect(catalog.variants).toHaveLength(2);
+});
+
+test("zmiana z drugiej karty przed zapisem jest najpierw pokazana", async ({ page }) => {
+  const gas = await installGasStub(page);
+  await openOffsetSettings(page);
+  const dialog = await openWindow(page);
+  await fillProduct(dialog, "Teczki próbne", TIERS.slice(0, 2));
+  await next(dialog);
+  await changeInOtherTab(page, "dirty");
+  await save(dialog);
+  await expect(dialog).toContainText("Cennik zmienił się w międzyczasie.");
+  await expect(dialog).toContainText("Zapiszą się też wcześniejsze zmiany");
+  expect(gas.saves).toHaveLength(0);
+});
+
+test("produkt usunięty na drugiej karcie: nic nie zapisano, nakłady zostają", async ({ page }) => {
+  await installGasStub(page);
+  await openOffsetSettings(page);
+  await addProduct(page, "Teczki próbne", TIERS.slice(0, 2));
+  const dialog = await openWindow(page);
+  await choose(dialog, "Nowe nakłady do produktu");
+  await fillTiers(dialog, [["500", "300"]]);
+  await next(dialog);
+  await changeInOtherTab(page, "drop-offset");
+  await save(dialog);
+  await expect(dialog).toContainText("Tego produktu nie ma już w cenniku.");
+  expect((await readOffsetCatalog(page)).variants).toEqual([]);
+  await next(dialog);
+  await expect(dialog.locator("#add-item-price-0")).toHaveValue("300");
+});
+
 test("wygasła sesja: okno się zamyka, zmiany zostają lokalnie", async ({ page }) => {
   await installGasStub(page, { save: "unauthorized" });
   await openOffsetSettings(page);

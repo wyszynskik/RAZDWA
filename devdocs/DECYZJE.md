@@ -30,12 +30,13 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Jak dodać kolejną kategorię:** (1) kategoria jest w `BASE_PRICE_CATEGORIES` i `CATEGORY_REGISTRY`, a jej podgrupy renderuje wspólny mechanizm kart (`getRenderableProducts`); (2) dopisz wpis w `ADD_ITEM_CATEGORIES`, przycisk pojawi się sam; (3) dopisz produkt tej kategorii do `e2e/okno-dodaj-zgodnosc.spec.ts` (okno ma zapisać to samo co kreator). Kategoria, która czyta ceny własnym formularzem albo zakresami m², wymaga najpierw nowego sposobu dodawania w silniku.
 - **Ten sam wynik co kreator:** klucze, ceny, definicje, `sortOrder`, podgrupy i nazwy są identyczne (test zgodności dla trzech sposobów liczenia i dopisywania).
 - **Zmiana istniejącej ceny:** okno pokazuje „teraz … → będzie …” i wymaga zaznaczenia „Tak, zmień te ceny”. Jeśli cennik zmieni się między pokazaniem listy a kliknięciem, okno wraca do listy i zeruje zgodę. Materiału i rozmiaru istniejącego produktu okno nie zmienia.
+- **Zajęta nazwa po zmianie nazwy produktu:** okno daje nowemu produktowi początek klucza `…-2-` (kreator: `…-2`, przez co nakład 100 miałby klucz nakładu 2100 innego produktu). To jedyna różnica w kluczach; kreator czeka na osobną poprawkę.
 - **Próba ceny:** liczy ją ta sama droga co kartę w kalkulatorze (`getRenderableProducts` z podanym cennikiem, `computeCartResult`, `evaluatePriceMinimum`), bez zapisu.
 - **Zapis:** jedna funkcja `saveCatalog()` w `ustawienia.ts` dla przycisku „Zapisz cennik” i dla okna; zwraca `SaveCatalogOutcome`. „Spróbuj ponownie” tylko ponawia zapis, listy nie nakłada drugi raz. Gdy arkusz ma nowszą wersję, okno niczego nie nakłada i zachowuje wpisane dane (do odświeżenia strony). Razem z oknem zapisują się inne niezapisane zmiany, więc okno je wymienia.
 - **Poprawka kreatora przy okazji:** „Nowa, niezależna podkategoria…” zaczyna z pustym materiałem i rozmiarem; wcześniej brała po cichu wartości poprzedniej podgrupy. Kolejny próg tej samej podgrupy nadal je pamięta.
 - **Bez zmian:** schemat danych, klucze, kwoty, GAS, tabela cennika.
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
-- **Powiązane:** D-101, D-102, D-110, D-235, D-237, D-242, D-246, D-249.
+- **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
 ### D-251 CAD Upload rozpoznaje formaty dodane w Ustawieniach (szerokość + długość + stawki)
 

@@ -12279,7 +12279,10 @@ export const UstawieniaView: View = {
         };
       }
       const result = computeCartResult(product, qty, false);
-      if (!result) return { total: null, note: "Brak ceny dla tej ilości." };
+      // Karta pokazuje „—” także wtedy, gdy kwota zaokrągla się do zera (D-102).
+      if (!result || result.totalPrice <= 0) {
+        return { total: null, note: "Brak ceny dla tej ilości." };
+      }
       const violation = evaluatePriceMinimum(categoryId, result.totalPrice);
       return {
         total: result.totalPrice,
@@ -12320,9 +12323,12 @@ export const UstawieniaView: View = {
         );
       }
       for (const key of drafts.keys()) {
-        if (listed.has(key)) continue;
+        // Nowa pozycja jest już na liście razem z ceną.
+        if (listed.has(key) && !savedDefs.has(key)) continue;
         listed.add(key);
-        items.push(`${describeKey(key)}: zmieniony opis`);
+        items.push(
+          `${describeKey(key)}: zmienione dane (nazwa, opis, materiał lub sposób liczenia)`
+        );
       }
       for (const key of new Set([...Object.keys(savedLabels), ...Object.keys(customPriceLabels)])) {
         if (listed.has(key) || savedLabels[key] === customPriceLabels[key]) continue;
