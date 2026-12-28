@@ -5162,7 +5162,14 @@ export const UstawieniaView: View = {
         if (!showMaterialSize) {
           if (materialInput) materialInput.value = "";
           if (sizeInput) sizeInput.value = "";
-        } else if (!isCreatingNew) {
+        } else if (isCreatingNew) {
+          // Po istniejącej podgrupie pola trzymają JEJ materiał i rozmiar — nowa
+          // podgrupa ma zacząć od pustych. Wpisane już dla nowej zostają.
+          if (materialSizeWrapper.dataset.loadedFrom) {
+            if (materialInput) materialInput.value = "";
+            if (sizeInput) sizeInput.value = "";
+          }
+        } else {
           const existingVariant = getEffectiveVariantDefinitions().find(
             (v) => v.categoryId === chosenCatId && v.subcategoryPrefix === addPrefixSelect.value
           );
@@ -5170,6 +5177,8 @@ export const UstawieniaView: View = {
           if (materialInput) materialInput.value = existingOption?.material ?? "";
           if (sizeInput) sizeInput.value = existingOption?.size ?? "";
         }
+        materialSizeWrapper.dataset.loadedFrom =
+          showMaterialSize && !isCreatingNew ? addPrefixSelect.value : "";
         syncSubgroupMaterialSizeLists(container, chosenCatId, showMaterialSize);
         const panelEl = container.querySelector<HTMLElement>("#new-variant-panel");
         if (panelEl) {
