@@ -12,8 +12,8 @@ describe("Introligatornia: nazwy usług (D-255, C1)", () => {
   });
 
   it("serviceName z wyceny (koszyk/PDF/zamówienie) ma poprawne litery", () => {
-    expect(quoteIntroligatornia({ serviceId: "gilotyna", qty: 100 }).serviceName).toBe(
-      "Cięcie na gilotynie"
-    );
+    expect(
+      quoteIntroligatornia({ serviceId: "gilotyna", qty: 100, express: false }).serviceName
+    ).toBe("Cięcie na gilotynie");
   });
 });

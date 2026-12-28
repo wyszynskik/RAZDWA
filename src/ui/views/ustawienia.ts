@@ -10698,6 +10698,17 @@ export const UstawieniaView: View = {
     refreshSurchargeMismatchWarning();
     refreshSurchargeList();
 
+    // Cennik pobrany z arkusza PO otwarciu ekranu (nowy komputer, synchronizacja w tle):
+    // lista i select dopłat czytają rejestr, więc wystarczy je odświeżyć. Pola formularzy
+    // i niezapisane zmiany tabeli zostają; otwarty formularz edycji dopłaty nie jest
+    // przerysowywany (zgubiłby wpisane wartości).
+    ctx?.on?.("prices-updated", () => {
+      if (!container.isConnected) return;
+      refreshDeleteSurchargeSelect();
+      refreshSurchargeMismatchWarning();
+      if (editingSurchargeId === null && editingPriceMinimumId === null) refreshSurchargeList();
+    });
+
     container.querySelector("#btn-add-surcharge")?.addEventListener("click", () => {
       if (!flushOrReport()) return;
       const name = (surchargeNameInput?.value ?? "").trim();

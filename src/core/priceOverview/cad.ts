@@ -16,7 +16,7 @@ export const DRUK_CAD_STATIC_FORMATS = ["A0p", "A0", "A1p", "A1", "A2", "A3", "R
 /** Wartości #cad-mode z docs/categories/druk-cad.html. */
 export const DRUK_CAD_MODES = ["bw", "color"] as const;
 /** Wartości #cad-fold-format z docs/categories/druk-cad.html. */
-export const DRUK_CAD_FOLD_FORMATS = ["A0+", "A0", "A1", "A2", "A3", "A3-poprzeczne"];
+export const DRUK_CAD_FOLD_FORMATS = ["A0+", "A0", "A1+", "A1", "A2", "A3", "A3-poprzeczne"];
 
 type Mode = (typeof DRUK_CAD_MODES)[number];
 
@@ -25,6 +25,7 @@ const MODE_TITLE: Record<Mode, string> = { bw: "Czarno-biały", color: "Kolorowy
 /** Jak w widoku Druku CAD (normalizeFoldFormat): wartość z listy składania → format z cennika. */
 function foldFormatKey(value: string): string {
   if (value === "A0+") return "A0p";
+  if (value === "A1+") return "A1p";
   if (value === "A3-poprzeczne") return "A3L";
   return value;
 }

@@ -250,6 +250,7 @@ export const DrukCADView: View = {
 
     const normalizeFoldFormat = (format: string): string => {
       if (format === "A0+") return "A0p";
+      if (format === "A1+") return "A1p";
       if (format === "A3-poprzeczne") return "A3L";
       return format;
     };
