@@ -65,6 +65,7 @@ import {
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
+import { inheritedVisibility, pickProductLegend } from "../../core/productFields";
 import {
   describeExistingPriceRefusal,
   collectFieldChanges,
@@ -8987,6 +8988,17 @@ export const UstawieniaView: View = {
             getVariantDefinitions().find((v) => v.key === newKey))
           : undefined;
         const _now = new Date().toISOString();
+        // D-252: opis i widoczność są cechami produktu — nowy nakład dziedziczy oba od
+        // pozostałych nakładów tej podgrupy (ukryty produkt nie odkrywa się sam).
+        const otherTiers =
+          useQtyMode && isGenericCustomSubgroupTier
+            ? getEffectiveVariantDefinitions().filter(
+                (v) =>
+                  v.categoryId === chosenCategoryId &&
+                  v.subcategoryPrefix === chosenPrefix &&
+                  v.key !== newKey
+              )
+            : [];
         const _variantDef: VariantDefinition = {
           key: newKey,
           categoryId: chosenCategoryId,
@@ -9009,9 +9021,15 @@ export const UstawieniaView: View = {
                   qtyValue,
                   getPriceLabel(newKey)
                 ),
-          legend: legendText || (isLiveExisting ? (savedDef?.legend ?? "") : ""),
+          legend:
+            legendText ||
+            (isLiveExisting ? (savedDef?.legend ?? "") : "") ||
+            pickProductLegend(otherTiers, chosenPrefix),
           visibleInSettings: true,
-          visibleInCalculator: true,
+          visibleInCalculator:
+            otherTiers.length > 0
+              ? inheritedVisibility(otherTiers)
+              : existingDef?.visibleInCalculator !== false,
           sortOrder:
             existingDef?.sortOrder ??
             nextVariantSortOrderInSubgroup(chosenCategoryId, chosenPrefix, [
@@ -9094,6 +9112,8 @@ export const UstawieniaView: View = {
             ...v,
             calcScheme: _variantDef.calcScheme,
             priceFormula: _variantDef.priceFormula,
+            // D-252: wpisany opis obowiązuje cały produkt; puste pole nic nie zmienia.
+            ...(useQtyMode && legendText ? { legend: legendText } : {}),
           }));
           for (const updated of updatedSiblings) {
             _draftVariantDefs = _draftVariantDefs

@@ -15,6 +15,8 @@ export interface AddItemDraft {
   rows: TableRowInput[];
   /** Cena dla sposobów bez tabeli nakładów. */
   price: string;
+  /** Opis pod nazwą: wpisany obowiązuje cały produkt, pusty = bez zmian (D-252). */
+  legend?: string;
 }
 
 export interface DraftError {

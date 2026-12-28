@@ -44,6 +44,7 @@ import {
   type VariantPriceFormula,
 } from "../services/priceService";
 import { getDefaultPricesMap } from "./compat";
+import { pickProductLegend } from "./productFields";
 import { isQtyTieredSubgroupCategory, MATERIAL_ASSIGNMENT_PREFIX } from "./variantKeys";
 import type { OrphanedPriceKey } from "./orphanedPriceKeys";
 
@@ -413,7 +414,7 @@ export function classifyVariantsIntoProducts(
           subcategoryPrefix,
           subgroupLabel: clusterVariants[0].subgroupLabel || "",
           label: clusterVariants[0].label || clusterVariants[0].subgroupLabel || "",
-          legend: clusterVariants[0].legend || "",
+          legend: pickProductLegend(clusterVariants, subcategoryPrefix),
           calcType: "interpolated",
           status: "published",
           visibleInCalculator: clusterVariants[0].visibleInCalculator !== false,

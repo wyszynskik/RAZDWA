@@ -6,6 +6,7 @@
 import type { VariantDefinition } from "../../services/priceService";
 import { buildTombstoneKey } from "../tombstones";
 import { buildUniqueSubgroupPrefix, normalizePricePrefix, slugifyKeySegment } from "../variantKeys";
+import { inheritedVisibility, pickProductLegend } from "../productFields";
 import { findForeignKeyOwner } from "./keyOwner";
 import { usesQuantityTable, type AddItemScheme } from "./description";
 import type { PriceTier } from "./neighbourWarning";
@@ -150,6 +151,10 @@ export function planAddItem(
     ? rules.materialSizeOptions(draft.material, draft.size)
     : cluster[0]?.materialSizeOptions;
   const priceFormula = isNew ? undefined : cluster[0]?.priceFormula;
+  // D-252: jeden opis i jedna widoczność na produkt — nowy nakład dziedziczy oba.
+  const typedLegend = (draft.legend ?? "").trim();
+  const productLegend = typedLegend || pickProductLegend(cluster, prefix);
+  const visibleInCalculator = inheritedVisibility(cluster);
 
   const entries: Array<{ key: string; qty: number | null; price: number }> = usesQuantityTable(
     scheme
@@ -193,9 +198,11 @@ export function planAddItem(
       subcategoryPrefix: prefix,
       subgroupLabel: subgroup?.label ?? saved?.subgroupLabel ?? "",
       label,
-      legend: live ? (saved?.legend ?? "") : "",
+      legend: usesQuantityTable(scheme)
+        ? productLegend
+        : typedLegend || (live ? (saved?.legend ?? "") : ""),
       visibleInSettings: true,
-      visibleInCalculator: true,
+      visibleInCalculator,
       sortOrder: saved?.sortOrder ?? rules.nextSortOrder(prefix, working),
       createdAt: saved?.createdAt ?? now,
       updatedAt: now,
@@ -227,9 +234,16 @@ export function planAddItem(
           .filter(
             (d) =>
               d.calcScheme !== scheme ||
-              JSON.stringify(d.materialSizeOptions) !== JSON.stringify(materialSizeOptions)
+              JSON.stringify(d.materialSizeOptions) !== JSON.stringify(materialSizeOptions) ||
+              (typedLegend !== "" && d.legend !== typedLegend)
           )
-          .map((d) => ({ ...d, calcScheme: scheme, materialSizeOptions, updatedAt: now }));
+          .map((d) => ({
+            ...d,
+            calcScheme: scheme,
+            materialSizeOptions,
+            ...(typedLegend !== "" ? { legend: typedLegend } : {}),
+            updatedAt: now,
+          }));
 
   return {
     prefix,
