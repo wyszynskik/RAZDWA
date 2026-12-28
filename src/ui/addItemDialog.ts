@@ -26,6 +26,7 @@ import {
   parseQuantityInput,
   planAddItem,
   planFingerprint,
+  usesNamedItems,
   usesQuantityTable,
   validateDraft,
   type AddItemCatalog,
@@ -60,6 +61,12 @@ export interface AddItemPort {
   /** Bieżący cennik razem z niezapisanymi zmianami. */
   getCatalog(): AddItemCatalog;
   nameProblem(name: string): string | null;
+  /** Reguły kategorii dla całego nowego produktu (np. papier spoza formularza). */
+  draftProblem(draft: AddItemDraft): DraftError | null;
+  /** Podpowiedzi do pól materiału i rozmiaru; pole przyjmuje też inny tekst. */
+  suggestions?: Partial<Record<"material" | "size", { value: string; label: string }[]>>;
+  /** Przejście do zwykłego formularza kreatora z tym, co już wpisano; brak = bez przycisku. */
+  usePlainForm?(draft: AddItemDraft): void;
   describePlacement(draft: AddItemDraft): string;
   preview(plan: AddItemPlan, qty: number): AddItemPreview;
   /** Inne zmiany, które ten sam zapis wyśle do arkusza. */
@@ -184,12 +191,22 @@ export function openAddItemDialog(
     description.choices.find((c) => c.id === data.choiceId) ??
     description.choices.find((c) => usesQuantityTable(c.calcScheme)) ??
     description.choices[0];
+  const namedItems = (): boolean => usesNamedItems(data.draft.scheme);
+  /** Jeden sposób i nic do dopisania: krok wyboru byłby pustym kliknięciem. */
+  const skipsChoice = (): boolean =>
+    description.choices.length === 1 && !products().some((p) => p.extendable);
+  const stepText = (step: 1 | 2 | 3): string =>
+    `${port.categoryLabel} · krok ${skipsChoice() ? `${step - 1} z 2` : `${step} z 3`}`;
   const currentProduct = (): ExistingProduct | null =>
     data.draft.existingPrefix === null
       ? null
       : (products().find((p) => p.prefix === data.draft.existingPrefix) ?? null);
   const check = (): ReturnType<typeof validateDraft> =>
-    validateDraft(data.draft, { unit: description.unit, nameProblem: port.nameProblem });
+    validateDraft(data.draft, {
+      unit: description.unit,
+      nameProblem: port.nameProblem,
+      draftProblem: port.draftProblem,
+    });
   const buildPlan = (): AddItemPlan =>
     planAddItem(data.draft, check().values, port.getCatalog(), rules, new Date().toISOString());
 
@@ -287,10 +304,23 @@ export function openAddItemDialog(
   }
 
   function render(): void {
+    if (data.step === 1 && skipsChoice()) data.step = 2;
     if (data.step === 1) renderChoice();
     else if (data.step === 2) renderForm();
     else renderReview();
   }
+
+  const plainFormButton = (): HTMLButtonElement | null =>
+    port.usePlainForm
+      ? button("Zwykły formularz", "btn-secondary add-item-plain", () => {
+          const { draft } = data;
+          closeNow(false);
+          port.usePlainForm?.(draft);
+        })
+      : null;
+
+  const footerButtons = (...items: Array<HTMLElement | null>): void =>
+    footer.replaceChildren(...items.filter((n): n is HTMLElement => n !== null));
 
   const takeNote = (): HTMLElement | null => {
     const shown = stepNote ? note(stepNote.kind, stepNote.text) : null;
@@ -361,15 +391,12 @@ export function openAddItemDialog(
       extendable.length > 0 && option(EXTEND, description.extend.title, description.extend.help)
     );
     select(data.choiceId);
-    setView(
-      "Co chcesz dodać?",
-      `${port.categoryLabel} · krok 1 z 3`,
-      [takeNote(), fieldset, pickerField],
-      () =>
-        footer.replaceChildren(
-          button("Anuluj", "btn-secondary", () => requestClose()),
-          button("Dalej", "btn-primary", () => goTo(2))
-        )
+    setView("Co chcesz dodać?", stepText(1), [takeNote(), fieldset, pickerField], () =>
+      footerButtons(
+        plainFormButton(),
+        button("Anuluj", "btn-secondary", () => requestClose()),
+        button("Dalej", "btn-primary", () => goTo(2))
+      )
     );
   }
 
@@ -464,9 +491,12 @@ export function openAddItemDialog(
         };
         const qty = textInput(`qty-${index}`, row.qty, change("qty"));
         const price = textInput(`price-${index}`, row.price, change("price"));
-        qty.inputMode = "numeric";
+        if (!namedItems()) qty.inputMode = "numeric";
         price.inputMode = "decimal";
-        qty.setAttribute("aria-label", `Ilość, wiersz ${index + 1}`);
+        qty.setAttribute(
+          "aria-label",
+          `${namedItems() ? "Nazwa pozycji" : "Ilość"}, wiersz ${index + 1}`
+        );
         price.setAttribute(
           "aria-label",
           `${choicePriceLabel(currentChoice(), forms)}, wiersz ${index + 1}`
@@ -498,7 +528,7 @@ export function openAddItemDialog(
           {},
           el("td", {}, qty, errorSlot(`qty-${index}`)),
           el("td", {}, price, errorSlot(`price-${index}`)),
-          el("td", { class: "add-item-unit", "data-unit": String(index) }, "—"),
+          !namedItems() && el("td", { class: "add-item-unit", "data-unit": String(index) }, "—"),
           el("td", { class: "add-item-remove-cell" }, remove)
         );
       })
@@ -546,7 +576,7 @@ export function openAddItemDialog(
     focusField(`qty-${before.length}`);
   }
 
-  function field(id: string, label: string, input: HTMLElement): HTMLElement {
+  function field(id: string, label: string, input: Node): HTMLElement {
     return el(
       "div",
       { class: "add-item-field" },
@@ -554,6 +584,22 @@ export function openAddItemDialog(
       input,
       errorSlot(id)
     );
+  }
+
+  function withSuggestions(key: "material" | "size", input: HTMLInputElement): Node {
+    const options = port.suggestions?.[key];
+    if (!options?.length) return input;
+    input.setAttribute("list", `add-item-list-${key}`);
+    const wrap = document.createDocumentFragment();
+    wrap.append(
+      input,
+      el(
+        "datalist",
+        { id: `add-item-list-${key}` },
+        ...options.map((o) => el("option", { value: o.value }, o.label))
+      )
+    );
+    return wrap;
   }
 
   function existingTiersTable(product: ExistingProduct): HTMLElement {
@@ -592,9 +638,11 @@ export function openAddItemDialog(
     const canExtend = product.extendable && usesQuantityTable(data.draft.scheme);
     const text = canExtend
       ? "Taki produkt już jest. Dopisać do niego nakłady?"
-      : product.scheme === data.draft.scheme
-        ? "Taki produkt już jest. Wpisz inną nazwę."
-        : "Taki produkt już jest i ma inny sposób liczenia ceny. Wpisz inną nazwę.";
+      : namedItems()
+        ? "Taka grupa już jest. Wpisz inną nazwę albo wybierz ją z listy w Ustawieniach i dopisz pozycję."
+        : product.scheme === data.draft.scheme
+          ? "Taki produkt już jest. Wpisz inną nazwę."
+          : "Taki produkt już jest i ma inny sposób liczenia ceny. Wpisz inną nazwę.";
     const rename = button("Zmień nazwę", "btn-secondary", () => {
       nameClash = null;
       renderForm();
@@ -667,20 +715,24 @@ export function openAddItemDialog(
               field(
                 key,
                 label,
-                textInput(key, draft[key], (v) => {
-                  draft[key] = v;
-                })
+                withSuggestions(
+                  key,
+                  textInput(key, draft[key], (v) => {
+                    draft[key] = v;
+                  })
+                )
               ),
             ]
           : [];
       });
       content.push(
-        field("name", "Nazwa produktu", name),
+        field("name", namedItems() ? "Nazwa grupy" : "Nazwa produktu", name),
         extras.length > 0 && el("div", { class: "add-item-pair" }, ...extras)
       );
     }
 
-    if (usesQuantityTable(draft.scheme)) {
+    if (usesQuantityTable(draft.scheme) || namedItems()) {
+      const named = namedItems();
       const tbody = el("tbody", { id: "add-item-rows" });
       renderRows(tbody);
       content.push(
@@ -694,9 +746,9 @@ export function openAddItemDialog(
             el(
               "tr",
               {},
-              el("th", { scope: "col" }, `Ilość (${description.unit})`),
+              el("th", { scope: "col" }, named ? "Nazwa pozycji" : `Ilość (${description.unit})`),
               el("th", { scope: "col" }, choicePriceLabel(choice, forms)),
-              el("th", { scope: "col" }, `Cena ${forms.oneOf}`),
+              !named && el("th", { scope: "col" }, `Cena ${forms.oneOf}`),
               el("th", { scope: "col" }, el("span", { class: "add-item-sr" }, "Usuń"))
             )
           ),
@@ -705,15 +757,15 @@ export function openAddItemDialog(
         el(
           "div",
           { class: "add-item-table-actions" },
-          button("+ Dodaj nakład", "btn-secondary", addRow),
+          button(named ? "+ Dodaj pozycję" : "+ Dodaj nakład", "btn-secondary", addRow),
           el(
             "span",
             { class: "add-item-help" },
-            "Możesz wkleić dwie kolumny z arkusza: ilość i cenę."
+            `Możesz wkleić dwie kolumny z arkusza: ${named ? "nazwę" : "ilość"} i cenę.`
           )
         ),
         el("div", { id: "add-item-paste-info", role: "status" }),
-        el("div", { id: "add-item-warnings", role: "status" })
+        !named && el("div", { id: "add-item-warnings", role: "status" })
       );
     } else {
       const price = textInput("price", draft.price, (v) => {
@@ -723,15 +775,14 @@ export function openAddItemDialog(
       content.push(field("price", choicePriceLabel(choice, forms), price));
     }
 
-    setView(
-      product ? "Nowe nakłady" : choice.title,
-      `${port.categoryLabel} · krok 2 z 3`,
-      content,
-      () =>
-        footer.replaceChildren(
-          button("Wstecz", "btn-secondary", () => goTo(1)),
-          button("Dalej", "btn-primary", submitForm)
-        )
+    setView(product ? "Nowe nakłady" : choice.title, stepText(2), content, () =>
+      footerButtons(
+        skipsChoice() ? plainFormButton() : null,
+        skipsChoice()
+          ? button("Anuluj", "btn-secondary", () => requestClose())
+          : button("Wstecz", "btn-secondary", () => goTo(1)),
+        button("Dalej", "btn-primary", submitForm)
+      )
     );
     refreshForm();
   }
@@ -773,7 +824,11 @@ export function openAddItemDialog(
         el(
           "tr",
           {},
-          el("th", { scope: "col" }, withQty ? "Ilość" : "Produkt"),
+          el(
+            "th",
+            { scope: "col" },
+            withQty ? "Ilość" : usesNamedItems(plan.scheme) ? "Pozycja" : "Produkt"
+          ),
           el("th", { scope: "col" }, withQty ? "Cena" : choicePriceLabel(currentChoice(), forms))
         )
       ),
@@ -784,7 +839,7 @@ export function openAddItemDialog(
           el(
             "tr",
             { class: c.kind === "change" ? "add-item-row--change" : undefined },
-            el("td", {}, c.qty === null ? plan.productName : `${c.qty} ${description.unit}`),
+            el("td", {}, c.qty === null ? c.definition.label : `${c.qty} ${description.unit}`),
             el("td", {}, describeChange(c))
           )
         )
@@ -878,10 +933,15 @@ export function openAddItemDialog(
 
     setView(
       "Sprawdź i zapisz",
-      `${port.categoryLabel} · krok 3 z 3`,
+      stepText(3),
       [
         takeNote(),
-        el("p", { class: "add-item-target" }, "Produkt: ", el("strong", {}, plan.productName)),
+        el(
+          "p",
+          { class: "add-item-target" },
+          usesNamedItems(plan.scheme) ? "Grupa: " : "Produkt: ",
+          el("strong", {}, plan.productName)
+        ),
         note("info", port.describePlacement(data.draft)),
         ...plan.taken.map((t) => note("error", describeTakenKey(t, plan.productName))),
         el("p", { class: "add-item-counts" }, describePlanCounts(plan)),
@@ -908,7 +968,7 @@ export function openAddItemDialog(
             consentInput,
             "Tak, zmień te ceny"
           ),
-        previewBox(plan),
+        !usesNamedItems(plan.scheme) && previewBox(plan),
         otherChangesBox(),
       ],
       () => {

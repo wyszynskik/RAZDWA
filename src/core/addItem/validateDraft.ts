@@ -1,5 +1,6 @@
 /** Sprawdzenie tego, co wpisano w oknie „Dodaj nową rzecz” (D-248). Czyste, bez DOM. */
-import { usesQuantityTable, type AddItemScheme } from "./description";
+import { usesNamedItems, usesQuantityTable, type AddItemScheme } from "./description";
+import { slugifyKeySegment } from "../variantKeys";
 import { describeNeighbourWarning, type PriceTier } from "./neighbourWarning";
 import type { TableRowInput } from "./pasteTable";
 import { parsePriceText } from "./priceText";
@@ -29,6 +30,8 @@ export interface DraftValues {
   tiers: PriceTier[];
   /** Cena bez nakładu (za sztukę, stała kwota). */
   price: number | null;
+  /** Pozycje „nazwa + cena” (named-items); nazwa jest w polu ilości wiersza. */
+  items: { name: string; price: number }[];
 }
 
 export type DraftValidation =
@@ -48,10 +51,15 @@ function stripUnit(raw: string, unit: string): string {
 
 export function validateDraft(
   draft: AddItemDraft,
-  options: { unit: string; nameProblem: (name: string) => string | null }
+  options: {
+    unit: string;
+    nameProblem: (name: string) => string | null;
+    /** Reguły kategorii dla całego produktu, np. papier spoza formularza (D-253). */
+    draftProblem?: (draft: AddItemDraft) => DraftError | null;
+  }
 ): DraftValidation {
   const errors: DraftError[] = [];
-  const values: DraftValues = { tiers: [], price: null };
+  const values: DraftValues = { tiers: [], price: null, items: [] };
 
   if (draft.existingPrefix === null) {
     if (!draft.name.trim()) errors.push({ field: "name", message: "Wpisz nazwę produktu." });
@@ -59,9 +67,45 @@ export function validateDraft(
       const problem = options.nameProblem(draft.name);
       if (problem) errors.push({ field: "name", message: problem });
     }
+    const problem = options.draftProblem?.(draft);
+    if (problem && !errors.some((e) => e.field === problem.field)) errors.push(problem);
   }
 
-  if (!usesQuantityTable(draft.scheme)) {
+  if (usesNamedItems(draft.scheme)) {
+    const seen = new Map<string, number>();
+    draft.rows.forEach((row, index) => {
+      if (isBlankRow(row)) return;
+      if (row.unreadable) {
+        errors.push({
+          field: `qty-${index}`,
+          message: "Nie udało się odczytać tej linii. Wpisz osobno nazwę i cenę.",
+        });
+        return;
+      }
+      const name = row.qty.trim();
+      const slug = slugifyKeySegment(name);
+      const price = parsePriceText(row.price);
+      if (!name) errors.push({ field: `qty-${index}`, message: "Wpisz nazwę pozycji." });
+      else if (!slug) {
+        errors.push({
+          field: `qty-${index}`,
+          message: "Nazwa musi zawierać przynajmniej jedną literę lub cyfrę.",
+        });
+      } else if (seen.has(slug)) {
+        errors.push({
+          field: `qty-${index}`,
+          message: `Taka nazwa jest już w wierszu ${seen.get(slug)! + 1}.`,
+        });
+      } else {
+        seen.set(slug, index);
+        if (price.ok) values.items.push({ name, price: price.price });
+      }
+      if (!price.ok) errors.push({ field: `price-${index}`, message: price.message });
+    });
+    if (draft.rows.every(isBlankRow)) {
+      errors.push({ field: "qty-0", message: "Wpisz przynajmniej jedną nazwę i jej cenę." });
+    }
+  } else if (!usesQuantityTable(draft.scheme)) {
     const parsed = parsePriceText(draft.price);
     if (parsed.ok) values.price = parsed.price;
     else errors.push({ field: "price", message: parsed.message });

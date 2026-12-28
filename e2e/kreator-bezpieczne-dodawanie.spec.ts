@@ -1,12 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { prepareKreator } from "./helpers/kreatorPrepare";
+import { prepareKreator, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * D-246 (B, E, F): bezpieczne dodawanie ceny w panelu „Nowy wariant / produkt”.
  * Ceny zmyślone. Testy napisane na czerwono na 6dcb3d26, zielone po zmianach.
  */
-
-const NEW_SUBGROUP = "__custom_prefix__";
 
 async function createSubgroup(
   page: Page,
@@ -16,7 +14,7 @@ async function createSubgroup(
   price: string
 ): Promise<void> {
   await page.selectOption("#new-price-category", categoryId);
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", name);
   await page.fill("#new-price-qty", qty);
   await page.fill("#new-price-value", price);
@@ -118,7 +116,7 @@ test("etykieta ceny mówi, za co jest cena; cena sztuki i ostrzeżenie o tańszy
   page,
 }) => {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await expect(page.locator("#new-price-value-label")).toHaveText(
     "4. Cena za wpisaną ilość sztuk (zł)"
   );

@@ -8,7 +8,7 @@ import { buildTombstoneKey } from "../tombstones";
 import { buildUniqueSubgroupPrefix, normalizePricePrefix, slugifyKeySegment } from "../variantKeys";
 import { inheritedVisibility, pickProductLegend } from "../productFields";
 import { findForeignKeyOwner } from "./keyOwner";
-import { usesQuantityTable, type AddItemScheme } from "./description";
+import { usesNamedItems, usesQuantityTable, type AddItemScheme } from "./description";
 import type { PriceTier } from "./neighbourWarning";
 import { collectTiersByKeyShape } from "./tiersFromKeys";
 import type { AddItemDraft, DraftValues } from "./validateDraft";
@@ -92,6 +92,9 @@ export interface AddItemPlan {
 }
 
 export function describeTakenKey(taken: AddItemTakenKey, productName: string): string {
+  if (taken.qty === null) {
+    return `Nic nie zapisano: ta nazwa daje ten sam wpis co „${taken.ownerName}”. Zmień nazwę.`;
+  }
   return `Tej ilości nie da się dodać do „${productName}”, bo zajmuje ją produkt „${taken.ownerName}”. Dodaj ten produkt od nowa.`;
 }
 
@@ -150,6 +153,8 @@ export function planAddItem(
   const subgroup = newSubgroup ?? catalog.subgroups[prefix];
   const cluster = catalog.definitions.filter((d) => d.subcategoryPrefix === prefix);
   const scheme = isNew ? draft.scheme : (cluster[0]?.calcScheme ?? rules.defaultScheme);
+  // Kategorie z własną listą zapisują pozycje bez sposobu liczenia, jak kreator.
+  const storedScheme = scheme === "named-items" ? undefined : scheme;
   const materialSizeOptions = isNew
     ? rules.materialSizeOptions(draft.material, draft.size)
     : cluster[0]?.materialSizeOptions;
@@ -159,25 +164,26 @@ export function planAddItem(
   const productLegend = typedLegend || pickProductLegend(cluster, prefix);
   const visibleInCalculator = inheritedVisibility(cluster);
 
-  const entries: Array<{ key: string; qty: number | null; price: number }> = usesQuantityTable(
-    scheme
-  )
-    ? values.tiers.map((t) => ({ key: rules.keyForQty(prefix, String(t.qty)), ...t }))
-    : values.price === null
-      ? []
-      : [
-          {
-            key: `${normalizePricePrefix(prefix)}${slugifyKeySegment(name)}`,
-            qty: null,
-            price: values.price,
-          },
-        ];
+  const named = (itemName: string, price: number) => ({
+    key: `${normalizePricePrefix(prefix)}${slugifyKeySegment(itemName)}`,
+    qty: null,
+    price,
+    itemName,
+  });
+  const entries: Array<{ key: string; qty: number | null; price: number; itemName?: string }> =
+    usesQuantityTable(scheme)
+      ? values.tiers.map((t) => ({ key: rules.keyForQty(prefix, String(t.qty)), ...t }))
+      : usesNamedItems(scheme)
+        ? values.items.map((item) => named(item.name, item.price))
+        : values.price === null
+          ? []
+          : [named(name, values.price)];
 
   const changes: AddItemChange[] = [];
   const unchanged: PriceTier[] = [];
   const taken: AddItemTakenKey[] = [];
   const working = [...catalog.definitions];
-  for (const { key, qty, price } of entries) {
+  for (const { key, qty, price, itemName } of entries) {
     const owner = findForeignKeyOwner(key, prefix, catalog.definitions, catalog.subgroups);
     if (owner) {
       taken.push({ key, qty, ownerName: owner.name });
@@ -186,12 +192,17 @@ export function planAddItem(
     const live = key in catalog.prices && !(buildTombstoneKey(key) in catalog.prices);
     const stored = live ? catalog.prices[key] : null;
     const oldPrice = typeof stored === "number" && stored > 0 ? stored : null;
+    // Nowy produkt nie ma jeszcze żadnej ceny: żywy klucz należy do innej pozycji cennika.
+    if (isNew && live) {
+      taken.push({ key, qty, ownerName: rules.fallbackLabel(key) });
+      continue;
+    }
     if (oldPrice === price) {
       if (qty !== null) unchanged.push({ qty, price });
       continue;
     }
     const saved = catalog.definitions.find((d) => d.key === key);
-    const typedLabel = qty === null ? name : "";
+    const typedLabel = itemName ?? "";
     const label =
       typedLabel ||
       (live ? (saved?.label ?? rules.fallbackLabel(key)) : rules.tierLabel(String(qty)));
@@ -209,7 +220,7 @@ export function planAddItem(
       sortOrder: saved?.sortOrder ?? rules.nextSortOrder(prefix, working),
       createdAt: saved?.createdAt ?? now,
       updatedAt: now,
-      calcScheme: scheme,
+      calcScheme: storedScheme,
       subgroupSortOrder: subgroup?.sortOrder ?? saved?.subgroupSortOrder,
       materialSizeOptions,
       priceFormula,
@@ -236,13 +247,13 @@ export function planAddItem(
           .filter((d) => !changedKeys.has(d.key))
           .filter(
             (d) =>
-              d.calcScheme !== scheme ||
+              d.calcScheme !== storedScheme ||
               JSON.stringify(d.materialSizeOptions) !== JSON.stringify(materialSizeOptions) ||
               (typedLegend !== "" && d.legend !== typedLegend)
           )
           .map((d) => ({
             ...d,
-            calcScheme: scheme,
+            calcScheme: storedScheme,
             materialSizeOptions,
             ...(typedLegend !== "" ? { legend: typedLegend } : {}),
             updatedAt: now,

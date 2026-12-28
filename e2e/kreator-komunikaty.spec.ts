@@ -1,9 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openExtraFields, prepareKreator } from "./helpers/kreatorPrepare";
+import {
+  openExtraFields,
+  prepareKreator,
+  pickNewSubgroupInKreator,
+} from "./helpers/kreatorPrepare";
 
 /** D-246 P1–P3: komunikaty kreatora przy braku ceny i przy zmienionych polach. Ceny zmyślone. */
 
-const NEW_SUBGROUP = "__custom_prefix__";
 const placement = "#new-price-placement";
 
 async function addTier(page: Page, qty: string, price: string): Promise<void> {
@@ -14,7 +17,7 @@ async function addTier(page: Page, qty: string, price: string): Promise<void> {
 
 async function newSubgroup(page: Page, name: string): Promise<void> {
   await page.selectOption("#new-price-category", "offset");
-  await page.selectOption("#new-price-prefix", NEW_SUBGROUP);
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", name);
 }
 

@@ -41,3 +41,12 @@ export async function confirmPriceChangeIfAsked(page: Page): Promise<void> {
     await dialog.getByRole("button", { name: "Zmień" }).click();
   }
 }
+
+/**
+ * „Nowa, niezależna podkategoria…” w zwykłym kreatorze. Od D-253 wybór tej opcji otwiera
+ * okno „Dodaj nową rzecz”; do kreatora prowadzi z niego „Zwykły formularz”.
+ */
+export async function pickNewSubgroupInKreator(page: Page): Promise<void> {
+  await page.selectOption("#new-price-prefix", "__custom_prefix__");
+  await page.locator("dialog.add-item").getByRole("button", { name: "Zwykły formularz" }).click();
+}

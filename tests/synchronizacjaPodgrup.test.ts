@@ -114,7 +114,7 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
     expect(
       mergeRemoteSubgroupsIntoRegistry(registry, remoteVariants, {
         categoryIds: new Set(),
-        })
+      })
     ).toEqual(mergeVariantSubgroupsIntoRegistry(registry, remoteVariants));
     expect(variantsToSubgroupRegistry(remoteVariants).offset["offset-a-"].sortOrder).toBe(1);
   });

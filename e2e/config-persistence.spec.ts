@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { openExtraFields } from "./helpers/kreatorPrepare";
+import { openExtraFields, pickNewSubgroupInKreator } from "./helpers/kreatorPrepare";
 
 /**
  * Trwałość konfiguracji podgrup + kopia zapasowa JSON.
@@ -77,7 +77,7 @@ async function openSettings(page: Page): Promise<void> {
 
 async function addSubgroupWithTier(page: Page, name: string): Promise<void> {
   await page.selectOption("#new-price-category", CATEGORY_ID);
-  await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+  await pickNewSubgroupInKreator(page);
   await page.fill("#new-price-subgroup", name);
   await openExtraFields(page);
   await page.fill("#new-price-label", `${name} – próg`);
@@ -920,7 +920,7 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
     await page.selectOption("#new-price-category", "dyplomy");
 
     // Papier bazowy: 100 szt = 10 zł.
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Kreda-250g");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "10");
@@ -928,7 +928,7 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
     await expect(page.locator("#save-msg")).toBeVisible();
 
     // Drugi papier, w trybie relatywnym: bazowy=Kreda, +20%, ta sama ilość.
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Satyna-250g");
     await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
@@ -972,14 +972,14 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
     await openSettings(page);
     await page.selectOption("#new-price-category", "dyplomy");
 
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Live-Kreda");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "10");
     await page.click("#btn-add-row");
     await expect(page.locator("#save-msg")).toBeVisible();
 
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Live-Satyna");
     await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
@@ -1019,14 +1019,14 @@ test.describe("Cena relatywna do innego papieru (kategorie ilościowe)", () => {
     await openSettings(page);
     await page.selectOption("#new-price-category", "dyplomy");
 
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Bazowy2");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "10");
     await page.click("#btn-add-row");
     await expect(page.locator("#save-msg")).toBeVisible();
 
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-E2E-Pochodny2");
     await openExtraFields(page);
     await page.selectOption("#new-price-mode", "relative");
@@ -1067,7 +1067,7 @@ test.describe("Nowy wariant faktycznie renderuje się u klienta (route id vs pri
       // klienta, niezależnie od trybu ceny.
       await openSettings(page);
       await page.selectOption("#new-price-category", c.categoryId);
-      await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+      await pickNewSubgroupInKreator(page);
       await page.fill("#new-price-subgroup", c.label);
       await page.fill("#new-price-qty", "100");
       await page.fill("#new-price-value", "10");
@@ -1099,7 +1099,7 @@ test.describe("broszury-katalogi: nowy papier z ilością zwykłą (nie zakresem
     // jak każda inna kategoria ilościowa (dyplomy/ulotki/zaproszenia).
     await openSettings(page);
     await page.selectOption("#new-price-category", "broszury-katalogi");
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
 
     await expect(page.locator("#new-price-qty-label")).toHaveText("3. Ilość (szt.)");
     await expect(page.locator("#new-price-qty")).toHaveAttribute("placeholder", "np. 500");
@@ -1176,7 +1176,7 @@ test.describe("Dyplomy Ekonomiczne: dwie niezależne przyczyny, dla których now
     //    ("dyn-subgroups-host-eko") przekazanym jako 7. argument.
     await openSettings(page);
     await page.selectOption("#new-price-category", "dyplomy-eko");
-    await page.selectOption("#new-price-prefix", { label: "Nowa, niezależna podkategoria…" });
+    await pickNewSubgroupInKreator(page);
     await page.fill("#new-price-subgroup", "ZZZ-DYPEKO-TEST");
     await page.fill("#new-price-qty", "100");
     await page.fill("#new-price-value", "55");
