@@ -21,6 +21,8 @@ import {
   type VariantDefinition,
 } from "../services/priceService";
 import { classifyPlakatySolwentKey } from "../core/productCat";
+import { cardUnitTexts, DEFAULT_UNIT_FORMS, type UnitForms } from "../core/addItem/unit";
+import { getCategoryUnitForms } from "../config/addItemCategories";
 import { ZAPROSZENIA_SZT_KEY_PREFIX } from "../core/zaproszeniaSzt";
 import { parseBroszuryPagesPrefix, parseBroszuryPrefix } from "../core/broszuryCennik";
 import { surchargeCategoryIdFor } from "../core/surchargeCategories";
@@ -444,7 +446,8 @@ export function buildCartItem(
   categoryLabel: string,
   requestedQty: number,
   isExpressMode: boolean,
-  selectedMaterialSize?: MaterialSizeOption
+  selectedMaterialSize?: MaterialSizeOption,
+  forms: UnitForms = DEFAULT_UNIT_FORMS
 ): CartItem | null {
   const computed = computeCartResult(product, requestedQty, isExpressMode);
   if (!computed) return null;
@@ -452,16 +455,17 @@ export function buildCartItem(
   const materialSizeText = selectedMaterialSize
     ? formatMaterialSizeOption(selectedMaterialSize)
     : "";
+  const unitTexts = cardUnitTexts(forms);
   const optionsHint = materialSizeText
-    ? `${computed.quantity} szt, ${materialSizeText}`
-    : `${computed.quantity} szt`;
+    ? `${unitTexts.cartHint(computed.quantity)}, ${materialSizeText}`
+    : unitTexts.cartHint(computed.quantity);
 
   return {
     id: `${product.productId}-${Date.now()}`,
     category: categoryLabel,
     name: product.label,
     quantity: computed.quantity,
-    unit: "szt",
+    unit: forms.bare,
     unitPrice: computed.unitPrice,
     isExpress: isExpressMode,
     totalPrice: computed.totalPrice,
@@ -481,7 +485,11 @@ export function buildCartItem(
  * defined. interpolated → full quantity→price ladder; flat-per-unit → a
  * single per-piece price; flat-rate → one fixed price.
  */
-function renderPriceInfoHtml(product: RenderableProduct): string {
+export function renderPriceInfoHtml(
+  product: RenderableProduct,
+  forms: UnitForms = DEFAULT_UNIT_FORMS
+): string {
+  const unitTexts = cardUnitTexts(forms);
   if (product.calcType === "flat-rate") {
     const price = product.tiers[0]?.price ?? 0;
     return `
@@ -495,7 +503,7 @@ function renderPriceInfoHtml(product: RenderableProduct): string {
     const price = product.tiers[0]?.price ?? 0;
     return `
       <div class="dyn-price-info" style="margin:12px 0 0 0; padding-top:10px; border-top:1px solid #e2e8f0; font-size:14px; color:#334155;">
-        Cena: <strong>${formatPLN(price)}</strong> / szt.
+        Cena: <strong>${formatPLN(price)}</strong> ${unitTexts.perUnitSuffix}
       </div>
     `;
   }
@@ -504,7 +512,7 @@ function renderPriceInfoHtml(product: RenderableProduct): string {
     .map(
       (tier) => `
         <tr>
-          <td style="padding:3px 10px 3px 0; color:#475569;">${tier.qty} szt.</td>
+          <td style="padding:3px 10px 3px 0; color:#475569;">${unitTexts.tierQty(tier.qty)}</td>
           <td style="padding:3px 0; text-align:right; font-weight:700; color:#1e3a8a;">${formatPLN(tier.price)}</td>
         </tr>
       `
@@ -574,19 +582,21 @@ export function resolveProductCardTitle(
 function renderProductCard(
   product: RenderableProduct,
   cardTitle: string | null,
-  surchargeCategoryId: string
+  surchargeCategoryId: string,
+  forms: UnitForms = DEFAULT_UNIT_FORMS
 ): HTMLElement {
   const card = document.createElement("div");
   card.className = "card";
   card.style.marginTop = "16px";
   card.style.padding = "12px";
 
+  const unitTexts = cardUnitTexts(forms);
   const isFlatRate = product.calcType === "flat-rate";
   const qtyFieldHtml = isFlatRate
     ? ""
     : `
       <div class="form-group">
-        <label>Ilość (szt):</label>
+        <label>${unitTexts.qtyLabel}</label>
         <input type="number" class="form-control dyn-qty" min="1" step="1" inputmode="numeric" autocomplete="off" placeholder="np. ${product.tiers[0]?.qty ?? 1}">
       </div>
     `;
@@ -609,7 +619,7 @@ function renderProductCard(
     ${renderMaterialSizeInfoHtml(product.materialSizeOptions)}
     ${qtyFieldHtml}
     <div class="dyn-result" data-region="summary" style="${isFlatRate ? "" : "display:none;"} margin-top:10px;">
-      <div class="price-line">Cena za szt.: <span class="dyn-unit">-</span></div>
+      <div class="price-line">${unitTexts.unitPriceLabel} <span class="dyn-unit">-</span></div>
       <div class="price-line highlight">SUMA: <span class="dyn-total">-</span></div>
       <div class="express-hint" style="display:none;">W tym dopłata EXPRESS +${formatRatePercent(getExpressRate())}%</div>
     </div>
@@ -620,7 +630,7 @@ function renderProductCard(
     <div class="form-actions" style="margin-top:10px;">
       <button type="button" class="btn-success dyn-add" ${isFlatRate ? "" : "disabled"}>DODAJ DO KOSZYKA</button>
     </div>
-    ${renderPriceInfoHtml(product)}
+    ${renderPriceInfoHtml(product, forms)}
   `;
 
   return card;
@@ -645,6 +655,7 @@ export function mountDynamicSubgroupContainers(
 
   const products = getRenderableProducts(categoryId);
   if (!products.length) return;
+  const unitFormsForCategory = getCategoryUnitForms(categoryId);
 
   // Grupa dopłat może być współdzielona (plakaty-wf dzieli ją z solwent) —
   // klasyfikacja produktów idzie po categoryId z routera, ale dopłaty czyta
@@ -668,7 +679,7 @@ export function mountDynamicSubgroupContainers(
 
     for (const product of subgroupProducts) {
       const cardTitle = resolveProductCardTitle(product.label, subgroupLabel);
-      const card = renderProductCard(product, cardTitle, surchargeCategoryId);
+      const card = renderProductCard(product, cardTitle, surchargeCategoryId, unitFormsForCategory);
       host!.appendChild(card);
 
       const qtyInput = card.querySelector<HTMLInputElement>(".dyn-qty");
@@ -797,7 +808,8 @@ export function mountDynamicSubgroupContainers(
           categoryLabel,
           requestedQty,
           ctx.expressMode,
-          resolveSelectedMaterialSize()
+          resolveSelectedMaterialSize(),
+          unitFormsForCategory
         );
         if (!cartItem) return;
 

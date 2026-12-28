@@ -65,6 +65,7 @@ import {
 import { formatCanvasSizeLabel } from "../../categories/canvas";
 import { evaluateRangeKeyAddition } from "../../core/rangeTiers";
 import { resolveAddPlacement } from "../../core/addPlacement";
+import { getCategoryUnitForms } from "../../config/addItemCategories";
 import { inheritedVisibility, pickProductLegend } from "../../core/productFields";
 import {
   describeExistingPriceRefusal,
@@ -1051,7 +1052,8 @@ export function resolveVariantLabel(
   productLabel: string,
   isQtyTieredCustomSubgroupTier: boolean,
   qtyValue: string,
-  fallbackKeyLabel: string
+  fallbackKeyLabel: string,
+  unit = "szt."
 ): string {
   // D-108/H9: legenda NIE zastępuje nazwy wariantu. Nazwa (productLabel)
   // wygrywa; legenda schodzi na ostatnie miejsce i służy wyłącznie jako
@@ -1067,7 +1069,7 @@ export function resolveVariantLabel(
   // quantity tiers; both rows showed as "Dyplomy (A4) 250g" with no way to
   // tell which price belonged to which quantity.
   if (isQtyTieredCustomSubgroupTier && qtyValue) {
-    const qtySuffix = `${qtyValue} szt.`;
+    const qtySuffix = `${qtyValue} ${unit}`;
     if (!productLabel) return qtySuffix;
     // Admin convention seen in practice: typing the qty suffix itself as the
     // "Nazwa wariantu" (e.g. "10 szt.") — appending again would double it to
@@ -5252,7 +5254,7 @@ export const UstawieniaView: View = {
               ? "3. Nakład (szt.)"
               : isFoliowanieTier
                 ? "3. Do ilości (szt.)"
-                : "3. Ilość (szt.)";
+                : `3. Ilość (${getCategoryUnitForms(chosenCatId).unit})`;
           qtyInput.placeholder = isFoliowanieTier ? "górna granica przedziału, np. 5" : "np. 500";
         }
 
@@ -7857,7 +7859,7 @@ export const UstawieniaView: View = {
           categoryId === "zaproszenia" && parseZaproszeniaSztPrefix(pickedPrefix) !== null,
         wlepkiKind: wlepkiTarget?.kind ?? null,
       });
-      labelEl.textContent = `4. ${basis ? priceFieldLabel(basis) : "Cena (zł)"}`;
+      labelEl.textContent = `4. ${basis ? priceFieldLabel(basis, getCategoryUnitForms(categoryId)) : "Cena (zł)"}`;
 
       const price = parsePriceInput(priceEl.value);
       const parsedQty = parseQuantityInput(qtyEl?.value ?? "");
@@ -7871,7 +7873,7 @@ export const UstawieniaView: View = {
           parsedQty.ok &&
           totalPrice !== null &&
           !addBtn?.title.startsWith("Kalkulator nie użyje")
-            ? formatUnitPriceLine(totalPrice, parsedQty.qty)
+            ? formatUnitPriceLine(totalPrice, parsedQty.qty, getCategoryUnitForms(categoryId))
             : null;
         unitEl.textContent = line ?? "";
         unitEl.hidden = !line;
@@ -8912,7 +8914,9 @@ export const UstawieniaView: View = {
           const decision = evaluateExistingPrice({
             oldPrice,
             newPrice: newVariantPrice,
-            itemText: useQtyMode ? `${qtyValue} szt.` : `„${productLabel}”`,
+            itemText: useQtyMode
+              ? `${qtyValue} ${getCategoryUnitForms(chosenCategoryId).unit}`
+              : `„${productLabel}”`,
             subgroupLabel:
               (pendingSubgroupRegistry ?? customPriceSubgroups)[chosenCategory.id]?.[chosenPrefix]
                 ?.label ||
@@ -8944,7 +8948,8 @@ export const UstawieniaView: View = {
                       productLabel,
                       isQtyTieredCustomSubgroupTier,
                       qtyValue,
-                      ""
+                      "",
+                      getCategoryUnitForms(chosenCategoryId).unit
                     )
                   : "",
               },
@@ -9019,7 +9024,8 @@ export const UstawieniaView: View = {
                   productLabel,
                   isQtyTieredCustomSubgroupTier,
                   qtyValue,
-                  getPriceLabel(newKey)
+                  getPriceLabel(newKey),
+                  getCategoryUnitForms(chosenCategoryId).unit
                 ),
           legend:
             legendText ||
@@ -12448,7 +12454,8 @@ export const UstawieniaView: View = {
             createSubgroup: (prefix, name) => registryWith(prefix, name)[categoryId][prefix],
             nextSortOrder: (prefix, defs) =>
               nextVariantSortOrderInSubgroup(categoryId, prefix, defs),
-            tierLabel: (qty) => resolveVariantLabel("", "", true, qty, ""),
+            tierLabel: (qty) =>
+              resolveVariantLabel("", "", true, qty, "", getCategoryUnitForms(categoryId).unit),
             fallbackLabel: getPriceLabel,
             materialSizeOptions: buildMaterialSizeOptionsFromInputs,
           },

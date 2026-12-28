@@ -12,6 +12,7 @@ import {
   describeChange,
   describePlanCounts,
   describeTakenKey,
+  unitForms,
   describeTierWarnings,
   findProductByName,
   formatExactPrice,
@@ -178,6 +179,7 @@ export function openAddItemDialog(
   );
 
   const isExtend = (): boolean => data.choiceId === EXTEND;
+  const forms = unitForms(description.unit, description);
   const currentChoice = (): AddItemChoice =>
     description.choices.find((c) => c.id === data.choiceId) ??
     description.choices.find((c) => usesQuantityTable(c.calcScheme)) ??
@@ -430,7 +432,9 @@ export function openAddItemDialog(
       const qty = parseQuantityInput(row.qty);
       const price = parsePriceText(row.price);
       cell.textContent =
-        (qty.ok && price.ok && formatUnitPriceLine(price.price, qty.qty)?.replace(/^= /, "")) ||
+        (qty.ok &&
+          price.ok &&
+          formatUnitPriceLine(price.price, qty.qty, forms)?.replace(/^= /, "")) ||
         "—";
     });
     const warnings = body.querySelector<HTMLElement>("#add-item-warnings");
@@ -465,7 +469,7 @@ export function openAddItemDialog(
         qty.setAttribute("aria-label", `Ilość, wiersz ${index + 1}`);
         price.setAttribute(
           "aria-label",
-          `${choicePriceLabel(currentChoice())}, wiersz ${index + 1}`
+          `${choicePriceLabel(currentChoice(), forms)}, wiersz ${index + 1}`
         );
         for (const input of [qty, price]) {
           input.addEventListener("keydown", (event) => {
@@ -683,8 +687,8 @@ export function openAddItemDialog(
               "tr",
               {},
               el("th", { scope: "col" }, `Ilość (${description.unit})`),
-              el("th", { scope: "col" }, choicePriceLabel(choice)),
-              el("th", { scope: "col" }, "Cena sztuki"),
+              el("th", { scope: "col" }, choicePriceLabel(choice, forms)),
+              el("th", { scope: "col" }, `Cena ${forms.oneOf}`),
               el("th", { scope: "col" }, el("span", { class: "add-item-sr" }, "Usuń"))
             )
           ),
@@ -708,7 +712,7 @@ export function openAddItemDialog(
         draft.price = v;
       });
       price.inputMode = "decimal";
-      content.push(field("price", choicePriceLabel(choice), price));
+      content.push(field("price", choicePriceLabel(choice, forms), price));
     }
 
     setView(
@@ -762,7 +766,7 @@ export function openAddItemDialog(
           "tr",
           {},
           el("th", { scope: "col" }, withQty ? "Ilość" : "Produkt"),
-          el("th", { scope: "col" }, withQty ? "Cena" : choicePriceLabel(currentChoice()))
+          el("th", { scope: "col" }, withQty ? "Cena" : choicePriceLabel(currentChoice(), forms))
         )
       ),
       el(
