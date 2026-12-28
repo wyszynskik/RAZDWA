@@ -3,6 +3,7 @@ import { voucheryAdapter } from "./vouchery";
 import { ulotkiAdapter } from "./ulotki";
 import { wizytowkiAdapter } from "./wizytowki";
 import { zaproszeniaAdapter } from "./zaproszenia";
+import { artykulyAdapter, offsetAdapter, uslugiAdapter } from "./simple";
 import { bannerAdapter, foliaAdapter, rollUpAdapter, wycinanieAdapter } from "./m2";
 import { buildSurchargeNotes } from "./common";
 import type { CategoryAdapter, CategoryOverview } from "./types";
@@ -18,6 +19,9 @@ export const PRICE_OVERVIEW_ADAPTERS: Readonly<Record<string, CategoryAdapter>> 
   "folia-szroniona": foliaAdapter,
   "wycinanie-folii": wycinanieAdapter,
   "roll-up": rollUpAdapter,
+  "artykuly-biurowe": artykulyAdapter,
+  uslugi: uslugiAdapter,
+  offset: offsetAdapter,
 };
 
 /** Id kafelków, które mają adapter. */
