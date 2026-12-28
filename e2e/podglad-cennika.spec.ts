@@ -78,14 +78,14 @@ test("zmiana ceny, zapis i nowa kwota w podglądzie; brak komunikatu po zapisie"
 }) => {
   await openSettingsTab(page, "Ulotki");
   const input = page.locator('tbody tr[data-key="ulotki-jed-a6-10"] input[data-field="unitPrice"]');
-  await input.fill("77");
+  await input.fill("31,37");
   await input.blur();
   await page.click("#btn-save");
   await expect(page.locator("#save-msg")).toContainText("✓ Cennik zapisany");
   await page.click(OPEN);
   const dialog = page.locator(DIALOG);
   await expect(dialog.locator(".pov-notice")).toBeHidden();
-  await expect(dialog.locator(".pov-main")).toContainText(/77,00/);
+  await expect(dialog.locator(".pov-main")).toContainText(/31,37/);
 });
 
 test("niezapisane zmiany: komunikat, a powrót zostawia zakładkę i wpisaną wartość", async ({
@@ -93,18 +93,18 @@ test("niezapisane zmiany: komunikat, a powrót zostawia zakładkę i wpisaną wa
 }) => {
   await openSettingsTab(page, "Ulotki");
   const input = page.locator('tbody tr[data-key="ulotki-jed-a6-10"] input[data-field="unitPrice"]');
-  await input.fill("88");
+  await input.fill("8888");
   await page.click(OPEN);
   const dialog = page.locator(DIALOG);
   await expect(dialog.locator(".pov-notice")).toHaveText(
     "Masz niezapisane zmiany. Podgląd pokazuje ostatnio zapisane ceny."
   );
   // Podgląd pokazuje zapisane ceny, nie wpisane 88.
-  await expect(dialog.locator(".pov-main")).not.toContainText(/88,00/);
+  await expect(dialog.locator(".pov-main")).not.toContainText(/8888,00/);
   await dialog.getByRole("button", { name: "Wróć do Ustawień" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#active-category-label")).toContainText("Ulotki");
-  await expect(input).toHaveValue("88");
+  await expect(input).toHaveValue("8888");
 });
 
 test("sama klawiatura: Enter otwiera, Esc zamyka, fokus wraca na przycisk", async ({ page }) => {

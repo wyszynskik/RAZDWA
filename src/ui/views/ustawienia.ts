@@ -12523,10 +12523,14 @@ export const UstawieniaView: View = {
             _draftVariantDefs.length > 0 ||
             readConfigDirtyAt() !== null ||
             hasUnflushedPrice() ||
-            changedPriceKeys(
-              (getPrice("defaultPrices") as Record<string, number | null | undefined>) ?? {},
-              flat
-            ).length > 0
+            // Tylko klucze, które już są w zapisanym cenniku: ceny fabryczne dopisane do tabeli
+            // w pamięci nie są zmianą użytkownika (inaczej komunikat świeciłby zawsze).
+            Object.entries(flat).some(([key, value]) => {
+              const saved = getPrice("defaultPrices") as
+                | Record<string, number | null | undefined>
+                | undefined;
+              return saved !== undefined && key in saved && (saved[key] ?? null) !== value;
+            })
           );
         };
         void import("../priceOverview").then(({ openPriceOverview }) => {
