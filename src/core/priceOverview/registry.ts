@@ -3,6 +3,7 @@ import { voucheryAdapter } from "./vouchery";
 import { ulotkiAdapter } from "./ulotki";
 import { wizytowkiAdapter } from "./wizytowki";
 import { zaproszeniaAdapter } from "./zaproszenia";
+import { bannerAdapter, foliaAdapter, rollUpAdapter, wycinanieAdapter } from "./m2";
 import { buildSurchargeNotes } from "./common";
 import type { CategoryAdapter, CategoryOverview } from "./types";
 
@@ -13,6 +14,10 @@ export const PRICE_OVERVIEW_ADAPTERS: Readonly<Record<string, CategoryAdapter>> 
   "ulotki-cyfrowe": ulotkiAdapter,
   "wizytowki-druk-cyfrowy": wizytowkiAdapter,
   "zaproszenia-kreda": zaproszeniaAdapter,
+  banner: bannerAdapter,
+  "folia-szroniona": foliaAdapter,
+  "wycinanie-folii": wycinanieAdapter,
+  "roll-up": rollUpAdapter,
 };
 
 /** Id kafelków, które mają adapter. */
