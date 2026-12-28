@@ -4,14 +4,15 @@
  * kalkulatorze), a rodzaj źródła wynika z danych cennika.
  */
 
-/** Skąd bierze się cena (pięć oznaczeń; w widoku zawsze kolor + tekst). */
-export type PriceSourceKind = "own" | "percent" | "same" | "computed" | "none";
+/** Skąd bierze się cena (sześć oznaczeń; w widoku zawsze kolor + tekst). */
+export type PriceSourceKind = "own" | "percent" | "same" | "computed" | "free" | "none";
 
 export const PRICE_SOURCE_LABELS: Record<PriceSourceKind, string> = {
   own: "Własna cena",
   percent: "Procent od innej ceny",
   same: "Tak samo jak",
   computed: "Wyliczana",
+  free: "Bez dopłaty",
   none: "Brak ceny",
 };
 

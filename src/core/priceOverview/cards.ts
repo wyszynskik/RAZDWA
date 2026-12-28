@@ -4,6 +4,7 @@ import { getDefaultPricesMap } from "../compat";
 import { buildRouteToBaseIdMap } from "../categoryRegistry";
 import { classifyPlakatySolwentKey } from "../productCat";
 import { classifyVariantsIntoProducts } from "../productModel";
+import { hasNativeSubgroupRenderer } from "../variantKeys";
 import { cell, safeAmount } from "./common";
 import type { OverviewGroup, OverviewRow } from "./types";
 
@@ -21,9 +22,14 @@ function calcSentence(calcType: string): string {
  * kalkulator pokazuje jako osobne karty (getRenderableProducts) i liczy tą samą
  * funkcją (computeSubgroupPrice). Produkt ukryty dostaje dopisek.
  */
-export function cardsGroup(tileOrCategoryId: string): OverviewGroup | null {
+export function cardsGroup(
+  tileOrCategoryId: string,
+  title = "Osobne karty pod formularzem"
+): OverviewGroup | null {
   // Kafelek (trasa) → id kategorii, którego używa klasyfikacja produktów.
   const categoryId = buildRouteToBaseIdMap()[tileOrCategoryId] ?? tileOrCategoryId;
+  // Artykuły i Usługi mają własne grupy na liście kategorii: router nie montuje tam kart.
+  if (hasNativeSubgroupRenderer(categoryId)) return null;
   const rows: OverviewRow[] = [];
   const visible = getRenderableProducts(categoryId);
   const visibleIds = new Set(visible.map((p) => p.productId));
@@ -69,5 +75,5 @@ export function cardsGroup(tileOrCategoryId: string): OverviewGroup | null {
       ),
     });
   }
-  return rows.length ? { title: "Osobne karty pod formularzem", rows } : null;
+  return rows.length ? { title, rows } : null;
 }

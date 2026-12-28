@@ -63,12 +63,14 @@ const CSS = `
 .pov-src-percent{background:#fef9c3;color:#713f12;border-color:#a16207}
 .pov-src-same{background:#e2e8f0;color:#1e293b;border-color:#475569}
 .pov-src-computed{background:#dcfce7;color:#14532d;border-color:#15803d}
+.pov-src-free{background:#fff;color:#1e293b;border-color:#475569}
 .pov-src-none{background:#fee2e2;color:#7f1d1d;border-color:#b91c1c}
 .pov-cells{display:flex;flex-wrap:wrap;gap:6px}
 .pov-cell{display:flex;flex-direction:column;min-width:64px;padding:2px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc}
 .pov-qty{font-size:11px;color:#475569}
 .pov-amt{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .pov-amt-none{color:#7f1d1d}
+.pov-empty{margin:12px 0;padding:16px;border:1px dashed #475569;border-radius:8px;background:#fff;color:#334155}
 .pov-error{padding:12px;border:1px solid #b91c1c;background:#fee2e2;color:#7f1d1d;border-radius:8px}
 @media (max-width:900px){.pov-body{grid-template-columns:1fr;overflow:auto}.pov-tiles{overflow:visible}.pov-main{overflow:visible}.pov-head{display:none}.pov-row{grid-template-columns:1fr}}
 `;
@@ -147,7 +149,9 @@ function renderRow(row: OverviewRow): HTMLElement {
         "span",
         { class: "pov-cell" },
         h("span", { class: "pov-qty" }, "cena"),
-        h("span", { class: "pov-amt pov-amt-none" }, "—")
+        kind === "none"
+          ? h("span", { class: "pov-amt pov-amt-none" }, "—")
+          : h("span", { class: "pov-amt" }, kind === "free" ? "bez zmian" : "zależy od wydruku")
       )
     );
   }
@@ -184,6 +188,11 @@ function renderOverview(overview: CategoryOverview): HTMLElement {
     const list = h("ul", { class: "pov-notes", "aria-label": "Dopłaty i minimum" });
     for (const note of overview.surchargeNotes) list.append(h("li", {}, note));
     main.append(list);
+  }
+  if (overview.groups.length === 0) {
+    main.append(
+      h("p", { class: "pov-empty" }, "Nie ma tu jeszcze żadnej pozycji. Dodasz ją w Ustawieniach.")
+    );
   }
   for (const group of overview.groups) {
     main.append(

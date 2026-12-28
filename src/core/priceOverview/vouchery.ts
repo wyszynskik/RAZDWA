@@ -8,8 +8,8 @@ import { resolveStoredPrice } from "../compat";
 import { SATYNA_RATE_DEFAULT, SATYNA_RATE_KEY } from "../satynaPricing";
 import { cardsGroup } from "./cards";
 import {
-  amountOrNull,
   cell,
+  envelopesGroup,
   mergeRows,
   noPriceRow,
   paper,
@@ -38,9 +38,6 @@ export const VOUCHERY_PAPER_VALUES = [
 
 /** Wartości #v-format z docs/categories/vouchery.html. */
 export const VOUCHERY_FORMATS: VoucheryFormat[] = ["DL", "A4", "A5", "A6"];
-
-/** Rodzaje kopert z #v-envelope-type. */
-export const VOUCHERY_ENVELOPE_TYPES = ["a", "b", "c", "d", "e", "f", "g"];
 
 const MODIGLIANI_DEFAULT = 0.2;
 
@@ -107,15 +104,6 @@ function rowsFor(format: VoucheryFormat, sides: "single" | "double"): OverviewRo
   return mergeRows(rows);
 }
 
-function envelopeRows(): OverviewRow[] {
-  return VOUCHERY_ENVELOPE_TYPES.map((type) => ({
-    label: `Koperta ${type.toUpperCase()}`,
-    source: "own" as const,
-    recipe: "Cena za sztukę wpisana w cenniku.",
-    cells: [cell("1 szt.", amountOrNull(resolveStoredPrice(`koperty-${type}`, 0)))],
-  })).map((r) => (r.cells[0].amount === null ? { ...noPriceRow(r.label), cells: r.cells } : r));
-}
-
 export const voucheryAdapter: CategoryAdapter = () => {
   const groups: OverviewGroup[] = [];
   for (const format of VOUCHERY_FORMATS) {
@@ -125,7 +113,7 @@ export const voucheryAdapter: CategoryAdapter = () => {
     title: "Vouchery dwustronne (wszystkie formaty liczą się z cennika A4)",
     rows: rowsFor("A4", "double"),
   });
-  groups.push({ title: "Koperty (cena za sztukę)", rows: envelopeRows() });
+  groups.push(envelopesGroup());
   const cards = cardsGroup("vouchery");
   if (cards) groups.push(cards);
   return {

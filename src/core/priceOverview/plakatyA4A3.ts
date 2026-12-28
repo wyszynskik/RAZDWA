@@ -80,7 +80,7 @@ export const plakatyA4A3Adapter: CategoryAdapter = () => {
     title: `Duży Canon ${format.toUpperCase()} (cena za komplet)`,
     rows: canonRows(format),
   }));
-  const cards = cardsGroup("plakaty-a4-a3");
+  const cards = cardsGroup("plakaty-a4-a3", "Osobne karty w zakładce Ekonomiczne");
   if (cards) groups.push({ ...cards, title: "Ekonomiczne i osobne karty pod formularzem" });
   return {
     title: "Plakaty A4-A3",

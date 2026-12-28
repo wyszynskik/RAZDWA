@@ -186,7 +186,7 @@ describe("podgląd cennika: Plakaty A3-A0 i Solwent (D-254)", () => {
         express: false,
       }).pricePerPiece
     );
-    const solwent = row(solwentPlakatyAdapter, "Materiały", "200g");
+    const solwent = row(solwentPlakatyAdapter, "Solwent, materiały", "200g");
     expect(amountOf(solwent, "4–9 m²")).toBe(
       calculateSolwentPlakaty({ material: "200g", areaM2: 4, express: false }).totalPrice / 4
     );
@@ -199,7 +199,7 @@ describe("podgląd cennika: Plakaty A3-A0 i Solwent (D-254)", () => {
     );
     stubStorage();
     setStoredPrices({ "solwent-200g-4-9": 99 });
-    expect(amountOf(row(solwentPlakatyAdapter, "Materiały", "200g"), "4–9 m²")).toBe(99);
+    expect(amountOf(row(solwentPlakatyAdapter, "Solwent, materiały", "200g"), "4–9 m²")).toBe(99);
     stubStorage();
     tombstone("plakaty-format-120g-formatowe-297x420");
     expect(

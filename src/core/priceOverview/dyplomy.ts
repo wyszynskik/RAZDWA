@@ -172,6 +172,8 @@ export const dyplomyAdapter: CategoryAdapter = () => {
   }
   const cards = cardsGroup("dyplomy");
   if (cards) groups.push(cards);
+  const ekoCards = cardsGroup("dyplomy-eko", "Osobne karty w zakładce Ekonomiczny");
+  if (ekoCards) groups.push(ekoCards);
   return {
     title: "Dyplomy",
     howItWorks: `Cena zależy od formatu, papieru i ilości. Poniżej najniższej wycenionej gramatury kredy liczy się cena tej najniższej, pomiędzy wycenionymi cena jest wyliczana, a satyna to kreda tej gramatury plus ${pct(resolveStoredPrice(SATYNA_RATE_KEY, SATYNA_RATE_DEFAULT))}. Kwoty za 1 komplet, bez EXPRESS i dopłat.`,

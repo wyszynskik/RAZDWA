@@ -3,8 +3,9 @@ import { isExpressAvailable, resolveExpressRate } from "../modifiers";
 import { formatRatePercent } from "../rateLabels";
 import { getSurchargesForCategory } from "../dynamicSurcharges";
 import { getPriceMinimumRule } from "../priceMinimum";
+import { resolveStoredPrice } from "../compat";
 import { surchargeCategoryIdFor } from "../surchargeCategories";
-import type { OverviewCell, OverviewRow } from "./types";
+import type { OverviewCell, OverviewGroup, OverviewRow } from "./types";
 
 /** Procent po polsku z ułamka: 0.12 → „12%”. */
 export function pct(rate: number): string {
@@ -35,10 +36,39 @@ export function noPriceRow(label: string, cells: OverviewCell[] = []): OverviewR
   return { label, source: "none", recipe: "Klient nie doda do koszyka.", cells };
 }
 
+/** Rodzaje kopert z #v-envelope-type (Vouchery) i #zapEnvelopeType (Zaproszenia). */
+export const ENVELOPE_TYPES = ["a", "b", "c", "d", "e", "f", "g"];
+
+/** Koperty: jeden cennik dla Voucherów i Zaproszeń. */
+export function envelopesGroup(): OverviewGroup {
+  return {
+    title: "Koperty (cena za sztukę)",
+    rows: mergeRows(
+      ENVELOPE_TYPES.map((type): OverviewRow => {
+        const label = `Koperta ${type.toUpperCase()}`;
+        const cells = [cell(1, amountOrNull(resolveStoredPrice(`koperty-${type}`, 0)))];
+        return cells[0].amount === null
+          ? noPriceRow(label, cells)
+          : { label, source: "own", recipe: "Cena za sztukę wpisana w cenniku.", cells };
+      })
+    ),
+  };
+}
+
+/** Wybór w formularzu, który tylko opisuje zamówienie: każda możliwość kosztuje tyle samo. */
+export function freeChoiceRow(label: string, note?: string): OverviewRow {
+  return {
+    label,
+    source: "free",
+    recipe: "Każdy wybór kosztuje tyle samo.",
+    cells: [],
+    ...(note ? { note } : {}),
+  };
+}
+
 /**
  * Łączy wiersze o tym samym źródle, przepisie i tych samych kwotach w jeden
- * („Kreda 130g, 170g, 200g”). Wspólny przedrostek pierwszego wyrazu jest
- * podany raz, gdy wszystkie nazwy zaczynają się tym samym słowem.
+ * („Kreda 130g, 170g, 200g”). Powtórzone pierwsze słowo jest podane raz.
  */
 export function mergeRows(rows: OverviewRow[]): OverviewRow[] {
   const sigOf = (r: OverviewRow): string =>
@@ -58,10 +88,19 @@ export function mergeRows(rows: OverviewRow[]): OverviewRow[] {
 
 function joinLabels(labels: string[]): string {
   if (labels.length === 1) return labels[0];
-  const first = labels[0].split(" ")[0];
-  const same = labels.every((l) => l.split(" ")[0] === first && l.includes(" "));
-  if (!same) return labels.join(", ");
-  return `${first} ${labels.map((l) => l.slice(first.length + 1)).join(", ")}`;
+  // Sąsiednie nazwy o tym samym pierwszym słowie dostają je raz; różne grupy dzieli średnik
+  // („Kreda 300g, 350g; Satyna 300g, 350g”).
+  const runs: Array<{ first: string; rest: string[] }> = [];
+  for (const label of labels) {
+    const [first, ...words] = label.split(" ");
+    const last = runs[runs.length - 1];
+    if (last && words.length && last.first === first) last.rest.push(words.join(" "));
+    else runs.push({ first, rest: words.length ? [words.join(" ")] : [] });
+  }
+  const shortened = runs.some((r) => r.rest.length > 1);
+  return runs
+    .map((r) => (r.rest.length ? `${r.first} ${r.rest.join(", ")}` : r.first))
+    .join(shortened ? "; " : ", ");
 }
 
 /** Etykiety dopłat kategorii: EXPRESS z aktualną stawką, dopłaty z Ustawień, minimum. */

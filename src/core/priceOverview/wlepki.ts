@@ -10,7 +10,7 @@ import { getPrice } from "../../services/priceService";
 import { resolveOptionalRate } from "../compat";
 import { formatPLN } from "../money";
 import { cardsGroup } from "./cards";
-import { cell, noPriceRow, pct, safeAmount } from "./common";
+import { cell, freeChoiceRow, noPriceRow, pct, safeAmount } from "./common";
 import { materialRow, tierCells } from "./materials";
 import type { CategoryAdapter, OverviewCell, OverviewGroup, OverviewRow } from "./types";
 
@@ -29,7 +29,7 @@ const FINISH_NAMES: Record<string, string> = {
   biala: "biała",
   transparentna: "transparentna",
 };
-const names = (values: string[]): string => values.map((v) => FINISH_NAMES[v] ?? v).join(" i ");
+const names = (values: string[]): string => values.map((v) => FINISH_NAMES[v] ?? v).join(", ");
 
 interface ModifierDef {
   id: string;
@@ -45,7 +45,7 @@ function modifierDefs(): ModifierDef[] {
 
 const modKey = (id: string): string => `wlepki-modifier-${id.replace(/_/g, "-")}`;
 
-/** Dopłata za 1 m² (pierwsza grupa z ceną): różnica dwóch wywołań tej samej funkcji liczącej. */
+/** Dopłata za 1 m² danego rodzaju wlepek: różnica dwóch wywołań tej samej funkcji liczącej. */
 function surchargeFor(groupId: string, modifierId: string): number | null {
   return safeAmount(() => {
     const base = calculateWlepki({ groupId, area: 1, modifiers: [], express: false }).totalPrice;
@@ -83,12 +83,11 @@ function m2Rows(): OverviewRow[] {
   });
 }
 
-function surchargeForAny(modifierId: string): number | null {
-  for (const g of getWlepkiM2Groups()) {
-    const v = surchargeFor(g.id, modifierId);
-    if (v !== null) return v;
-  }
-  return null;
+/** Dopłata za 1 m² osobno dla każdego rodzaju: procent daje inną kwotę przy innej cenie. */
+function surchargeCells(modifierId: string): OverviewCell[] {
+  return getWlepkiM2Groups()
+    .map((g) => cell(g.name, surchargeFor(g.id, modifierId)))
+    .filter((c) => c.amount !== null);
 }
 
 function optionRows(): OverviewRow[] {
@@ -103,26 +102,43 @@ function optionRows(): OverviewRow[] {
     }
     const key = modKey(id);
     const rate = resolveOptionalRate(key, def.value);
-    const amount = surchargeForAny(id);
-    if (amount === null || rate <= 0) {
+    const cells = surchargeCells(id);
+    if (cells.length === 0 || rate <= 0) {
       rows.push(noPriceRow(label));
     } else if (def.type === "percent") {
       rows.push({
         label,
         source: "percent",
-        recipe: `Cena za m² +${pct(rate)}.`,
-        cells: [cell("za 1 m² (pierwsza grupa z ceną)", amount)],
+        recipe: `Cena za m² +${pct(rate)}. Obok dopłata przy 1 m².`,
+        cells,
       });
     } else {
       rows.push({
         label,
         source: "own",
         recipe: `Kwota ${formatPLN(rate)} za m² wpisana w cenniku.`,
-        cells: [cell("za m²", amount)],
+        cells: [cell("za m²", cells[0].amount)],
       });
     }
   }
+  rows.push(
+    freeChoiceRow(`Kolor folii: ${names(WLEPKI_FOIL_VALUES)}`, "Tylko przy rodzajach z folii."),
+    freeChoiceRow(
+      `Wykończenie folii: ${names(WLEPKI_FOIL_FINISH_VALUES)}`,
+      "Tylko przy rodzajach z folii."
+    )
+  );
   return rows;
+}
+
+function sztOptionRows(): OverviewRow[] {
+  return [
+    freeChoiceRow(
+      `Wykończenie papieru: ${names(WLEPKI_PAPER_FINISH_VALUES)}`,
+      "Tylko przy Papierze SRA3."
+    ),
+    freeChoiceRow(`Rodzaj folii: ${names(WLEPKI_FOIL_VALUES)}`, "Tylko przy tabelach z folią."),
+  ];
 }
 
 function sztRows(): OverviewRow[] {
@@ -142,7 +158,7 @@ function sztRows(): OverviewRow[] {
           )
         )
       );
-    const row = materialRow(
+    return materialRow(
       "wlepkiSzt",
       { ...table, tiers: tiers.map((t) => ({ min: t.qty, max: t.qty, price: t.price })) },
       pool,
@@ -151,13 +167,6 @@ function sztRows(): OverviewRow[] {
         ? "Cena za cały komplet wpisana w cenniku dla progu; między progami liczy się następny próg."
         : "Cena za cały komplet wpisana w cenniku; między wpisanymi ilościami cena jest wyliczana proporcjonalnie."
     );
-    let note: string | undefined;
-    if (table.id === "papier-sra3") {
-      note = `Papier ${names(WLEPKI_PAPER_FINISH_VALUES)}: ta sama cena.`;
-    } else if (table.id.includes("folia")) {
-      note = `Folia ${names(WLEPKI_FOIL_VALUES)}: ta sama cena.`;
-    }
-    return note ? { ...row, note } : row;
   });
 }
 
@@ -167,6 +176,7 @@ export const wlepkiAdapter: CategoryAdapter = () => {
     { title: "Wlepki i naklejki (cena za m²)", rows: m2 },
     { title: "Opcje dodatkowe (tryb m²)", rows: optionRows() },
     { title: "Naklejki na arkusze (cena za komplet)", rows: sztRows() },
+    { title: "Opcje dodatkowe (tryb na arkusze)", rows: sztOptionRows() },
   ];
   const cards = cardsGroup("wlepki");
   if (cards) groups.push(cards);

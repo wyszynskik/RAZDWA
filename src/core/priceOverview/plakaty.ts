@@ -194,8 +194,8 @@ export const solwentPlakatyAdapter: CategoryAdapter = () => {
       "Cena za m² wpisana w cenniku."
     )
   );
-  const groups: OverviewGroup[] = [{ title: "Materiały (cena za m²)", rows }];
-  const cards = cardsGroup("solwent");
+  const groups: OverviewGroup[] = [{ title: "Solwent, materiały (cena za m²)", rows }];
+  const cards = cardsGroup("solwent", "Osobne karty pod formularzem Solwentu");
   if (cards) groups.push(cards);
   return {
     title: "Solwent - Plakaty",

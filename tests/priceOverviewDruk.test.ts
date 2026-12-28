@@ -472,3 +472,59 @@ describe("podgląd cennika: Broszury i katalogi", () => {
     expectNoZero(gone, "broszury");
   });
 });
+
+describe("podgląd cennika: Introligatornia, pozycje z formularza bez własnej ceny i z Ustawień", () => {
+  it("kolory bindowania i opraw = lista z formularza, bez kwoty i bez „Brak ceny”", async () => {
+    const m = await import("../src/core/priceOverview/laminowanie");
+    const html = readFileSync("docs/categories/laminowanie.html", "utf8");
+    const bind = [...html.matchAll(/class="bind-color-check" value="([^"]+)"/g)].map((x) => x[1]);
+    expect([...m.LAMINOWANIE_BIND_COLORS]).toEqual(bind);
+    expect([...m.LAMINOWANIE_OPR_GRZBIET_COLORS]).toEqual(
+      htmlValues("laminowanie", "opr-grzbiet-color")
+    );
+    expect([...m.LAMINOWANIE_OPR_ZACISK_COLORS]).toEqual(
+      htmlValues("laminowanie", "opr-zacisk-color")
+    );
+    const o = await lam();
+    const r = group(o, "Bindowanie, kolor").rows[0];
+    expect(r.label).toBe("Kolor: czarny, biały");
+    expect(r.source).toBe("free");
+    expect(r.cells).toEqual([]);
+    expect(o.groups.some((g) => g.title.includes("w Ustawieniach"))).toBe(false);
+  });
+
+  it("własne bindowanie i oprawy: cena za sztukę z Ustawień, bez ceny „Brak ceny”", async () => {
+    const ps = await import("../src/services/priceService");
+    const now = "2026-12-01T00:00:00.000Z";
+    const def = (prefix: string, id: string, label: string) => ({
+      key: `${prefix}${id}`,
+      categoryId: "laminowanie",
+      subcategoryPrefix: prefix,
+      label,
+      legend: "",
+      visibleInSettings: true,
+      visibleInCalculator: true,
+      sortOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const bind = "laminowanie-bindowanie-custom-";
+    const opr = "laminowanie-oprawa-custom-";
+    ps.setVariantDefinitions([
+      def(bind, "zlote", "Bindowanie złote"),
+      def(opr, "skora", "Oprawa skóra"),
+      def(opr, "len", "Oprawa len"),
+    ] as never);
+    ps.setPrice("defaultPrices", { [`${bind}zlote`]: 7.7, [`${opr}skora`]: 88 } as never);
+    const o = await lam();
+    const b = group(o, "Bindowanie, pozycje dodane w Ustawieniach");
+    expect(b.rows.map((r) => [r.label, r.cells[0].amount])).toEqual([["Bindowanie złote", 7.7]]);
+    const g = group(o, "Oprawy dodane w Ustawieniach");
+    expect(g.rows.map((r) => [r.label, r.source, r.cells[0]?.amount ?? null])).toEqual([
+      ["Oprawa skóra", "own", 88],
+      ["Oprawa len", "none", null],
+    ]);
+    // Ta sama pozycja nie może wystąpić drugi raz jako osobna karta.
+    expect(o.groups.some((x) => x.title.startsWith("Osobne karty"))).toBe(false);
+  });
+});

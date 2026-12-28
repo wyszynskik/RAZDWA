@@ -9,15 +9,18 @@ import {
   quoteLaminowanie,
 } from "../../categories/laminowanie";
 import {
+  BIND_CUSTOM_PREFIX,
   getBindingUnitPrice,
   getCurrentOprawyCdPrice,
+  getLaminowanieCustomItems,
   getOprawyPrices,
   getOprUnitPrice,
+  OPR_CUSTOM_PREFIX,
 } from "../../ui/views/laminowanie";
 import { BINDOWANIE_PLASTIK_QTY_COLUMNS } from "../bindowanieLabels";
 import { resolveOptionalRate } from "../compat";
 import { cardsGroup } from "./cards";
-import { amountOrNull, cell, mergeRows, noPriceRow, safeAmount } from "./common";
+import { amountOrNull, cell, freeChoiceRow, mergeRows, noPriceRow, safeAmount } from "./common";
 import { materialRow, tierCells } from "./materials";
 import type { CategoryAdapter, OverviewCell, OverviewGroup, OverviewRow } from "./types";
 
@@ -45,6 +48,12 @@ export const LAMINOWANIE_OPR_COLORS = [
 export const LAMINOWANIE_OPR_FORMATS = ["A4", "A3"] as const;
 /** Wartości #opr-doc-source z docs/categories/laminowanie.html. */
 export const LAMINOWANIE_OPR_DOC_SOURCES = ["printed-here", "client-supplied"] as const;
+/** Wartości .bind-color-check z docs/categories/laminowanie.html. */
+export const LAMINOWANIE_BIND_COLORS = ["czarny", "biały"] as const;
+/** Wartości #opr-grzbiet-color z docs/categories/laminowanie.html. */
+export const LAMINOWANIE_OPR_GRZBIET_COLORS = ["czarna", "biała"] as const;
+/** Wartości #opr-zacisk-color z docs/categories/laminowanie.html. */
+export const LAMINOWANIE_OPR_ZACISK_COLORS = ["czarny", "biały"] as const;
 /** Zakładki z docs/categories/laminowanie.html (data-tab). */
 export const LAMINOWANIE_TABS = [
   "laminowanie",
@@ -126,6 +135,23 @@ function columnRepresentativeQty(index: number): number {
   return index === 0 ? 1 : BINDOWANIE_PLASTIK_QTY_COLUMNS[index - 1].maxQty + 1;
 }
 
+/** Pozycje dodane w Ustawieniach, które formularz pokazuje na osobnej liście (cena × sztuki). */
+function customItemsGroup(title: string, prefix: string): OverviewGroup | null {
+  const rows = getLaminowanieCustomItems(prefix).map((item): OverviewRow => {
+    const label = fixPolish(item.name);
+    const amount = amountOrNull(item.price);
+    return amount === null
+      ? noPriceRow(label)
+      : {
+          label,
+          source: "own",
+          recipe: "Cena za sztukę wpisana w cenniku, razy liczba sztuk.",
+          cells: [cell(1, amount)],
+        };
+  });
+  return rows.length ? { title, rows } : null;
+}
+
 function bindowanieGroups(): OverviewGroup[] {
   const recipe =
     "Cena za sztukę wpisana w cenniku: wiersz = liczba kartek, kolumna = liczba sztuk; kwota = cena za sztukę × liczba sztuk.";
@@ -164,7 +190,12 @@ function bindowanieGroups(): OverviewGroup[] {
       )
     ),
   };
-  return [plastic("spirala"), plastic("listwa"), metal];
+  const color: OverviewGroup = {
+    title: "Bindowanie, kolor",
+    rows: [freeChoiceRow(`Kolor: ${LAMINOWANIE_BIND_COLORS.join(", ")}`)],
+  };
+  const custom = customItemsGroup("Bindowanie, pozycje dodane w Ustawieniach", BIND_CUSTOM_PREFIX);
+  return [plastic("spirala"), plastic("listwa"), metal, color, ...(custom ? [custom] : [])];
 }
 
 function oprawyGroup(): OverviewGroup {
@@ -247,6 +278,10 @@ function oprawyGroup(): OverviewGroup {
           }
     );
   }
+  rows.push(
+    freeChoiceRow(`Kolor oprawy grzbietowej: ${LAMINOWANIE_OPR_GRZBIET_COLORS.join(", ")}`),
+    freeChoiceRow(`Kolor oprawy zaciskowej: ${LAMINOWANIE_OPR_ZACISK_COLORS.join(", ")}`)
+  );
   return { title: "Oprawy i usługi do opraw (cena za sztukę)", rows };
 }
 
@@ -270,11 +305,13 @@ function introligatorniaGroup(): OverviewGroup {
 }
 
 export const laminowanieAdapter: CategoryAdapter = () => {
+  const customOprawy = customItemsGroup("Oprawy dodane w Ustawieniach", OPR_CUSTOM_PREFIX);
   const groups: OverviewGroup[] = [
     laminowanieGroup(),
     foliowanieGroup(),
     ...bindowanieGroups(),
     oprawyGroup(),
+    ...(customOprawy ? [customOprawy] : []),
     introligatorniaGroup(),
   ];
   const cards = cardsGroup("laminowanie");
@@ -282,7 +319,7 @@ export const laminowanieAdapter: CategoryAdapter = () => {
   return {
     title: "Introligatornia",
     howItWorks:
-      "Wszystko liczy się jako liczba sztuk razy cena za sztukę z cennika. Laminowanie i foliowanie mają ceny za sztukę zależne od przedziału ilości, bindowanie od liczby kartek i sztuk, oprawy od rodzaju i formatu, a usługi introligatorskie to cena za operację. Kolor bindowania nie zmienia ceny.",
+      "Wszystko liczy się jako liczba sztuk razy cena za sztukę z cennika. Laminowanie i foliowanie mają ceny za sztukę zależne od przedziału ilości, bindowanie od liczby kartek i sztuk, oprawy od rodzaju i formatu, a usługi introligatorskie to cena za operację.",
     groups,
   };
 };

@@ -147,6 +147,7 @@ export const canvasAdapter: CategoryAdapter = () => {
             source: "own",
             recipe: `Powierzchnia w m² razy stawka ${formatPLN(resolveStoredPriceOrNull("canvas-m2-unframed", m2.pricePerM2 ?? 180) ?? rate)} za m².`,
             cells: [cell("1 m²", rate)],
+            note: "Formularz nie ma tego trybu; cena jest tylko w cenniku pod formularzem.",
           }
         : noPriceRow("Sam wydruk"),
     ],

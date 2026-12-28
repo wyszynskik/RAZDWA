@@ -38,8 +38,6 @@ export const artykulyAdapter: CategoryAdapter = () => {
           };
     }),
   }));
-  const cards = cardsGroup("artykuly-biurowe");
-  if (cards) groups.push(cards);
   return {
     title: "Artykuły biurowe",
     howItWorks: "Cena to ilość razy cena za sztukę z cennika.",
@@ -80,8 +78,6 @@ export const uslugiAdapter: CategoryAdapter = () => {
           };
     }),
   }));
-  const cards = cardsGroup("uslugi");
-  if (cards) groups.push(cards);
   return {
     title: "Usługi",
     howItWorks:

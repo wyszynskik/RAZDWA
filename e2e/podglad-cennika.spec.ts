@@ -134,3 +134,89 @@ test("telefon 390 px: bez przewijania w bok", async ({ page }) => {
   });
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test("zatwierdzona, ale niezapisana cena fabryczna zapala komunikat; samo przeglądanie zakładek nie", async ({
+  page,
+}) => {
+  await openSettingsTab(page, "Ulotki");
+  for (const tab of ["Dyplomy", "Canvas", "Introligatornia", "Ulotki"]) {
+    await page.locator("#category-tabs button", { hasText: tab }).first().click();
+  }
+  await page.click(OPEN);
+  const dialog = page.locator(DIALOG);
+  await expect(dialog.locator(".pov-main h3")).toBeVisible();
+  await expect(dialog.locator(".pov-notice")).toBeHidden();
+  await dialog.getByRole("button", { name: "Wróć do Ustawień" }).click();
+
+  const input = page.locator('tbody tr[data-key="ulotki-jed-a6-10"] input[data-field="unitPrice"]');
+  await input.fill("8888");
+  await input.press("Tab");
+  // Zakładka odświeża tabelę, więc pole nie jest już „wpisane i niezatwierdzone”.
+  await page.locator("#category-tabs button", { hasText: "Dyplomy" }).first().click();
+  await page.click(OPEN);
+  await expect(dialog.locator(".pov-notice")).toHaveText(
+    "Masz niezapisane zmiany. Podgląd pokazuje ostatnio zapisane ceny."
+  );
+});
+
+test("kwota z formularza kalkulatora = kwota w podglądzie (Banner, Roll-up, Canvas, Wlepki)", async ({
+  page,
+}) => {
+  const money = (text: string | null): number =>
+    Number((text ?? "").replace(/[^\d,.-]/g, "").replace(",", "."));
+
+  await page.goto("/#/banner");
+  await page.locator("#b-material").selectOption({ index: 1 });
+  const bannerName = await page.locator("#b-material option:checked").innerText();
+  await page.fill("#b-width", "500");
+  await page.fill("#b-height", "600");
+  await expect(page.locator("#b-total-price")).toContainText("zł");
+  const banner = money(await page.locator("#b-total-price").innerText()) / 30;
+
+  await page.goto("/#/roll-up");
+  await page.locator("#rollUpType").selectOption("full");
+  await page.locator("#rollUpFormat").selectOption("85x200");
+  await page.fill("#rollUpQty", "1");
+  await expect(page.locator("#resTotalPrice")).toContainText("zł");
+  const rollUp = money(await page.locator("#resTotalPrice").innerText());
+
+  await page.goto("/#/canvas");
+  await page.locator("#cv-mode").selectOption("framed");
+  await page.locator("#cv-format").selectOption("100x70");
+  await page.fill("#cv-qty", "1");
+  await expect(page.locator("#cv-total")).toContainText("zł");
+  const canvas = money(await page.locator("#cv-total").innerText());
+
+  await page.goto("/#/wlepki-naklejki");
+  await page.locator("#wlepki-group").selectOption("wlepki_polipropylen");
+  await page.fill("#wlepki-area", "1");
+  await expect(page.locator("#total-price")).not.toHaveText("0,00 zł");
+  const wlepki = money(await page.locator("#total-price").innerText());
+  await page.locator('.wlepki-mod[value="mocny_klej"]').check();
+  await expect
+    .poll(async () => money(await page.locator("#total-price").innerText()))
+    .toBeGreaterThan(wlepki);
+  const klej = money(await page.locator("#total-price").innerText()) - wlepki;
+
+  await page.goto("/#/ustawienia");
+  await page.click(OPEN);
+  const dialog = page.locator(DIALOG);
+  const amounts = async (tile: string, label: string, qty?: string): Promise<number[]> => {
+    await dialog.locator(`[data-tile="${tile}"]`).click();
+    const row = dialog
+      .locator(".pov-row")
+      .filter({ has: page.locator(".pov-label", { hasText: label }) })
+      .first();
+    const cells = row.locator(".pov-cell");
+    const picked = qty ? cells.filter({ hasText: qty }) : cells;
+    return (await picked.locator(".pov-amt").allInnerTexts()).map(money);
+  };
+  expect(banner).toBeGreaterThan(0);
+  expect(await amounts("banner", bannerName)).toContain(Math.round(banner * 100) / 100);
+  expect(await amounts("roll-up", "85 x 200")).toContain(rollUp);
+  expect(await amounts("canvas", "70×100")).toContain(canvas);
+  expect((await amounts("wlepki-naklejki", "Polipropylen"))[0]).toBe(wlepki);
+  expect(await amounts("wlepki-naklejki", "Mocny klej", "Polipropylen")).toEqual([
+    Math.round(klej * 100) / 100,
+  ]);
+});

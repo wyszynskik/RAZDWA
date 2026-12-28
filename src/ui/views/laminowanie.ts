@@ -113,6 +113,18 @@ const rs = (key: string, defaultValue: number): number =>
 /** Legenda: stawka ≤ 0 (brak ceny / ✕) → „—", nigdy „0,00 zł" (D-102). */
 const legendPLN = (value: number): string => (value > 0 ? formatPLN(value) : "—");
 
+export const BIND_CUSTOM_PREFIX = "laminowanie-bindowanie-custom-";
+export const OPR_CUSTOM_PREFIX = "laminowanie-oprawa-custom-";
+
+/** Własne pozycje bindowania/opraw dodane w Ustawieniach (cena 0 = brak ceny). */
+export function getLaminowanieCustomItems(
+  prefix: string
+): Array<{ id: string; name: string; price: number }> {
+  return getVariantDefinitions()
+    .filter((v) => v.categoryId === "laminowanie" && v.subcategoryPrefix === prefix)
+    .map((v) => ({ id: v.key, name: v.label, price: rs(v.key, 0) }));
+}
+
 function getBindowaniePrices() {
   const data = getPrice("laminowanie") as any;
   const source = data?.bindowanie ?? {};
@@ -479,10 +491,7 @@ export const LaminowanieView: View = {
       const addBtn = container.querySelector<HTMLButtonElement>(`#${ids.addBtnId}`);
       if (!group || !select || !qtyInput || !addBtn) return { refresh: () => {}, render: () => {} };
 
-      const getItems = () =>
-        getVariantDefinitions()
-          .filter((v) => v.categoryId === "laminowanie" && v.subcategoryPrefix === prefix)
-          .map((v) => ({ id: v.key, name: v.label, price: rs(v.key, 0) }));
+      const getItems = () => getLaminowanieCustomItems(prefix);
 
       const recalc = () => {
         const items = getItems();
@@ -591,17 +600,13 @@ export const LaminowanieView: View = {
       return { refresh: populate, render: renderSurcharges };
     };
 
-    const bindCustomItems = setupCustomItemsWidget(
-      "laminowanie-bindowanie-custom-",
-      "Introligatornia",
-      {
-        groupId: "bind-custom-group",
-        selectId: "bind-custom-item",
-        qtyId: "bind-custom-qty",
-        addBtnId: "bind-custom-add",
-      }
-    );
-    const oprCustomItems = setupCustomItemsWidget("laminowanie-oprawa-custom-", "Introligatornia", {
+    const bindCustomItems = setupCustomItemsWidget(BIND_CUSTOM_PREFIX, "Introligatornia", {
+      groupId: "bind-custom-group",
+      selectId: "bind-custom-item",
+      qtyId: "bind-custom-qty",
+      addBtnId: "bind-custom-add",
+    });
+    const oprCustomItems = setupCustomItemsWidget(OPR_CUSTOM_PREFIX, "Introligatornia", {
       groupId: "opr-custom-group",
       selectId: "opr-custom-item",
       qtyId: "opr-custom-qty",

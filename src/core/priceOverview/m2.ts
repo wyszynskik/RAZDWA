@@ -176,7 +176,7 @@ export const rollUpAdapter: CategoryAdapter = () => {
   return {
     title: "Roll-up",
     howItWorks:
-      "Komplet: ilość razy cena za sztukę z zakresu. Wymiana wkładu: powierzchnia razy stawka za m² plus robocizna (tylko formaty fabryczne).",
+      "Komplet: ilość razy cena za sztukę z zakresu, a powyżej ostatniego zakresu cena z ostatniego. Wymiana wkładu: powierzchnia razy stawka za m² plus robocizna (tylko formaty fabryczne).",
     groups,
   };
 };

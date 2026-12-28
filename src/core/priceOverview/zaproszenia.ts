@@ -11,7 +11,16 @@ import {
 } from "../zaproszeniaSzt";
 import { resolveZaproszeniaSztDiscountRate } from "../../categories/zaproszenia-kreda";
 import { cardsGroup } from "./cards";
-import { cell, mergeRows, noPriceRow, paper, paperName, pct, safeAmount } from "./common";
+import {
+  cell,
+  envelopesGroup,
+  mergeRows,
+  noPriceRow,
+  paper,
+  paperName,
+  pct,
+  safeAmount,
+} from "./common";
 import type { CategoryAdapter, OverviewGroup, OverviewRow } from "./types";
 
 /** Wartości #zapFormat z docs/categories/zaproszenia-kreda.html (test porównuje z plikiem). */
@@ -164,6 +173,7 @@ export const zaproszeniaAdapter: CategoryAdapter = () => {
       });
     }
   }
+  groups.push(envelopesGroup());
   const cards = cardsGroup("zaproszenia-kreda");
   if (cards) groups.push(cards);
   return {

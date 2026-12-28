@@ -12588,25 +12588,13 @@ export const UstawieniaView: View = {
     container
       .querySelector<HTMLButtonElement>("#btn-price-overview")
       ?.addEventListener("click", (event) => {
-        const flat: Record<string, number | null> = {};
-        const hasUnsavedChanges = (): boolean => {
-          Object.entries(prices).forEach(([key, value]) => {
-            flat[key] = typeof value === "number" && Number.isFinite(value) ? value : null;
-          });
-          return (
-            _draftVariantDefs.length > 0 ||
-            readConfigDirtyAt() !== null ||
-            hasUnflushedPrice() ||
-            // Tylko klucze, które już są w zapisanym cenniku: ceny fabryczne dopisane do tabeli
-            // w pamięci nie są zmianą użytkownika (inaczej komunikat świeciłby zawsze).
-            Object.entries(flat).some(([key, value]) => {
-              const saved = getPrice("defaultPrices") as
-                | Record<string, number | null | undefined>
-                | undefined;
-              return saved !== undefined && key in saved && (saved[key] ?? null) !== value;
-            })
-          );
-        };
+        // listUnsavedChanges porównuje z cennikiem razem z cenami fabrycznymi, więc widzi też
+        // zmianę ceny fabrycznej, której klucza nie ma jeszcze w zapisie.
+        const hasUnsavedChanges = (): boolean =>
+          _draftVariantDefs.length > 0 ||
+          readConfigDirtyAt() !== null ||
+          hasUnflushedPrice() ||
+          listUnsavedChanges().length > 0;
         void import("../priceOverview").then(({ openPriceOverview }) => {
           openPriceOverview({
             initialCategoryId: activeCategory,
