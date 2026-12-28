@@ -431,8 +431,7 @@ export async function applyCatalogState(
   // Klucze poprzedniej lokalnej mapy — podstawa bezpiecznego przycięcia etykiet.
   const priorKeys = new Set(Object.keys(getDefaultPricesMap()));
 
-  // D-252: stan lokalny sprzed nałożenia arkusza (podstawa „niezapisanej zmiany podgrupy”).
-  const variantsBeforeApply = getVariantDefinitions();
+  // D-252: stan sprzed nałożenia arkusza — niezapisanych zmian podgrup nie nadpisujemy.
   const hadUnsavedLocalChanges = isConfigDirty();
   const describedCategoryIds = new Set(ADD_ITEM_CATEGORIES.map((c) => c.categoryId));
 
@@ -455,7 +454,6 @@ export async function applyCatalogState(
       setPriceSubgroups(
         mergeRemoteSubgroupsIntoRegistry(getPriceSubgroups(), finalVariants, {
           categoryIds: describedCategoryIds,
-          localVariants: variantsBeforeApply,
           localDirty: hadUnsavedLocalChanges,
         })
       );

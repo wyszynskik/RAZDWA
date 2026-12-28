@@ -64,7 +64,6 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
   it("kategoria z opisem: nazwa i kolejność z arkusza wygrywają", () => {
     const merged = mergeRemoteSubgroupsIntoRegistry(localRegistry(), remoteVariants, {
       categoryIds: described,
-      localVariants,
     });
     expect(merged.offset["offset-a-"]).toEqual({ label: "Teczki A4 duże", sortOrder: 1 });
     expect(merged.offset["offset-b-"]).toEqual({ label: "Ulotki", sortOrder: 0 });
@@ -72,26 +71,22 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
   it("inna kategoria: zachowanie bez zmian", () => {
     const merged = mergeRemoteSubgroupsIntoRegistry(localRegistry(), remoteVariants, {
       categoryIds: described,
-      localVariants,
     });
     expect(merged.druk["druk-a-"]).toEqual({ label: "Papier", sortOrder: 0 });
   });
-  it("niezapisana zmiana lokalna tej podgrupy zostaje", () => {
+  it("dawny rozjazd rejestru z wariantami, bez niezapisanych zmian: wygrywa arkusz (D-253)", () => {
     const registry = localRegistry();
-    registry.offset["offset-a-"] = { label: "Moja nazwa", sortOrder: 4 };
+    registry.offset["offset-a-"] = { label: "Dawna nazwa", sortOrder: 4 };
     const merged = mergeRemoteSubgroupsIntoRegistry(registry, remoteVariants, {
       categoryIds: described,
-      localVariants,
     });
-    expect(merged.offset["offset-a-"]).toEqual({ label: "Moja nazwa", sortOrder: 4 });
-    // Inna podgrupa bez lokalnej zmiany dostaje wartość z arkusza.
+    expect(merged.offset["offset-a-"]).toEqual({ label: "Teczki A4 duże", sortOrder: 1 });
     expect(merged.offset["offset-b-"].sortOrder).toBe(0);
   });
   it("lokalne niezapisane zmiany (dirty): rejestr zostaje, jak dotąd", () => {
     const registry = localRegistry();
     const merged = mergeRemoteSubgroupsIntoRegistry(registry, remoteVariants, {
       categoryIds: described,
-      localVariants,
       localDirty: true,
     });
     expect(merged).toEqual(mergeVariantSubgroupsIntoRegistry(registry, remoteVariants));
@@ -100,7 +95,6 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
     const noOrder = [variant("offset", "offset-a-", "", undefined)];
     const merged = mergeRemoteSubgroupsIntoRegistry(localRegistry(), noOrder, {
       categoryIds: described,
-      localVariants,
     });
     expect(merged.offset["offset-a-"]).toEqual({ label: "Teczki A4", sortOrder: 0 });
   });
@@ -110,7 +104,7 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
     const merged = mergeRemoteSubgroupsIntoRegistry(
       registry,
       [...remoteVariants, variant("offset", "offset-c-", "Nowa", 2)],
-      { categoryIds: described, localVariants }
+      { categoryIds: described }
     );
     expect(merged.offset["offset-pusta-"]).toEqual({ label: "Pusta", sortOrder: 7 });
     expect(merged.offset["offset-c-"]).toEqual({ label: "Nowa", sortOrder: 2 });
@@ -120,8 +114,7 @@ describe("synchronizacja nazwy i kolejności podgrup (D-252 G)", () => {
     expect(
       mergeRemoteSubgroupsIntoRegistry(registry, remoteVariants, {
         categoryIds: new Set(),
-        localVariants,
-      })
+        })
     ).toEqual(mergeVariantSubgroupsIntoRegistry(registry, remoteVariants));
     expect(variantsToSubgroupRegistry(remoteVariants).offset["offset-a-"].sortOrder).toBe(1);
   });
