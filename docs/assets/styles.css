@@ -4242,6 +4242,8 @@ details[open] > .settings-wizard-header--collapsible::after {
     min-width: 0;
     height: 100dvh;
     border-radius: 0 18px 18px 0;
+    /* Szuflada leży nad formularzem: bez pełnego krycia treść pod spodem zlewa się z nazwami grup. */
+    background: #e2e6eb;
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform 0.25s ease, visibility 0s linear 0.25s;
@@ -4289,6 +4291,11 @@ details[open] > .settings-wizard-header--collapsible::after {
   .home-start-btn,
   .category-nav-button {
     min-height: 44px;
+  }
+
+  /* Reguła bazowa „#viewContainer input[type=number]” (38 px) ma wyższą specyficzność niż ogólna 44 px. */
+  #viewContainer .dim-pair > input[type="number"] {
+    min-height: var(--touch-min);
   }
 
   #viewContainer .add-pill-btn {

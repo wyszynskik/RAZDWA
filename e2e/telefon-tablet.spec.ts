@@ -325,6 +325,39 @@ for (const width of [390, 1100]) {
   });
 }
 
+for (const width of [390, 820, 1024]) {
+  test(`telefon-tablet — otwarta lista kategorii ma nieprzezroczyste tło przy ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/#/dyplomy");
+    await settle(page);
+    await page.click("#sidebarToggle");
+    await expect(page.locator("#categorySidebar")).toBeVisible();
+    await expect(page.locator("#categorySidebar")).toHaveCSS(
+      "background-color",
+      "rgb(226, 230, 235)"
+    );
+  });
+}
+
+test("telefon-tablet — pola wymiarów Folii szronionej i Wycinania mają >=44 px przy 360 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const [route, ids] of [
+    ["folia-szroniona", ["#fs-width", "#fs-height"]],
+    ["wycinanie-folii", ["#wf-width", "#wf-height"]],
+  ] as const) {
+    await page.goto(`/#/${route}`);
+    await settle(page);
+    for (const id of ids) {
+      const box = await page.locator(id).boundingBox();
+      expect(box?.height ?? 0, `${id} na ${route}`).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
 test("telefon-tablet — CAD Upload z wgranym plikiem przy 360 px: lista obsługiwalna", async ({
   page,
 }, testInfo) => {
