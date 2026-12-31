@@ -656,14 +656,16 @@ button.ghost:hover {
 
 /* ===== APP GRID (elastic layout) ===== */
 
-body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
-  display: grid;
-  grid-template-columns: minmax(247px, 247px) minmax(0, 1fr) minmax(280px, 35%);
-  gap: 24px;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  align-items: stretch; 
+@media (min-width: 1200px) {
+  body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
+    display: grid;
+    grid-template-columns: minmax(247px, 247px) minmax(0, 1fr) minmax(280px, 35%);
+    gap: 24px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    align-items: stretch; 
+  }
 }
 
 .left-col {
@@ -2172,15 +2174,17 @@ a[href] {
   outline: none;
 }
 
-body.home-compact-layout .app-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
-  align-items: start;
-}
+@media (min-width: 1200px) {
+  body.home-compact-layout .app-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr);
+    align-items: start;
+  }
 
-body.home-compact-layout .category-sidebar,
-body.home-compact-layout .mobile-sidebar-backdrop {
-  display: none !important;
+  body.home-compact-layout .category-sidebar,
+  body.home-compact-layout .mobile-sidebar-backdrop {
+    display: none !important;
+  }
 }
 
 body.home-compact-layout .left-col {
@@ -2194,18 +2198,25 @@ body.home-compact-layout .right-col {
 
 body.home-compact-layout .main-content-card {
   overflow: visible;
-  padding: 63px;
+}
+
+@media (min-width: 1200px) {
+  body.home-compact-layout .main-content-card {
+    padding: 63px;
+  }
 }
 
 body.settings-pricing-layout .right-col {
   display: none !important;
 }
 
-body.settings-pricing-layout .app-grid {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  gap: 24px;
+@media (min-width: 1200px) {
+  body.settings-pricing-layout .app-grid {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 24px;
+  }
 }
 
 body.settings-pricing-layout .left-col {
@@ -2940,7 +2951,7 @@ body.settings-pricing-layout .left-col {
 #viewContainer .service-quantity,
 #viewContainer .service-hours,
 #viewContainer .qty-input {
-  min-height: 42px !important;
+  min-height: var(--touch-min, 42px) !important;
   border-radius: var(--radius-md) !important;
   box-sizing: border-box;
 }
@@ -3550,46 +3561,7 @@ a.employee-mode-btn {
   display: none;
 }
 
-@media (max-width: 767px) {
-  .mobile-tab-bar {
-    display: flex;
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    background: var(--bg, #fff);
-    border-bottom: 2px solid var(--border, #e2e8f0);
-    margin-bottom: 8px;
-  }
-
-  .mobile-tab {
-    flex: 1;
-    padding: 12px 8px;
-    font-size: 14px;
-    font-weight: 600;
-    border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
-    background: transparent;
-    cursor: pointer;
-    color: var(--text-secondary, #64748b);
-    transition: color 0.15s, border-color 0.15s;
-  }
-
-  .mobile-tab.active {
-    color: var(--primary, #1e40af);
-    border-bottom-color: var(--primary, #1e40af);
-  }
-
-  .app-grid .left-col,
-  .app-grid .right-col {
-    display: none;
-  }
-
-  .app-grid .left-col.tab-active,
-  .app-grid .right-col.tab-active {
-    display: block;
-  }
-}
+/* Style paska zakładek i reguły układu poniżej 1200 px: sekcja „UKŁAD RESPONSYWNY (D-256)”. */
 
 .ghost-toast__message {
   flex: 1 1 auto;
@@ -4080,76 +4052,536 @@ details[open] > .settings-wizard-header--collapsible::after {
 
 /* ===== MEDIA QUERIES (consolidated) ===== */
 
-@media (max-width: 1200px) {
+/* ===== WIERSZ POZYCJI (Usługi, Artykuły Biurowe) =====
+   Dawniej style inline; teraz klasy, żeby dało się je zawęzić na telefonie. Wygląd od 600 px bez zmian. */
+#viewContainer .list-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  font-size: var(--touch-fs, 0.9em);
+  border: 1px solid #d0d7e2;
+  border-radius: 6px;
+  background: #fff;
+}
+
+#viewContainer .svc-row,
+#viewContainer .item-row {
+  display: grid;
+  align-items: center;
+  padding: 5px 8px;
+  background-color: #ffffff;
+  border: 1px solid #e7edf5;
+  border-radius: 6px;
+}
+
+#viewContainer .svc-row {
+  grid-template-columns: auto 1fr auto auto auto;
+  column-gap: 6px;
+}
+
+#viewContainer .item-row {
+  grid-template-columns: 1fr auto auto auto;
+  column-gap: 8px;
+}
+
+#viewContainer .svc-row .svc-name {
+  cursor: pointer;
+  margin: 0;
+  font-size: 0.93em;
+  line-height: 1.2;
+}
+
+#viewContainer .svc-row .svc-time-tag {
+  font-size: 0.78em;
+  color: #e07b00;
+  font-weight: 600;
+}
+
+#viewContainer .svc-row .svc-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+#viewContainer .svc-row .svc-field--hours {
+  width: 96px;
+}
+
+#viewContainer .svc-row .svc-field-label {
+  font-size: 0.7em;
+  color: #7a8a9a;
+}
+
+#viewContainer .svc-row .svc-field-label--time {
+  color: #e07b00;
+  font-weight: 700;
+}
+
+#viewContainer .svc-row .svc-field-note {
+  font-size: 0.66em;
+  color: #8b97a3;
+}
+
+#viewContainer .svc-row input.service-quantity {
+  width: 48px;
+  padding: 4px;
+  font-size: var(--touch-fs, 0.9em);
+}
+
+#viewContainer .svc-row input.service-hours {
+  width: 100%;
+  padding: 4px;
+  font-size: var(--touch-fs, 0.9em);
+}
+
+#viewContainer .item-row .item-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 0;
+  min-width: 0;
+}
+
+#viewContainer .item-row .item-name > span {
+  font-size: 0.93em;
+  line-height: 1.2;
+}
+
+#viewContainer .item-row input.item-quantity {
+  width: 54px;
+  padding: 4px;
+  font-size: var(--touch-fs, 0.9em);
+}
+
+#viewContainer .svc-row .service-price,
+#viewContainer .item-row .item-price {
+  font-weight: bold;
+  text-align: right;
+  font-size: 0.9em;
+}
+
+#viewContainer .svc-row .service-price {
+  min-width: 64px;
+}
+
+#viewContainer .item-row .item-price {
+  min-width: 68px;
+}
+
+/* ===== UKŁAD RESPONSYWNY (D-256) =====
+   Dwa progi, te same w docs/ui.js (szuflada) i docs/init.js (zakładki):
+   - poniżej 1200 px (≤1199.98): lista kategorii to szuflada pod ☰, kolumny bez zmian wewnętrznych;
+   - poniżej 1024 px (≤1023.98): jedna kolumna, zakładki „Kalkulator” / „Koszyk”.
+   Od 1200 px działają wyłącznie reguły bazowe wyżej: wygląd bez zmian. */
+
+/* Dokładnie 1200 px: dawna reguła, żeby od 1200 px nic się nie zmieniło. */
+@media (min-width: 1200px) and (max-width: 1200px) {
   body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
     grid-template-columns: minmax(247px, 247px) minmax(0, 1fr) minmax(250px, 40%);
   }
 }
 
-@media (max-width: 1024px) and (min-width: 769px) {
-  body:not(.home-compact-layout):not(.settings-pricing-layout) .app-grid {
-    grid-template-columns: minmax(247px, 247px) minmax(0, 1fr) minmax(240px, 40%);
+@media (max-width: 1199.98px) {
+  :root {
+    --touch-min: 44px;
+    --touch-fs: 16px;
+  }
+
+  /* Pojedyncza kolumna siatki formularza nie rozpycha się do szerokości najdłuższego pola. */
+  #viewContainer .category-form,
+  #viewContainer .category-view,
+  #viewContainer .category-template,
+  #viewContainer .calculator-form,
+  #viewContainer .calculator-form .form-group,
+  #viewContainer .form,
+  #viewContainer .form .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Tabele cennika szersze niż ekran przewijają się wewnątrz własnej ramki, nie są ucinane. */
+  #viewContainer .pricing-table,
+  #viewContainer .cennik-table,
+  #viewContainer .files-table-wrapper,
+  #viewContainer .results-table-container {
+    overflow-x: auto;
+  }
+
+  /* Para pól „szerokość × wysokość” dzieli wiersz po równo zamiast rozpychać kolumnę. */
+  #viewContainer .dim-pair > input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* Tablet poziomo i węższe: formularz + koszyk 340 px, kategorie w szufladzie. */
+  .app-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    overflow: hidden;
+  }
+
+  body.settings-pricing-layout .app-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .right-col {
+    margin-left: 0;
+  }
+
+  .sidebar-toggle {
+    display: inline-flex;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .category-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: min(320px, 86vw);
+    min-width: 0;
+    height: 100dvh;
+    border-radius: 0 18px 18px 0;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
+    z-index: 1100;
+  }
+
+  body.sidebar-open .category-sidebar {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.25s ease, visibility 0s;
+  }
+
+  .mobile-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+    z-index: 1000;
+  }
+
+  body.sidebar-open .mobile-sidebar-backdrop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.25s ease, visibility 0s;
+  }
+
+  body.sidebar-open {
+    overflow: hidden !important;
+  }
+
+  /* Pola tekstowe >=16 px (iPhone nie powiększa strony przy wpisywaniu), cele dotyku >=44 px. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  button,
+  .home-start-btn,
+  .category-nav-button {
+    min-height: 44px;
+  }
+
+  #viewContainer .add-pill-btn {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    font-size: 22px;
   }
 }
 
-@media (max-width: 1024px) {
-  body { overflow: auto !important; }
+@media (max-width: 1023.98px) {
+  /* Telefon i tablet pionowo: jedna kolumna, zakładki Kalkulator / Koszyk. */
+  body {
+    overflow: auto !important;
+  }
 
   .wrap {
     height: auto;
     min-height: 100vh;
     min-height: 100dvh;
+    padding: 0 8px;
   }
 
   .app-grid {
-    display: flex;
-    flex-direction: column;
-    height: auto;
+    display: block;
+    flex: none;
     overflow: visible;
+    /* Miejsce pod komunikatami przyklejonymi do dołu ekranu. */
+    padding-bottom: 72px;
   }
 
-  .category-sidebar,
   .left-col,
   .right-col {
     height: auto !important;
     max-height: none !important;
     overflow-y: visible !important;
+    padding: 12px 0 0 !important;
+    border-right: none;
   }
 
-  .right-col {
-    margin-left: 0;
-  }
-
-  .category-sidebar::after,
   .left-col::after,
   .right-col::after {
     display: none;
   }
+
+  .right-col {
+    position: relative;
+    width: 100%;
+  }
+
+  .main-content-card,
+  #orderSummary {
+    padding: 16px;
+  }
+
+  .mobile-tab-bar {
+    display: flex;
+    position: sticky;
+    top: var(--site-header-h, 64px);
+    z-index: 99;
+    background: var(--bg, #fff);
+    border-bottom: 2px solid var(--border, #e2e8f0);
+    margin-bottom: 0;
+  }
+
+  .mobile-tab {
+    flex: 1;
+    min-height: 44px;
+    padding: 10px 8px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    background: transparent;
+    cursor: pointer;
+    color: var(--text-secondary, #64748b);
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  .mobile-tab.active,
+  .mobile-tab[aria-pressed="true"] {
+    color: var(--primary, #1e40af);
+    border-bottom-color: var(--primary, #1e40af);
+  }
+
+  .mobile-tab:focus-visible {
+    outline: 2px solid var(--primary, #1e40af);
+    outline-offset: -3px;
+  }
+
+  .app-grid .left-col {
+    display: none;
+  }
+
+  .app-grid .left-col.tab-active {
+    display: flex;
+  }
+
+  /* Nieaktywny koszyk (i koszyk w Ustawieniach) nie znika z drzewa: chowa się tylko jego treść,
+     żeby #toastHost (position: fixed) dalej pokazywał komunikaty z obu zakładek. */
+  .app-grid .right-col:not(.tab-active),
+  body.settings-pricing-layout .app-grid .right-col {
+    display: block !important;
+    height: 0 !important;
+    min-height: 0;
+    padding: 0 !important;
+    margin: 0;
+    background: none;
+    overflow: visible !important;
+  }
+
+  .app-grid .right-col:not(.tab-active) > :not(.toast-host),
+  body.settings-pricing-layout .app-grid .right-col > :not(.toast-host) {
+    display: none !important;
+  }
+
+  .app-grid .right-col.tab-active {
+    display: block;
+  }
+
+  /* Ustawienia: bez zakładek, treść zawsze widoczna. */
+  body.settings-pricing-layout .mobile-tab-bar {
+    display: none;
+  }
+
+  body.settings-pricing-layout .app-grid .left-col {
+    display: flex;
+  }
+
+  .toast-host {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    margin: 0;
+    z-index: 1200;
+    max-height: 50dvh;
+    overflow: hidden;
+  }
+
+  body:has(#offline-banner) .toast-host {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Panel statusu zamówienia i baner „niezweryfikowana sesja” nie mają własnych stylów:
+     w stałym miejscu na dole potrzebują tła i klikalności (host ma pointer-events: none). */
+  .toast-host > .order-status-panel,
+  .toast-host > #unverified-session-banner {
+    pointer-events: auto;
+  }
+
+  .toast-host > .order-status-panel {
+    padding: 12px 14px;
+    border-radius: var(--radius-xl);
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    background: #fff;
+    box-shadow: 0 18px 38px rgba(15, 23, 42, 0.2);
+    color: var(--vc-text);
+    font-size: 14px;
+    line-height: 1.4;
+    overflow-y: auto;
+  }
+
+  .order-status-panel__header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .order-status-panel__title {
+    flex: 1 1 auto;
+    font-weight: 700;
+  }
+
+  .order-status-panel__body,
+  .order-status-panel__meta {
+    margin: 6px 0 0;
+  }
+
+  .order-status-panel__close {
+    min-width: 44px;
+  }
+}
+
+/* Wąski telefon: wiersz pozycji w dwóch liniach. Pierwsza: nazwa; druga: ilość, godziny (gdy są),
+   cena i „+”. Te same pola co na komputerze, tylko inaczej ułożone. */
+@media (max-width: 599.98px) {
+  #viewContainer .svc-row {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name name"
+      "qty hours price add";
+    row-gap: 8px;
+  }
+
+  #viewContainer .item-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name"
+      "qty price add";
+    row-gap: 8px;
+  }
+
+  #viewContainer .svc-row .svc-name,
+  #viewContainer .item-row .item-name {
+    grid-area: name;
+  }
+
+  #viewContainer .svc-row .svc-field--qty,
+  #viewContainer .item-row input.item-quantity {
+    grid-area: qty;
+  }
+
+  #viewContainer .svc-row .svc-field--hours {
+    grid-area: hours;
+  }
+
+  #viewContainer .svc-row .svc-field--empty {
+    display: none;
+  }
+
+  #viewContainer .svc-row .service-price,
+  #viewContainer .item-row .item-price {
+    grid-area: price;
+  }
+
+  #viewContainer .svc-row .add-pill-btn,
+  #viewContainer .item-row .add-pill-btn {
+    grid-area: add;
+  }
+}
+
+@media (max-width: 420px) {
+  #viewContainer .dim-pair {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  #viewContainer .dim-pair > span {
+    text-align: center;
+  }
+}
+
+/* CAD Upload na wąskim telefonie: tabela plików ma własną szerokość i przewija się w ramce
+   (zamiast ściskać kolumny do nieczytelności). */
+@media (max-width: 599.98px) {
+  #viewContainer .results-table-container {
+    overflow-x: auto;
+  }
+
+  #viewContainer #resultsTable {
+    min-width: 600px;
+  }
+
+  #viewContainer #resultsTable th,
+  #viewContainer #resultsTable td {
+    font-size: 12px !important;
+    padding: 4px 6px !important;
+  }
+}
+
+/* Komunikat o braku internetu (setOfflineBannerVisible): od 1024 px u góry jak dotąd,
+   poniżej na dole ekranu, żeby nie zasłaniał ☰ i „Ekran główny”. */
+.offline-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 99998;
+  background: #78350f;
+  color: #fef3c7;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 8px 16px;
+  text-align: center;
+  border-bottom: 2px solid #b45309;
+}
+
+@media (max-width: 1023.98px) {
+  .offline-banner {
+    top: auto;
+    bottom: 0;
+    border-bottom: none;
+    border-top: 2px solid #b45309;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 @media (max-width: 768px) {
-  /* layout */
-  .app-grid {
-    grid-template-columns: 1fr;
-    flex: none;
-    overflow: visible;
-  }
-  .left-col {
-    height: auto;
-    overflow-y: visible;
-    border-right: none;
-  }
-  .right-col {
-    height: auto;
-    position: relative;
-    width: 100%;
-    min-width: 0;
-    margin-left: 0;
-  }
-  .category-sidebar {
-    width: 100%;
-    margin-top: 0;
-  }
   .header-actions {
     width: 100%;
     justify-content: space-between;
@@ -4222,21 +4654,9 @@ details[open] > .settings-wizard-header--collapsible::after {
   }
 
   /* mobile main */
-  .sidebar-toggle {
-    display: inline-flex;
-  }
-
-  .app-grid {
-    flex-direction: column;
-  }
-
-  body.home-compact-layout .app-grid {
-    display: flex;
-  }
-
   .site-header {
     grid-template-columns: auto 1fr auto;
-    padding: 16px 18px;
+    padding: 8px 12px;
     gap: 10px;
   }
 
@@ -4246,11 +4666,6 @@ details[open] > .settings-wizard-header--collapsible::after {
 
   .header-actions {
     width: auto;
-  }
-
-  .main-content-card,
-  #orderSummary {
-    padding: 18px;
   }
 
   #viewContainer .form-actions > button,
@@ -4279,41 +4694,6 @@ details[open] > .settings-wizard-header--collapsible::after {
   #viewContainer .cad-files-table .cad-col-size,
   #viewContainer .cad-files-table .cad-file-size {
     left: 0;
-  }
-
-  .category-sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    height: 100dvh;
-    border-radius: 0 18px 18px 0;
-    transform: translateX(-100%);
-    transition: transform 0.25s ease;
-  }
-
-  body.sidebar-open .category-sidebar {
-    transform: translateX(0);
-  }
-
-  .mobile-sidebar-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.25s ease;
-    z-index: 10;
-  }
-
-  body.sidebar-open .mobile-sidebar-backdrop {
-    display: block;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .right-col {
-    width: 100%;
-    min-width: 0;
   }
 
   #viewContainer .cad-file-name {
@@ -4348,7 +4728,7 @@ details[open] > .settings-wizard-header--collapsible::after {
   }
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1200px) {
   #viewContainer .add-pill-btn {
     width: 36px;
     height: 36px;

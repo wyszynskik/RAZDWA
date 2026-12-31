@@ -871,6 +871,13 @@ function updateCartUI() {
   const adjustedTotal = applySummaryPercentAdjustments(total);
   totalEl.innerText = formatPLN(adjustedTotal);
 
+  // Zakładka „Koszyk” (widok jednokolumnowy): liczba pozycji i ta sama suma, co w podsumowaniu.
+  const cartTab = document.querySelector<HTMLElement>('.mobile-tab[data-target="right-col"]');
+  if (cartTab) {
+    cartTab.textContent =
+      items.length > 0 ? `Koszyk (${items.length}) · ${totalEl.textContent ?? ""}` : "Koszyk";
+  }
+
   const adjustNoteEl = document.getElementById("basketAdjustNote");
   if (adjustNoteEl) {
     const discountPercent = Math.round(getSummaryPercentValue("summaryDiscountPercent") * 100);
@@ -1193,20 +1200,7 @@ function setOfflineBannerVisible(visible: boolean): void {
   const banner = document.createElement("div");
   banner.id = id;
   banner.setAttribute("role", "status");
-  banner.style.cssText = [
-    "position:fixed",
-    "top:0",
-    "left:0",
-    "right:0",
-    "z-index:99998",
-    "background:#78350f",
-    "color:#fef3c7",
-    "font-size:13px",
-    "line-height:1.5",
-    "padding:8px 16px",
-    "text-align:center",
-    "border-bottom:2px solid #b45309",
-  ].join(";");
+  banner.className = "offline-banner";
   banner.textContent =
     "⚠ Brak połączenia z internetem — zamówienie nie wyśle się, dopóki połączenie nie wróci.";
   document.body.insertAdjacentElement("afterbegin", banner);

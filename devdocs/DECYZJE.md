@@ -38,6 +38,21 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
+### D-256 Układ na telefonie i tablecie: progi 1200 i 1024 px
+
+- **Data:** 2026-12-31 (zlecenie: Karol, prompt P).
+- **Decyzja:**
+  1. Dwa progi, takie same w `docs/assets/styles.css` (sekcja „UKŁAD RESPONSYWNY”), `docs/ui.js` i `docs/init.js`: poniżej 1200 px (`max-width: 1199.98px`) i poniżej 1024 px (`max-width: 1023.98px`). Od 1200 px wygląd bez zmian (0 różnic położenia i rozmiaru `.category-sidebar`, `.left-col`, `.right-col` przy 1200, 1280, 1366 i 1920 px dla ekranu głównego, Dyplomów, Usług i Ustawień).
+  2. 1024–1199 px: dwie kolumny (formularz, koszyk 340 px), a lista kategorii to wysuwana szuflada pod ☰ (także na ekranie głównym, gdzie dotąd ☰ nic nie robił). Szuflada: Esc i tło ją zamykają, wybór kategorii zamyka, fokus wchodzi do szuflady i wraca na ☰, zamknięta jest `inert`/`visibility: hidden`, tło się nie przewija.
+  3. Poniżej 1024 px: jedna kolumna, zakładki „Kalkulator” / „Koszyk” (`aria-pressed`) także na ekranie głównym, karty z paddingiem 16 px. Zakładka „Koszyk” pokazuje liczbę pozycji i tę samą sumę, co podsumowanie („Koszyk (2) · 49,00 zł”; pusty koszyk = „Koszyk”). Wybór kategorii albo „Ekran główny” przełącza na „Kalkulator”.
+  4. Ustawienia: bez zakładek Kalkulator/Koszyk, treść na pełną szerokość, kategorie w szufladzie poniżej 1200 px; układ wewnątrz bez przebudowy.
+  5. Komunikaty (`#toastHost`: „Dodano do koszyka”, błędy, „Cofnij”, panel statusu zamówienia, baner niezweryfikowanej sesji) poniżej 1024 px stoją na dole ekranu i są widoczne z obu zakładek (i w Ustawieniach); strona ma 72 px zapasu na dole. Komunikat o braku internetu jest wtedy na dole, nie nad nagłówkiem. Od 1024 px jak dotąd.
+  6. Poniżej 1200 px pola mają co najmniej 16 px, a przyciski i pola co najmniej 44 px (zmienne `--touch-fs`, `--touch-min`). Wiersze Usług i Artykułów mają klasy zamiast stylów inline; na wąskim telefonie nazwa jest w pierwszej linii, w drugiej ilość, godziny, cena i „+”. Pary „szerokość × wysokość” dzielą wiersz (poniżej 420 px jedna pod drugą), tabele cennika i lista plików CAD przewijają się w swojej ramce.
+- **Bez zmian:** ceny, liczenie, `prices.json`, GAS, PDF, treść zamówienia, Ustawienia, wygląd od 1200 px. Żadne pole ani opcja nie znika.
+- **Przy okazji:** opis „Cena za sztukę razy ilość.” w podglądzie cennika dla produktów `flat-per-unit` (wcześniej błędnie „z tabeli nakładów”); stabilny test Introligatorni.
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-254, D-255.
+
 ### D-255 EXPRESS tylko w koszyku; ilość Druku CAD w zamówieniu = arkusze
 
 - **Data:** 2026-12-28 (zlecenie: Karol, prompt F, poprawki po audycie).
