@@ -38,6 +38,19 @@ Stan kodu dla sekcji D-1xx i D-2xx: `main` @ beced81 (PR #230), zweryfikowany 20
 - **Status:** wdrożone w PR z D-248, etap 1 (OFFSET).
 - **Powiązane:** D-101, D-102, D-110, D-237, D-242, D-246, D-249.
 
+### D-257 Kalkulator ładuje się raz; nowa wersja wchodzi od razu po publikacji
+
+- **Data:** 2027-01-01 (zlecenie: Karol, prompt T).
+- **Decyzja:**
+  1. Usunięty `docs/cache-buster.js` (wyrejestrowanie SW, kasowanie cache i reload przy różnicy `localStorage.appVersion`) razem z `injectCacheBusterVersion`. `sw.js` pobiera `index.html` najpierw z sieci, a `app.js`, style i skrypty mają `?v=<wersja>`, więc nowa strona od razu bierze nowe pliki; stare cache kasuje `activate`.
+  2. `docs/init.js`: po `controllerchange` strona przeładowuje się tylko gdy miała już kontrolera (`hadController`) i `index.html` pobrany z `cache: 'no-store'` ma inne `meta app-version` niż otwarta strona; raz na wersję (`sessionStorage.sw_reloaded`). W pozostałych przypadkach `warmCache()` wysyła do SW komunikat `warm-cache`.
+  3. `docs/sw.js`: obsługa komunikatu `warm-cache` (tylko ten sam origin) dopisuje do cache bieżącej wersji adresy załadowanych zasobów i strony, jeśli ich tam nie ma. Bez niej po pierwszym otwarciu cache byłby pusty i kalkulator nie otworzyłby się offline. `install`, `activate` i `fetch` bez zmian.
+- **Znane ograniczenie:** karta otwarta przy pierwszej w życiu wizycie (bez kontrolera) i trzymana otwarta przez publikację nie przeładuje się sama; nowa wersja wejdzie przy następnym otwarciu.
+- **Bez zmian:** ceny, liczenie, koszyk, synchronizacja cennika, GAS, wygląd, zasady cache w `fetch`.
+- **Test:** `e2e/jedno-ladowanie.spec.ts` (5 przypadków, własny serwer, bez stuba SW).
+- **Status:** OBOWIĄZUJE (PR draft, czeka na zatwierdzenie).
+- **Powiązane:** D-256.
+
 ### D-256 Układ na telefonie i tablecie: progi 1200 i 1024 px
 
 - **Data:** 2026-12-31 (zlecenie: Karol, prompt P).

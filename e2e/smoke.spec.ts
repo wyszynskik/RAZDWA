@@ -223,13 +223,10 @@ test.describe("disabled add-to-cart hint (dlaczego przycisk wyłączony)", () =>
   }) => {
     // DELUXE liczy się z cennika z Ustawień (klucze per opcja). Sianie jednej
     // ceny bezpośrednio w localStorage odwzorowuje admina, który ją wpisał.
-    // Przyczyna flake'u: dwa przeładowania strony w świeżym kontekście, które
-    // potrafią paść PO wyborze rodzaju i cofnąć formularz: (1) docs/init.js —
-    // pierwsza rejestracja service workera → `controllerchange` → location.reload();
-    // (2) docs/cache-buster.js — asynchroniczne czyszczenie cache → reload.
-    // `window.location.reload = …` w Chromium nic nie daje (nieprzypisywalne), więc
-    // stubujemy rejestrację SW (jak neutralizeReloadTriggers w innych specach) i
-    // nie ładujemy cache-bustera, którego ten test nie sprawdza.
+    // Przyczyna flake'u: przeładowanie strony w świeżym kontekście (docs/init.js,
+    // `controllerchange` → location.reload()) potrafi paść PO wyborze rodzaju i cofnąć
+    // formularz. `window.location.reload = …` w Chromium nic nie daje (nieprzypisywalne), więc
+    // stubujemy rejestrację SW (jak neutralizeReloadTriggers w innych specach).
     await page.addInitScript(() => {
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register = () =>
@@ -243,9 +240,6 @@ test.describe("disabled add-to-cart hint (dlaczego przycisk wyłączony)", () =>
           } as unknown as ServiceWorkerRegistration);
       }
     });
-    await page.route("**/cache-buster.js*", (route) =>
-      route.fulfill({ status: 200, contentType: "text/javascript", body: "" })
-    );
     await page.addInitScript(() => {
       window.localStorage.setItem(
         "razdwa_prices",

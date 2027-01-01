@@ -26,11 +26,13 @@ rozwiązuje wyłącznie Scenariusz A, i to tylko po pierwszym udanym fetchu.
   Żądania do `script.google.com` lub z `getPrices` w query → zawsze `fetch`,
   nigdy cache (linie 46-49) — GAS nigdy nie jest serwowany z cache SW, poprawne
   i bez zmian.
-- **Cache-buster:** `docs/cache-buster.js` + `scripts/inject-cache-version.js`
-  wstrzykuje timestamp do `CACHE_VERSION` (sw.js) i `APP_VERSION`
-  (cache-buster.js) przy każdym buildzie. Przy zmianie wersji, `cache-buster.js`
-  unregisteruje SW, kasuje wszystkie cache'e i robi `location.reload(true)`.
-  Każdy nowy deploy już dziś unieważnia stary SW cache na każdym urządzeniu.
+- **Wersjonowanie (D-257):** `scripts/inject-cache-version.js` wstrzykuje
+  timestamp do `CACHE_VERSION` (sw.js) oraz do `meta app-version` i `?v=` w
+  `docs/index.html` przy każdym buildzie. `docs/cache-buster.js` już nie istnieje.
+  Nowy `sw.js` kasuje stare cache w `activate`. `docs/init.js` przeładowuje stronę
+  po zmianie kontrolera tylko wtedy, gdy `index.html` z sieci ma nowszą wersję niż
+  otwarta strona; w pozostałych przypadkach wysyła do SW komunikat `warm-cache`
+  (adresy załadowanych zasobów), żeby po jednym otwarciu kalkulator działał offline.
 
 ## Wniosek — rekomendacja (do potwierdzenia POC-em, nie ustalony fakt)
 
@@ -70,7 +72,7 @@ z `getState.variants[]` jest widoczny w UI.
 ```
 urządzenie ma lokalne niezapisane zmiany cennika (razdwa_config_dirty_at)
 → nowy deploy aplikacji z nowym snapshotem trafia na to urządzenie
-  (cache-buster wymusza reload)
+  (init.js przeładowuje stronę starszą niż opublikowana)
 → po reloadzie: lokalne niezapisane zmiany MUSZĄ nadal być widoczne
   w panelu Ustawień, nie zastąpione przez nowy snapshot
 ```

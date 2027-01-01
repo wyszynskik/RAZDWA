@@ -2,7 +2,18 @@
   var metaVer = document.querySelector('meta[name="app-version"]');
   window.APP_VERSION = metaVer ? metaVer.getAttribute('content') : '';
 
+  function warmCache() {
+    var controller = navigator.serviceWorker.controller;
+    if (!controller) return;
+    var urls = performance.getEntriesByType('resource')
+      .map(function (entry) { return entry.name; })
+      .filter(function (name) { return name.indexOf(window.location.origin + '/') === 0; });
+    urls.push(window.location.href.split('#')[0]);
+    controller.postMessage({ type: 'warm-cache', urls: urls });
+  }
+
   if ('serviceWorker' in navigator) {
+    var hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       regs.forEach(function (reg) {
         var scriptURL = (reg.active && reg.active.scriptURL) || (reg.installing && reg.installing.scriptURL) || '';
@@ -14,11 +25,23 @@
       navigator.serviceWorker.register('./sw.js');
 
       navigator.serviceWorker.addEventListener('controllerchange', function () {
-        var ver = window.APP_VERSION || 'unknown';
-        if (sessionStorage.getItem('sw_reloaded') !== ver) {
-          sessionStorage.setItem('sw_reloaded', ver);
-          window.location.reload();
+        var ver = window.APP_VERSION;
+        if (!hadController || !ver || sessionStorage.getItem('sw_reloaded') === ver) {
+          warmCache();
+          return;
         }
+        fetch('./index.html', { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.text() : ''; })
+          .then(function (html) {
+            var match = /<meta name="app-version" content="([\w-]+)"/.exec(html);
+            if (!match || match[1] === ver) {
+              warmCache();
+              return;
+            }
+            sessionStorage.setItem('sw_reloaded', ver);
+            window.location.reload();
+          })
+          .catch(function () {});
       });
     });
   }

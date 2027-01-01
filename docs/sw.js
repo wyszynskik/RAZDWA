@@ -29,6 +29,23 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+self.addEventListener('message', function (event) {
+  if (event.origin !== self.location.origin) return;
+  var data = event.data;
+  if (!data || data.type !== 'warm-cache' || !Array.isArray(data.urls)) return;
+  event.waitUntil(
+    caches.open(CACHE_VERSION).then(function (cache) {
+      return Promise.all(
+        data.urls.map(function (url) {
+          return cache.match(url).then(function (hit) {
+            return hit || cache.add(url).catch(function () {});
+          });
+        })
+      );
+    })
+  );
+});
+
 self.addEventListener('fetch', function (event) {
   var request = event.request;
 
