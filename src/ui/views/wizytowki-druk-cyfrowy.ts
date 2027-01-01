@@ -32,6 +32,7 @@ import {
   updateSurchargeSummary,
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
+  renderLoadError,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -209,7 +210,7 @@ export const WizytowkiView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

@@ -28,6 +28,7 @@ import {
   updateSurchargeSummary,
   updatePriceMinimumNotice,
   applyPriceMinimumGuard,
+  renderLoadError,
 } from "../viewHelpers";
 import { getPriceMinimumRule } from "../../core/priceMinimum";
 
@@ -41,7 +42,7 @@ export const WycinanieFoliiView: View = {
       container.innerHTML = await response.text();
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

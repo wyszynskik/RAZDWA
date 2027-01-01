@@ -23,6 +23,7 @@ import {
   updateSurchargeSummary,
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
+  renderLoadError,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
 import { formatExpressPercent } from "../../core/rateLabels";
@@ -72,7 +73,7 @@ export const VoucheryView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

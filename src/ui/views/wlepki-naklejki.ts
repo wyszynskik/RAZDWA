@@ -37,6 +37,7 @@ import {
   updatePriceMinimumNotice,
   updateSurchargeSummary,
   renderPriceResult,
+  renderLoadError,
 } from "../viewHelpers";
 import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
 
@@ -104,7 +105,7 @@ export const WlepkiView: View = {
       if (!response.ok) throw new Error("Failed to load template");
       container.innerHTML = await response.text();
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania szablonu: ${err}</div>`;
+      renderLoadError(container, err, "Błąd ładowania szablonu");
       return;
     }
 

@@ -30,6 +30,7 @@ import {
   updateSurchargeSummary,
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
+  renderLoadError,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
 import { formatExpressPercent } from "../../core/rateLabels";
@@ -662,7 +663,7 @@ export const DyplomyView: View = {
         container.dispatchEvent(new CustomEvent("view:reset"));
       });
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 };

@@ -26,6 +26,7 @@ import {
   mountInOptionsRegion,
   renderPriceResult,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -64,7 +65,7 @@ export const DrukA4A3SkanView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

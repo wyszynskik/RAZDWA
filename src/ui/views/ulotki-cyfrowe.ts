@@ -25,6 +25,7 @@ import {
   updateSurchargeSummary,
   applyPriceMinimumGuard,
   updatePriceMinimumNotice,
+  renderLoadError,
 } from "../viewHelpers";
 import { resolveStoredPrice } from "../../core/compat";
 import { resolveExpressRate } from "../../core/modifiers";
@@ -75,7 +76,7 @@ export const UlotkiCyfroweView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

@@ -25,6 +25,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 function populateMaterialSelect(container: HTMLElement): void {
@@ -54,7 +55,7 @@ export const SolwentPlakatyView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

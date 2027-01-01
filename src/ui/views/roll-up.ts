@@ -27,6 +27,7 @@ import {
   renderPriceResult,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 type BreakdownRow = {
@@ -360,7 +361,7 @@ export const RollUpView: View = {
         container.dispatchEvent(new CustomEvent("view:reset"));
       });
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 };

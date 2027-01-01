@@ -31,6 +31,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
 import { formatRatePercent } from "../../core/rateLabels";
@@ -45,7 +46,7 @@ export const CanvasView: View = {
       container.innerHTML = await response.text();
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">B\u0142\u0105d \u0142adowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 
