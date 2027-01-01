@@ -71,38 +71,12 @@ function injectHtmlVersion(filePath) {
   }
 }
 
-function injectCacheBusterVersion(filePath) {
-  try {
-    if (!fs.existsSync(filePath)) {
-      console.warn(`⚠ File not found: ${filePath}`);
-      return;
-    }
-
-    const version = formatHtmlVersion();
-    let content = fs.readFileSync(filePath, "utf8");
-    const newContent = content.replace(
-      /const\s+APP_VERSION\s*=\s*['"`]([\w-]*)['"`]/,
-      `const APP_VERSION='${version}'`
-    );
-
-    if (newContent !== content) {
-      fs.writeFileSync(filePath, newContent, "utf8");
-      console.log(`✓ Updated cache-buster version → ${version}`);
-    }
-  } catch (error) {
-    console.error(`✗ Error processing ${filePath}:`, error.message);
-    process.exit(1);
-  }
-}
-
 const rootDir = path.join(__dirname, "..");
 const docsDir = process.env.RAZDWA_DOCS_DIR ?? path.join(rootDir, "docs");
 const swFiles = [path.join(docsDir, "sw.js")];
 const htmlFile = path.join(docsDir, "index.html");
-const cacheBusterFile = path.join(docsDir, "cache-buster.js");
 
 console.log("Injecting cache version...");
 swFiles.forEach(injectVersion);
 injectHtmlVersion(htmlFile);
-injectCacheBusterVersion(cacheBusterFile);
 console.log("Done!\n");

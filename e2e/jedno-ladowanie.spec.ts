@@ -215,12 +215,18 @@ test.describe("jedno ładowanie kalkulatora", () => {
 
     site.down = true;
     const offline = await context.newPage();
-    await offline.goto(site.url);
+    // Ekran główny chowa listę kategorii, więc wchodzimy od razu w kategorię.
+    await offline.goto(`${site.url}#/druk-a4-a3`);
     await expect(offline.locator(".category-nav-button").first()).toBeVisible();
     expect(await pageVersion(offline)).toBe(V2);
   });
 
   test("4. stara karta przeładowuje się raz, nowa ładuje się raz", async ({ context }) => {
+    // Karta „otwarta od dawna” to karta, która już miała kontrolera (powrót na stronę).
+    const install = await openPage(context, site);
+    await waitSettled(install.page, V1);
+    await install.page.close();
+
     const oldTab = await openPage(context, site);
     await waitSettled(oldTab.page, V1);
     const oldBefore = await expectNoMoreLoads(oldTab.page, oldTab.loads);
@@ -250,6 +256,9 @@ test.describe("jedno ładowanie kalkulatora", () => {
     await expect.poll(() => pageVersion(second.page)).toBe(V2);
     await waitSettled(second.page, V2);
 
+    // Stara strona z pamięci HTTP może przeładować się raz, gdy service worker dostanie nową wersję.
+    await second.page.waitForTimeout(1500);
+    expect(second.loads.count()).toBeLessThanOrEqual(2);
     expect(await expectNoMoreLoads(second.page, second.loads)).toBeLessThanOrEqual(2);
   });
 });

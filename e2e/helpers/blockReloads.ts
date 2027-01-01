@@ -1,9 +1,9 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
-// Świeży kontekst przeładowuje stronę do dwóch razy: docs/init.js po pierwszej rejestracji
-// service workera (controllerchange → reload) i docs/cache-buster.js po czyszczeniu cache.
-// Przeładowanie w trakcie testu kasuje wpisy albo niszczy kontekst wykonania, a podmiana
-// window.location.reload w Chromium nic nie daje, więc odcinamy oba źródła.
+// docs/init.js przeładowuje stronę po zmianie kontrolera service workera tylko wtedy, gdy strona
+// jest starsza niż opublikowana. Przeładowanie w trakcie testu kasuje wpisy albo niszczy kontekst
+// wykonania, a podmiana window.location.reload w Chromium nic nie daje, więc stubujemy
+// rejestrację service workera.
 export async function blockReloads(target: Page | BrowserContext): Promise<void> {
   await target.addInitScript(() => {
     if ("serviceWorker" in navigator) {
@@ -18,7 +18,4 @@ export async function blockReloads(target: Page | BrowserContext): Promise<void>
         } as unknown as ServiceWorkerRegistration);
     }
   });
-  await target.route("**/cache-buster.js*", (route) =>
-    route.fulfill({ status: 200, contentType: "text/javascript", body: "" })
-  );
 }

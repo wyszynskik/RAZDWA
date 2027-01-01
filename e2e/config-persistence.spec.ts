@@ -25,12 +25,10 @@ async function seedAdminSession(page: Page): Promise<void> {
 }
 
 /**
- * docs/init.js rejestruje prawdziwy Service Worker i wywołuje reload przy
- * 'controllerchange'; docs/cache-buster.js niezależnie wywołuje
- * window.location.reload(true) przy każdym świeżym localStorage. Oba mogą
- * odpalić się w trakcie wieloetapowego testu i zerwać w toku akcję
- * Playwrighta. Neutralizujemy tylko punkt wejścia (register + reload) —
- * bez dotykania plików produkcyjnych PWA.
+ * docs/init.js rejestruje prawdziwy Service Worker i przy 'controllerchange'
+ * może przeładować stronę starszą niż opublikowana. Reload w trakcie
+ * wieloetapowego testu zrywa w toku akcję Playwrighta. Neutralizujemy tylko
+ * punkt wejścia (register + reload) — bez dotykania plików produkcyjnych PWA.
  */
 async function neutralizeReloadTriggers(page: Page): Promise<void> {
   await page.addInitScript(() => {
