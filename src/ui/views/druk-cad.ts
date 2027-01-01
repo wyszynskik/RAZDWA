@@ -32,6 +32,7 @@ import {
   updatePriceMinimumNotice,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 export const DrukCADView: View = {
@@ -49,7 +50,7 @@ export const DrukCADView: View = {
       this.initLogic?.(container, ctx);
     } catch (err) {
       console.error("[DrukCAD] mount error", err);
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err instanceof Error ? err.message : err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

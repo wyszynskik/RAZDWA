@@ -40,6 +40,7 @@ import {
   updateSurchargeSummary,
   updatePriceMinimumNotice,
   applyPriceMinimumGuard,
+  renderLoadError,
 } from "../viewHelpers";
 import { resolveExpressRate } from "../../core/modifiers";
 import { formatExpressPercent } from "../../core/rateLabels";
@@ -434,7 +435,7 @@ export const LaminowanieView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

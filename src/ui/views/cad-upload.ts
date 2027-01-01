@@ -27,6 +27,7 @@ import {
   isButtonGuardDisabled,
   flashFieldHints,
   setButtonGuarded,
+  renderLoadError,
 } from "../viewHelpers";
 
 type ParseResult =
@@ -114,7 +115,7 @@ export const CadUploadView: View = {
       this.initLogic?.(container, ctx);
     } catch (err) {
       if (container.dataset.cadMountGen !== mountToken) return;
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

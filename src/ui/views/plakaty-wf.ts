@@ -27,6 +27,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 function renderHintContent(target: HTMLElement, lines: string[]): void {
@@ -69,7 +70,7 @@ export const PlakatyWFView: View = {
       container.innerHTML = await response.text();
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

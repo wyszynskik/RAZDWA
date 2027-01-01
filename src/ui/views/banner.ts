@@ -22,6 +22,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 import { isExpressAvailable, resolveExpressRate } from "../../core/modifiers";
 
@@ -70,7 +71,7 @@ export const BannerView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

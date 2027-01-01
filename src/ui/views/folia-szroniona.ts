@@ -27,6 +27,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 import { formatExpressPercent } from "../../core/rateLabels";
 
@@ -81,7 +82,7 @@ export const FoliaSzronionaView: View = {
 
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

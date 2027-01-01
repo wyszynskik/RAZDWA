@@ -24,6 +24,7 @@ import {
   applyPriceMinimumGuard,
   mountInOptionsRegion,
   updateSurchargeSummary,
+  renderLoadError,
 } from "../viewHelpers";
 
 const data: any = getPrice("plakaty");
@@ -107,7 +108,7 @@ export const PlakatyA4A3View: View = {
       container.innerHTML = await response.text();
       this.initLogic?.(container, ctx);
     } catch (err) {
-      container.innerHTML = `<div class="error">Błąd ładowania: ${err}</div>`;
+      renderLoadError(container, err);
     }
   },
 

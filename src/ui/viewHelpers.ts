@@ -203,3 +203,15 @@ export function applyPriceMinimumGuard(opts: {
   if (opts.button) setButtonGuarded(opts.button, opts.valid && !violation);
   return { blocked: !!violation, notice };
 }
+
+// Tekst wyjątku wstawiamy przez textContent (nie innerHTML), żeby nie był interpretowany jako HTML (CodeQL).
+export function renderLoadError(
+  container: HTMLElement,
+  err: unknown,
+  prefix = "Błąd ładowania"
+): void {
+  const box = document.createElement("div");
+  box.className = "error";
+  box.textContent = `${prefix}: ${err instanceof Error ? err.message : String(err)}`;
+  container.replaceChildren(box);
+}
