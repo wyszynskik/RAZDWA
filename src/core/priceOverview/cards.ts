@@ -3,16 +3,16 @@ import { getVariantDefinitions } from "../../services/priceService";
 import { getDefaultPricesMap } from "../compat";
 import { buildRouteToBaseIdMap } from "../categoryRegistry";
 import { classifyPlakatySolwentKey } from "../productCat";
-import { classifyVariantsIntoProducts } from "../productModel";
+import { classifyVariantsIntoProducts, type ProductCalcType } from "../productModel";
 import { hasNativeSubgroupRenderer } from "../variantKeys";
 import { cell, safeAmount } from "./common";
 import type { OverviewGroup, OverviewRow } from "./types";
 
 const HIDDEN_NOTE = "Ukryty: klient go nie widzi";
 
-function calcSentence(calcType: string): string {
+export function calcSentence(calcType: ProductCalcType): string {
   if (calcType === "flat-rate") return "Stała cena, bez względu na ilość.";
-  if (calcType === "per-unit") return "Cena za sztukę razy ilość.";
+  if (calcType === "flat-per-unit") return "Cena za sztukę razy ilość.";
   if (calcType === "interpolated") return "Cena z tabeli nakładów; ilości pomiędzy są wyliczane.";
   return "Cena z tabeli nakładów.";
 }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { blockReloads } from "./helpers/blockReloads";
 
 /**
  * Introligatornia (#/laminowanie): wszystkie 5 zakładek i pola formularza mieszczą
@@ -18,6 +19,7 @@ const OPR_TYPES = [
 ];
 
 test.beforeEach(async ({ page }) => {
+  await blockReloads(page);
   await page.route(/script\.google\.com/, (route) =>
     route.fulfill({
       status: 200,
@@ -125,13 +127,12 @@ test("Introligatornia — styl kolumny #viewContainer znika po wyjściu z katego
       () => getComputedStyle(document.getElementById("viewContainer")!).gridTemplateColumns
     );
   await page.goto("/#/wlepki-naklejki");
-  await expect(page.locator("#viewContainer")).toBeVisible();
-  await page.waitForTimeout(500);
+  await expect(page.locator("#wlepki-mode")).toBeVisible();
   const before = await cols();
   await page.goto("/#/laminowanie");
   await expect(page.locator(".lam-tab-btn")).toHaveCount(5);
   await page.goto("/#/wlepki-naklejki");
-  await page.waitForTimeout(500);
+  await expect(page.locator("#wlepki-mode")).toBeVisible();
   await expect(page.locator(".lam-tab-btn")).toHaveCount(0);
   expect(await cols()).toBe(before);
 });

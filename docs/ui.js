@@ -12,15 +12,43 @@ document.addEventListener('DOMContentLoaded', function () {
     return value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   };
 
+  // Próg szuflady: ten sam co w styles.css (sekcja „UKŁAD RESPONSYWNY”, D-256).
+  var drawerMq = window.matchMedia('(max-width: 1199.98px)');
+
+  // Zamknięta szuflada nie przyjmuje fokusu ani nie jest czytana (tylko w trybie szuflady;
+  // od 1200 px lista kategorii jest zwykłą kolumną i nie może dostać inert).
+  var syncDrawerInert = function () {
+    if (!sidebar) return;
+    var hidden = drawerMq.matches && !body.classList.contains('sidebar-open');
+    if (hidden) {
+      sidebar.setAttribute('inert', '');
+      sidebar.setAttribute('aria-hidden', 'true');
+    } else {
+      sidebar.removeAttribute('inert');
+      sidebar.removeAttribute('aria-hidden');
+    }
+  };
+
   var setSidebarState = function (isOpen) {
-    body.classList.toggle('sidebar-open', isOpen);
+    var next = !!isOpen && drawerMq.matches;
+    var wasOpen = body.classList.contains('sidebar-open');
+    body.classList.toggle('sidebar-open', next);
     if (sidebarToggle) {
-      sidebarToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      sidebarToggle.setAttribute('aria-expanded', next ? 'true' : 'false');
+    }
+    syncDrawerInert();
+    if (next && !wasOpen && sidebar) {
+      sidebar.setAttribute('tabindex', '-1');
+      sidebar.focus({ preventScroll: true });
+    } else if (!next && wasOpen) {
+      var active = document.activeElement;
+      var focusInside = !active || active === document.body || (sidebar && sidebar.contains(active));
+      if (focusInside && sidebarToggle) sidebarToggle.focus({ preventScroll: true });
     }
   };
 
   var closeSidebarIfMobile = function () {
-    if (window.innerWidth < 768) {
+    if (drawerMq.matches) {
       setSidebarState(false);
     }
   };
@@ -83,21 +111,57 @@ document.addEventListener('DOMContentLoaded', function () {
   if (searchInput) {
     searchInput.addEventListener('input', filterCategories);
     searchInput.addEventListener('focus', function () {
-      if (window.innerWidth < 768) {
+      if (drawerMq.matches) {
         setSidebarState(true);
       }
     });
   }
 
   window.addEventListener('hashchange', updateActiveCategory);
-  window.addEventListener('resize', function () {
-    if (window.innerWidth >= 768) {
+
+  // Zmiana szerokości przez próg 1200 px (obrót tabletu, zmiana rozmiaru okna): zamknij szufladę.
+  var onDrawerModeChange = function () {
+    body.classList.remove('sidebar-open');
+    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'false');
+    syncDrawerInert();
+  };
+  if (drawerMq.addEventListener) {
+    drawerMq.addEventListener('change', onDrawerModeChange);
+  } else if (drawerMq.addListener) {
+    drawerMq.addListener(onDrawerModeChange);
+  }
+
+  document.addEventListener('keydown', function (event) {
+    if (!body.classList.contains('sidebar-open')) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
       setSidebarState(false);
+      if (sidebarToggle) sidebarToggle.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === 'Tab' && sidebar) {
+      // Fokus nie ucieka za szufladę, dopóki jest otwarta.
+      var focusable = Array.from(
+        sidebar.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+      ).filter(function (el) { return el.offsetParent !== null; });
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      var active = document.activeElement;
+      if (event.shiftKey && (active === first || active === sidebar)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   });
 
+  syncDrawerInert();
+
   window.scrollToTopTiles = function () {
-    if (window.innerWidth < 768) {
+    if (drawerMq.matches) {
       setSidebarState(true);
     }
     if (sidebarScroll) {

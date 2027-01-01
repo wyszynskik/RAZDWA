@@ -163,12 +163,12 @@ export function renderArticleItem(item: RenderedArticleItem): string {
 
   return `
     <div>
-      <div style="display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; column-gap: 8px; padding: 5px 8px; background-color: #ffffff; border: 1px solid #e7edf5; border-radius: 6px;">
-        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0; min-width: 0;">
-          <span style="font-size: 0.93em; line-height: 1.2;">${escapeHtml(item.name)}</span>
+      <div class="item-row">
+        <label class="item-name">
+          <span>${escapeHtml(item.name)}</span>
         </label>
-        <input type="number" data-qty-for="${item.id}" value="1" min="1" max="999" style="width: 54px; padding: 4px; font-size: 0.9em;" class="item-quantity">
-        <span class="item-price" data-item-id="${item.id}" data-base-price="${itemPrice}" data-has-price="${hasPrice ? "1" : "0"}" style="font-weight: bold; color: ${priceColor}; min-width: 68px; text-align: right; font-size: 0.9em;">${priceDisplay}</span>
+        <input type="number" data-qty-for="${item.id}" value="1" min="1" max="999" class="item-quantity">
+        <span class="item-price" data-item-id="${item.id}" data-base-price="${itemPrice}" data-has-price="${hasPrice ? "1" : "0"}" style="color: ${priceColor};">${priceDisplay}</span>
         <button type="button" data-add-item-id="${item.id}" data-item-name="${escapeHtml(item.name)}" data-price="${itemPrice}" class="btn btn-success item-add-btn add-pill-btn" aria-label="Dodaj artykuł ${escapeHtml(item.name)} do koszyka" ${addDisabled ? "disabled" : ""}>+</button>
       </div>
       ${addDisabled ? '<small style="display:block; margin-top:3px; padding-left:4px; font-size:0.78em; color:#9aa7b2;">Brak ceny — wycena indywidualna.</small>' : ""}
@@ -236,7 +236,7 @@ export const artykulyBiuroweCategory: CategoryModule = {
             type="search"
             placeholder="Szukaj artykułu..."
             autocomplete="off"
-            style="width:100%;box-sizing:border-box;padding:7px 10px;font-size:0.9em;border:1px solid #d0d7e2;border-radius:6px;background:#fff;"
+            class="list-search-input"
           >
         </div>
 
