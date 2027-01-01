@@ -41,7 +41,7 @@ albo zacommituj tę zmianę, albo cofnij, jeśli akurat nie chcesz jej w tej
 chwili:
 
 ```
-git checkout -- docs/index.html docs/sw.js docs/cache-buster.js
+git checkout -- docs/index.html docs/sw.js
 ```
 
 ## Po wgraniu na serwer klientki
